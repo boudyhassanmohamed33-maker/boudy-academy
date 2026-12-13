@@ -1,14 +1,15 @@
 'use client';
+import Ar from '@/components/Ar';
 import { useActionState, useState } from 'react';
 import { setAccessByEmail } from '@/app/actions/staff';
 
 // Two steps per student email:
-//   1) "دخول المادة": the student can enter the subject (lectures stay locked);
+//   1) "course entry": the student can enter the subject (lectures stay locked);
 //   2) lectures: open chosen lectures (each with its video, PDF, solution) or all of them.
 const SCOPES = [
-  ['subject', 'دخول المادة', '🔓 افتح دخول المادة', '🔒 اقفل المادة'],
-  ['some', 'محاضرات معينة', '🔓 افتح المحاضرات دي', '🔒 اقفل المحاضرات دي'],
-  ['all', 'كل المحاضرات', '🔓 افتح كل المحاضرات', '🔒 اقفل كل المحاضرات'],
+  ['subject', 'Course entry', 'Open course entry', 'Lock course'],
+  ['some', 'Selected lessons', 'Open these lessons', 'Lock these lessons'],
+  ['all', 'All lessons', 'Open all lessons', 'Lock all lessons'],
 ];
 
 export default function EmailAccess({ subjects, subjectId, lessons }) {
@@ -20,17 +21,17 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
   const cur = SCOPES.find(([k]) => k === scope);
   return (
     <form action={act} className="panel" style={{ marginBottom: 18 }}>
-      <h3 style={{ marginTop: 0 }}>افتح أو اقفل بالإيميل</h3>
-      <label className="f">إيميلات الطلبة (واحد في كل سطر، أو افصل بينهم بمسافة)
+      <h3 style={{ marginTop: 0 }}>Access by email</h3>
+      <label className="f">Student emails <small>One per line</small>
         <textarea name="emails" rows={3} dir="ltr" placeholder={'student1@gmail.com\nstudent2@gmail.com'} required />
-      </label>
+      <Ar>البريد الإلكتروني لكل طالب في سطر مستقل</Ar></label>
       {subjectId ? <input type="hidden" name="subject_id" value={subjectId} /> : (
-        <label className="f">المادة
+        <label className="f">Course
           <select name="subject_id" value={sid} onChange={(e) => { setSid(e.target.value); setScope('subject'); }} required>
-            <option value="" disabled>اختار المادة</option>
+            <option value="" disabled>Select a course</option>
             {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-        </label>
+        <Ar>اختر المادة</Ar></label>
       )}
       {sid && (
         <div className="opts" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', margin: '6px 0 10px' }}>
@@ -41,9 +42,9 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
         </div>
       )}
       <p className="small mut" style={{ marginTop: 0 }}>
-        {scope === 'subject' && 'الخطوة الأولى: الطالب يقدر يدخل المادة ويشوف المحاضرات، بس كلها مقفولة لحد ما تفتحها.'}
-        {scope === 'some' && 'علّم على المحاضرات. كل محاضرة بتتفتح بالفيديو والـPDF والحل بتوعها. لو الطالب لسه مش داخل المادة، بيتفتح له دخولها كمان.'}
-        {scope === 'all' && 'كل المحاضرات بتتفتح، حتى اللي هتضيفها بعدين. القفل هنا بيقفل المحاضرات بس، والطالب يفضل يدخل المادة.'}
+        {scope === 'subject' && 'The student can enter the course; lessons stay locked.'}
+        {scope === 'some' && 'Opening a lesson also opens course entry.'}
+        {scope === 'all' && 'Includes lessons added later.'}
       </p>
       {scope === 'some' && (
         <div className="box" style={{ marginBottom: 10 }}>
@@ -61,9 +62,9 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
       {st?.error && <p className="err">{st.error}</p>}
       {st?.ok && <p className="okmsg">{st.ok}</p>}
       {st?.missing?.length > 0 && (
-        <p className="err">الإيميلات دي لسه ما عملتش حساب على الموقع، فما اتفتحش لها حاجة: <span dir="ltr">{st.missing.join('، ')}</span>. خلي الطالب يعمل حساب بنفس الإيميل الأول، وبعدين افتحله.</p>
+        <p className="err">No account exists yet for: {st.missing.join(', ')}. The student needs to register with this email first.</p>
       )}
-      <p className="small mut" style={{ marginBottom: 0 }}>الطالب لازم يكون عامل حساب بنفس الإيميل الأول. أي حساب جديد بيبدأ وكل حاجة مقفولة عليه.</p>
+      
     </form>
   );
 }

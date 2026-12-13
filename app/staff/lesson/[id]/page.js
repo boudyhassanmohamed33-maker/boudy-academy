@@ -14,7 +14,7 @@ export default async function EditLesson({ params }) {
   return (
     <div className="band"><div className="wrap">
       <Link className="back" href={`/staff/subjects/${lesson.subject_id}`} style={{ color: 'var(--mut)' }}>‹ {lesson.subjects?.name}</Link>
-      <h2>تعديل الحصة</h2>
+      <h2>Edit lesson</h2>
       <LessonWizard subjects={[lesson.subjects]} lesson={lesson} links={links} bunny={bunnyEnabled()} />
     </div></div>
   );

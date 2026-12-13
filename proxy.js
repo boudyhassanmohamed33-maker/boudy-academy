@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-const STUDENT_AREAS = ['/universities', '/subjects', '/lesson', '/ask', '/account', '/pay', '/watch'];
+const STUDENT_AREAS = ['/dashboard', '/universities', '/subjects', '/lesson', '/ask', '/account', '/pay', '/watch'];
 
 export async function proxy(request) {
   let response = NextResponse.next({ request });
@@ -45,5 +45,5 @@ export async function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|api/paymob|api/keepalive|logo.svg|mark.svg|favicon.ico|sw.js|manifest.webmanifest|icons/|apple-touch-icon.png).*)'],
+  matcher: ['/((?!_next/static|_next/image|api/paymob|api/keepalive|logo.svg|mark.svg|logo-avatar.png|logo-word.png|boudy-avatar.png|favicon.ico|sw.js|manifest.webmanifest|icons/|apple-touch-icon.png).*)'],
 };

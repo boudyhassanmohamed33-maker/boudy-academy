@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { requireStaff } from '@/lib/auth';
 import { since, cairo } from '@/lib/util';
 import AutoRefresh from '@/components/AutoRefresh';
+import Avatar from '@/components/Avatar';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = [['waiting', 'مستني رد'], ['open', 'مفتوحة'], ['ended', 'خلصت'], ['all', 'الكل']];
+const TABS = [['waiting', 'Awaiting reply'], ['open', 'Open'], ['ended', 'Closed'], ['all', 'All']];
 
 // Each team member sees only the chats they may answer (database rule):
 // admin: all; teacher: own subjects; assistant: assigned subjects (or all when none is assigned)
@@ -14,7 +15,7 @@ export default async function StaffChats({ searchParams }) {
   const sp = await searchParams;
   const tab = TABS.some(([v]) => v === sp?.tab) ? sp.tab : 'waiting';
   const admin = profile.role === 'admin';
-  let q = sb.from('chats').select('id, title, status, waiting_since, last_message_at, ended_at, subject_id, subjects(name), student:profiles!chats_student_id_fkey(full_name)').limit(100);
+  let q = sb.from('chats').select('id, title, status, waiting_since, last_message_at, ended_at, subject_id, subjects(name), student:profiles!chats_student_id_fkey(id, full_name, avatar_path)').limit(100);
   if (tab === 'waiting') q = q.eq('status', 'open').not('waiting_since', 'is', null).order('waiting_since', { ascending: true });
   else if (tab === 'open') q = q.eq('status', 'open').order('last_message_at', { ascending: false });
   else if (tab === 'ended') q = q.eq('status', 'ended').order('ended_at', { ascending: false });
@@ -33,20 +34,24 @@ export default async function StaffChats({ searchParams }) {
   const link = (t) => `/staff/chats?tab=${t}${sp?.by ? `&by=${sp.by}` : ''}`;
   return (
     <div className="band"><div className="wrap inbox">
-      <h2>شات الطلبة</h2>
-      {byName && <p className="okmsg">الشاتات اللي ردّ فيها {byName} · <Link href={`/staff/chats?tab=${tab}`}>شيل الفلتر</Link></p>}
+      <h2>Student chats</h2>
+      {byName && <p className="okmsg">Chats answered by {byName} · <Link href={`/staff/chats?tab=${tab}`}>Clear filter</Link></p>}
       <p className="seg" style={{ display: 'inline-flex', marginBottom: 14 }}>
         {TABS.map(([v, t]) => <Link key={v} href={link(v)} className={tab === v ? "on" : ""} style={{ padding: "6px 12px", textDecoration: "none" }}>{t}</Link>)}
       </p>
       {error && <p className="err">{error.message}</p>}
-      {!chats?.length && <p className="mut">{tab === 'waiting' ? 'مفيش حد مستني رد 👌' : 'مفيش شاتات هنا.'}</p>}
+      {!chats?.length && <p className="mut">{tab === 'waiting' ? 'No one is waiting for a reply.' : 'No chats here.'}</p>}
       <div className="chatlist">
         {(chats || []).map((c) => (
           <Link key={c.id} className={`chatrow ${c.status === 'open' ? '' : 'ended'}`} href={`/staff/chats/${c.id}`}>
-            <span><b>{c.title}</b><span className="small mut">{c.student?.full_name || 'طالب'} · {c.subjects?.name} · آخر رسالة {cairo(c.last_message_at)}</span></span>
-            {c.status !== 'open' ? <span className="tag">خلصت</span>
-              : c.waiting_since ? <span className="tag or">مستني من {since(c.waiting_since)}</span>
-              : <span className="tag ok">اتردّ عليه</span>}
+            <Avatar id={c.student?.id} path={c.student?.avatar_path} name={c.student?.full_name} size={48} />
+            <span className="body"><b>{c.student?.full_name || 'Student'}</b><span className="small mut" style={{ display: 'block' }}>{c.title} · {c.subjects?.name}</span></span>
+            <span className="side">
+              <small className="mut">{cairo(c.last_message_at)}</small>
+              {c.status !== 'open' ? <span className="tag">Closed</span>
+                : c.waiting_since ? <span className="tag or">Waiting {since(c.waiting_since)}</span>
+                : <span className="tag ok">Answered</span>}
+            </span>
           </Link>
         ))}
       </div>

@@ -31,17 +31,17 @@ export default function InstallApp() {
   const install = async () => { if (!evt) return; evt.prompt(); await evt.userChoice.catch(() => null); setEvt(null); setShow(false); };
 
   return (
-    <div className="install" role="dialog" aria-label="ثبّت التطبيق">
+    <div className="install" role="dialog" aria-label="Install the app">
       <img src="/icons/icon-192.png" alt="" width="44" height="44" />
       <div>
-        <b>ثبّت تطبيق BoUdy Academy</b>
+        <b>Install BoUdy Academy</b>
         {ios
-          ? <p>اضغط زرار المشاركة <span aria-hidden="true">⬆</span> تحت، وبعدين «إضافة إلى الشاشة الرئيسية».</p>
-          : <p>هيتفتح زي أي تطبيق من الشاشة الرئيسية، من غير ما تدوّر على اللينك.</p>}
+          ? <p>Tap Share <span aria-hidden="true">⬆</span>, then “Add to Home Screen”.</p>
+          : <p>Open it from your home screen like any app.</p>}
       </div>
       <div className="acts">
-        {!ios && <button className="btn sm" type="button" onClick={install}>تثبيت</button>}
-        <button className="x" type="button" onClick={hide} aria-label="قفل">×</button>
+        {!ios && <button className="btn sm" type="button" onClick={install}>Install</button>}
+        <button className="x" type="button" onClick={hide} aria-label="Close">×</button>
       </div>
     </div>
   );

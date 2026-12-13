@@ -3,7 +3,7 @@ import InstallApp from '@/components/InstallApp';
 
 export const metadata = {
   title: { default: 'BoUdy Academy', template: '%s | BoUdy Academy' },
-  description: 'حصص مصورة لمواد الجامعة مع الـPDF والحلول والمراجعات، واسأل سؤالك.',
+  description: 'Recorded lessons for Thanaweya Amma and university courses, with notes, solutions, revisions and direct questions to the team.',
   applicationName: 'BoUdy Academy',
   icons: {
     icon: [{ url: '/mark.svg', type: 'image/svg+xml' }, { url: '/icons/favicon-48.png', sizes: '48x48', type: 'image/png' }],
@@ -21,12 +21,13 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="ar" dir="rtl">
+    <html lang="en" dir="ltr" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('ba-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}" }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
       </head>
       <body>{children}<InstallApp /></body>
     </html>

@@ -1,12 +1,11 @@
 import Link from 'next/link';
 import { requireStudent } from '@/lib/auth';
-import { Wm } from '@/components/Marks';
 import AskForm from './AskForm';
+import { cairo as ago } from '@/lib/util';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'اسأل' };
+export const metadata = { title: 'Questions' };
 
-const ago = (d) => new Date(d).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 // The student's chats, like WhatsApp: each chat has a name, and old chats stay here to go back to.
 // Asking is possible only in subjects that are opened for the student (checked again in the database).
@@ -14,7 +13,7 @@ export default async function Ask({ searchParams }) {
   const { sb, user, profile } = await requireStudent();
   const sp = await searchParams;
   if (profile.role !== 'student') {
-    return <div className="band"><div className="wrap"><p className="panel">الشات بتاع الطلبة. ردود الفريق من <Link href="/staff/chats">لوحة الفريق</Link>.</p></div></div>;
+    return <div className="band"><div className="wrap"><p className="panel">Chats are for students. Team replies are in the <Link href="/staff/chats">team area</Link>.</p></div></div>;
   }
   const now = new Date().toISOString();
   const [{ data: ovs }, { data: subsc }, { data: chats }] = await Promise.all([
@@ -29,26 +28,24 @@ export default async function Ask({ searchParams }) {
   const ended = (chats || []).filter((c) => c.status !== 'open');
   const Row = ({ c }) => (
     <Link className={`chatrow ${c.status === 'open' ? '' : 'ended'}`} href={`/ask/${c.id}`}>
-      <span><b>{c.title}</b><span className="small mut">{c.subjects?.name} · {ago(c.last_message_at)}</span></span>
-      {c.status !== 'open' ? <span className="tag">الجلسة انتهت</span> : c.waiting_since ? <span className="tag or">مستني الرد</span> : <span className="tag ok">اتردّ عليك</span>}
+      <span className="body"><b>{c.title}</b><span className="small mut">{c.subjects?.name} · {ago(c.last_message_at)}</span></span>
+      {c.status !== 'open' ? <span className="tag">Closed</span> : c.waiting_since ? <span className="tag or">Awaiting reply</span> : <span className="tag ok">Answered</span>}
     </Link>
   );
   return (
-    <div className="band wz">
-      <Wm style={{ color: '#fc7300', opacity: 0.06, width: 420, aspectRatio: '377/340', bottom: -60, left: -80, transform: 'rotate(-10deg)' }} />
+    <div className="band">
       <div className="wrap two">
         <div>
-          <h2>اسأل</h2>
-          <p className="mut">افتح شات باسم، واكتب أو ابعت صورة أو فويس. المدرس أو حد من التيم هيرد عليك هنا.</p>
+          <h2>Questions</h2>
           {subjects?.length ? <AskForm subjects={subjects} preset={ids.includes(sp?.s) ? sp.s : ''} />
-            : <p className="panel">مش هتقدر تسأل لسه. أول ما المدرس يفتح لك مادة، تقدر تفتح شات فيها.</p>}
+            : <p className="panel">You can ask questions once a course is opened for you.</p>}
         </div>
         <div>
-          <h3>شاتاتك</h3>
-          {!chats?.length && <p className="mut">لسه ما فتحتش شات.</p>}
+          <h3>My chats</h3>
+          {!chats?.length && <p className="mut">No chats yet.</p>}
           <div className="chatlist">{open.map((c) => <Row key={c.id} c={c} />)}</div>
           {ended.length > 0 && <>
-            <h3 style={{ marginTop: 20 }}>شاتات قديمة</h3>
+            <h3 style={{ marginTop: 20 }}>Closed chats</h3>
             <div className="chatlist">{ended.map((c) => <Row key={c.id} c={c} />)}</div>
           </>}
         </div>

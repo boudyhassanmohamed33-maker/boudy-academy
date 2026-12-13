@@ -8,7 +8,7 @@ function Copy({ text }) {
   return (
     <button type="button" className="btn sm ghost copy" onClick={async () => {
       try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch {}
-    }}>{done ? 'اتنسخ ✓' : 'انسخ'}</button>
+    }}>{done ? 'Copied ✓' : 'Copy'}</button>
   );
 }
 
@@ -24,13 +24,13 @@ export default function ManualPay({ subjectId, userId, monthPrice, termPrice, te
   async function onFile(e) {
     const f = e.target.files?.[0];
     if (!f) return;
-    if (!f.type.startsWith('image/')) { setUp('ارفع صورة بس.'); return; }
-    if (f.size > 8 * 1024 * 1024) { setUp('الصورة أكبر من 8 ميجا.'); return; }
-    setPreview(URL.createObjectURL(f)); setUp('بنرفع الصورة...');
+    if (!f.type.startsWith('image/')) { setUp('Please choose an image.'); return; }
+    if (f.size > 8 * 1024 * 1024) { setUp('The image is larger than 8 MB.'); return; }
+    setPreview(URL.createObjectURL(f)); setUp('Uploading…');
     const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
     const p = `${userId}/${crypto.randomUUID()}.${ext}`;
     const { error } = await supabaseBrowser().storage.from('receipts').upload(p, f, { contentType: f.type });
-    if (error) { setUp('الصورة ما اترفعتش، جرّب تاني.'); setPath(''); return; }
+    if (error) { setUp('The image could not be uploaded. Please try again.'); setPath(''); return; }
     setPath(p); setUp('');
   }
 
@@ -41,7 +41,7 @@ export default function ManualPay({ subjectId, userId, monthPrice, termPrice, te
       <input type="hidden" name="subject_id" value={subjectId} />
       <input type="hidden" name="receipt_path" value={path} />
       <label className="opt">
-        <input type="radio" name="plan" value="month" checked={plan === 'month'} onChange={() => setPlan('month')} /> <b>اشتراك شهر</b>
+        <input type="radio" name="plan" value="month" checked={plan === 'month'} onChange={() => setPlan('month')} /> <b>Monthly</b>
         <div className="p">{monthPrice}</div>
       </label>
       <label className="opt">
@@ -52,17 +52,17 @@ export default function ManualPay({ subjectId, userId, monthPrice, termPrice, te
 
       <div className="steps">
         <div className="st"><span className="n">1</span>
-          <div>حوّل <b>{amount}</b> على:
-            {settings.vodafone_cash && <div className="acct"><span>📱 فودافون كاش</span><b dir="ltr">{settings.vodafone_cash}</b><Copy text={settings.vodafone_cash} /></div>}
-            {settings.instapay && <div className="acct"><span>🏦 إنستاباي</span><b dir="ltr">{settings.instapay}</b><Copy text={settings.instapay} /></div>}
+          <div>Transfer <b>{amount}</b> to:
+            {settings.vodafone_cash && <div className="acct"><span>Vodafone Cash</span><b>{settings.vodafone_cash}</b><Copy text={settings.vodafone_cash} /></div>}
+            {settings.instapay && <div className="acct"><span>InstaPay</span><b>{settings.instapay}</b><Copy text={settings.instapay} /></div>}
             {settings.note && <div className="small mut">{settings.note}</div>}
           </div>
         </div>
         <div className="st"><span className="n">2</span>
           <div style={{ flex: 1 }}>
-            <label className="f">الرقم أو الاسم اللي حوّلت منه<input name="sender" dir="auto" placeholder="مثلًا 010xxxxxxxx" required /></label>
+            <label className="f">Sent from (number or name)<input name="sender" dir="auto" placeholder="e.g. 010xxxxxxxx" required /></label>
             <label className="drop sm">
-              {preview ? <img src={preview} alt="صورة التحويل" /> : <span>📷 ارفع صورة التحويل (سكرين شوت)</span>}
+              {preview ? <img src={preview} alt="Transfer receipt" /> : <span>Upload the transfer receipt (screenshot)</span>}
               <input type="file" accept="image/*" onChange={onFile} />
             </label>
             {up && <p className="small mut">{up}</p>}
@@ -71,8 +71,8 @@ export default function ManualPay({ subjectId, userId, monthPrice, termPrice, te
       </div>
       {state?.error && <p className="err">{state.error}</p>}
       <div className="act">
-        <span className="small mut">المادة بتتفتح أول ما المدرس يتأكد من التحويل.</span>
-        <button className="btn" type="submit" disabled={pending || up === 'بنرفع الصورة...'}>{pending ? 'بنبعت...' : 'أنا حوّلت ✓'}</button>
+        <span className="small mut">The course opens once the transfer is confirmed.</span>
+        <button className="btn" type="submit" disabled={pending || up === 'Uploading…'}>{pending ? 'Sending…' : 'I have transferred'}</button>
       </div>
     </form>
   );

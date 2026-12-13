@@ -5,14 +5,13 @@ export default function Form() {
   const [s, act, pending] = useActionState(createTeacher, null);
   return (
     <form action={act} className="panel">
-      <h2>حساب مدرس جديد</h2>
-      <p className="small mut">المدرسين بيتعملوا من هنا بس. محدش يقدر يعمل حساب مدرس من صفحة التسجيل.</p>
-      <label className="f">الاسم<input name="full_name" required /></label>
-      <label className="f">الإيميل<input name="email" type="email" dir="ltr" required /></label>
-      <label className="f">الموبايل<input name="phone" type="tel" /></label>
-      <label className="f">كلمة سر مؤقتة <small>10 على الأقل</small><input name="password" type="text" minLength={10} autoComplete="off" required /></label>
+      <h2>New teacher account</h2>
+            <label className="f">Name<input name="full_name" required /></label>
+      <label className="f">Email<input name="email" type="email" dir="ltr" required /></label>
+      <label className="f">Mobile<input name="phone" type="tel" /></label>
+      <label className="f">Temporary password <small>min. 10</small><input name="password" type="text" minLength={10} autoComplete="off" required /></label>
       {s && <p className={s.error ? 'err' : 'okmsg'}>{s.error || s.ok}</p>}
-      <button className="btn" disabled={pending}>اعمل الحساب</button>
+      <button className="btn" disabled={pending}>Create account</button>
     </form>
   );
 }

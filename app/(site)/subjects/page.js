@@ -1,12 +1,11 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireStudent } from '@/lib/auth';
-import { Wm } from '@/components/Marks';
 import { fmtEGP, initials } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'موادي' };
+export const metadata = { title: 'Courses' };
 
 export default async function Subjects() {
   const { sb, user, profile } = await requireStudent();
@@ -19,13 +18,14 @@ export default async function Subjects() {
   const paid = paymentsEnabled();
   const active = new Set((mine || []).map((m) => m.subject_id));
   return (
-    <div className="band wz">
-      <Wm kind="tile" style={{ color: 'var(--ink)', opacity: 0.035 }} />
+    <div className="band">
       <div className="wrap">
-        <h2>{uni?.kind === 'school' ? 'مواد ثانوية عامة' : `مواد ${uni?.name || ''}`}</h2>
-        <p className="mut">{paid ? 'اختار المادة اللي عايز تذاكرها. الحصص المجانية تتفرج عليها قبل ما تشترك. ' : 'اختار المادة اللي عايز تذاكرها. المدرس بيفتح لك المادة بإيميلك. '}<Link href="/universities">{uni?.kind === 'school' ? 'غيّر المرحلة' : 'غيّر الجامعة'}</Link></p>
-        {!subs?.length && <p className="panel">{uni?.kind === 'school' ? 'لسه مفيش مواد ثانوية عامة منزّلة.' : 'لسه مفيش مواد منزّلة لجامعتك.'}</p>}
-        <div className="grid">
+        <div className="sechead">
+          <div><span className="eyebrow">{uni?.kind === 'school' ? 'Thanaweya Amma' : 'Universities'}</span><h2>{uni?.kind === 'school' ? 'Thanaweya Amma courses' : uni?.name || 'Courses'}</h2></div>
+          <Link className="btn sm ghost" href="/universities">Change track</Link>
+        </div>
+        {!subs?.length && <p className="panel">No courses have been published yet.</p>}
+        <div className="grid" style={{ marginTop: 18 }}>
           {(subs || []).map((s) => (
             <Link key={s.id} href={`/subjects/${s.id}`} className="sub">
               <i className="wmk mk" aria-hidden="true" />
@@ -33,9 +33,9 @@ export default async function Subjects() {
               <h3 style={{ margin: 0 }}>{s.name}</h3>
               {s.name_en && <span className="en">{s.name_en}</span>}
               <span className="meta">
-                <span>{s.lessons?.[0]?.count || 0} حصة</span>
-                {paid ? (active.has(s.id) ? <span className="tag ok">مشترك</span> : <span className="tag or">{fmtEGP(s.month_price)} / شهر</span>) : Number(s.month_price) > 0 && <span className="tag">سعر الكورس {fmtEGP(s.month_price)}</span>}
-                {paid && s.term_discount > 0 && !active.has(s.id) && <span className="tag">خصم الترم {s.term_discount}%</span>}
+                <span>{s.lessons?.[0]?.count || 0} lessons</span>
+                {paid ? (active.has(s.id) ? <span className="tag ok">Subscribed</span> : <span className="tag or">{fmtEGP(s.month_price)} / month</span>) : Number(s.month_price) > 0 && <span className="tag">{fmtEGP(s.month_price)}</span>}
+                {paid && s.term_discount > 0 && !active.has(s.id) && <span className="tag">Term discount {s.term_discount}%</span>}
               </span>
             </Link>
           ))}

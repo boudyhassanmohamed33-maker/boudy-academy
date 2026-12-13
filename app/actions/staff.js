@@ -23,12 +23,12 @@ export async function saveSubject(_p, fd) {
     term_discount: Math.min(90, Math.max(0, Math.round(num(fd, 'term_discount')))), published: fd.get('published') === 'on',
   };
   if (!paymentsEnabled()) { delete row.term_months; delete row.term_discount; } // month_price stays: shown to students as the course price (display only)
-  if (!row.name || !row.university_id) return { error: 'اكتب اسم المادة واختار ثانوية عامة أو الجامعة.' };
+  if (!row.name || !row.university_id) return { error: 'Enter a course name and choose a track.' };
   const teacher = profile.role === 'admin' && str(fd, 'teacher_id') ? str(fd, 'teacher_id') : user.id;
   const res = id ? await sb.from('subjects').update({ ...row, ...(profile.role === 'admin' ? { teacher_id: teacher } : {}) }).eq('id', id).select('id').single()
     : await sb.from('subjects').insert({ ...row, teacher_id: teacher }).select('id').single();
-  if (res.error) return { error: 'ما اتحفظش: ' + res.error.message };
-  // the chosen teacher works on this subject (also listed in «فريق العمل»)
+  if (res.error) return { error: 'Could not save: ' + res.error.message };
+  // the chosen teacher works on this subject (also listed under Team)
   if (teacher !== user.id) await sb.from('staff_subjects').upsert({ staff_id: teacher, subject_id: res.data.id }, { onConflict: 'staff_id,subject_id', ignoreDuplicates: true });
   revalidatePath('/staff', 'layout');
   redirect('/staff/subjects?ok=' + (id ? 'edit' : 'new'));
@@ -62,15 +62,15 @@ export async function saveLesson(_p, fd) {
   const id = str(fd, 'id');
   const subject_id = str(fd, 'subject_id');
   const title = str(fd, 'title', 200);
-  if (!subject_id) return { error: 'اختار المادة.' };
-  if (!title) return { error: 'اكتب عنوان الحصة.' };
+  if (!subject_id) return { error: 'Choose a course.' };
+  if (!title) return { error: 'Enter a lesson title.' };
   const video = videoField(fd, 'video_url'), sol = videoField(fd, 'solution_url');
-  if (video.error) return { error: 'لينك فيديو الحصة لازم يكون من يوتيوب أو جوجل درايف.' };
-  if (sol.error) return { error: 'لينك فيديو الحل لازم يكون من يوتيوب أو جوجل درايف.' };
+  if (video.error) return { error: 'The lesson video must be a YouTube or Google Drive link.' };
+  if (sol.error) return { error: 'The solution video must be a YouTube or Google Drive link.' };
   const pdf = driveField(fd, 'pdf_url'), solPdf = driveField(fd, 'solution_pdf_url');
-  if (pdf.error || solPdf.error) return { error: 'لينك الـPDF لازم يكون ملف على جوجل درايف.' };
+  if (pdf.error || solPdf.error) return { error: 'The PDF must be a Google Drive file link.' };
   const bunny = str(fd, 'bunny_video_id', 80) || null;
-  if (!video.url && !bunny && !id) return { error: 'حط لينك فيديو الحصة.' };
+  if (!video.url && !bunny && !id) return { error: 'Add the lesson video link.' };
   const row = {
     subject_id, title, description: str(fd, 'description', 500) || null,
     duration_min: Math.round(num(fd, 'duration_min')) || null,
@@ -81,15 +81,15 @@ export async function saveLesson(_p, fd) {
   let lessonId = id;
   if (id) {
     const { error } = await sb.from('lessons').update(row).eq('id', id);
-    if (error) return { error: 'ما اتحفظتش: ' + error.message };
+    if (error) return { error: 'Could not save: ' + error.message };
   } else {
     const { data: last } = await sb.from('lessons').select('position').eq('subject_id', subject_id).order('position', { ascending: false }).limit(1);
     const { data, error } = await sb.from('lessons').insert({ ...row, position: (last?.[0]?.position || 0) + 1 }).select('id').single();
-    if (error) return { error: 'ما اتحفظتش: ' + error.message };
+    if (error) return { error: 'Could not save: ' + error.message };
     lessonId = data.id;
   }
   const { error: vErr } = await sb.from('lesson_videos').upsert({ lesson_id: lessonId, video_url: video.url, solution_url: sol.url, pdf_url: pdf.url, solution_pdf_url: solPdf.url });
-  if (vErr) return { error: 'الحصة اتحفظت بس اللينك ما اتحفظش: ' + vErr.message };
+  if (vErr) return { error: 'Lesson saved, but the link was not: ' + vErr.message };
   revalidatePath('/staff', 'layout');
   redirect(`/staff/subjects/${subject_id}?ok=${id ? 'edit' : 'lesson'}`);
 }
@@ -99,14 +99,14 @@ export async function saveReview(_p, fd) {
   const subject_id = str(fd, 'subject_id');
   const kind = ['quiz', 'mid', 'final'].includes(fd.get('kind')) ? fd.get('kind') : 'quiz';
   const title = str(fd, 'title', 200);
-  if (!title) return { error: 'اكتب عنوان المراجعة.' };
+  if (!title) return { error: 'Enter a review title.' };
   const video = videoField(fd, 'video_url');
-  if (video.error) return { error: 'لينك الفيديو لازم يكون من يوتيوب أو جوجل درايف.' };
+  if (video.error) return { error: 'The video must be a YouTube or Google Drive link.' };
   const pdf = driveField(fd, 'pdf_url');
-  if (pdf.error) return { error: 'لينك الـPDF لازم يكون ملف على جوجل درايف.' };
-  if (!video.url && !pdf.url && !path(fd, 'pdf_path')) return { error: 'حط لينك فيديو أو لينك PDF.' };
+  if (pdf.error) return { error: 'The PDF must be a Google Drive file link.' };
+  if (!video.url && !pdf.url && !path(fd, 'pdf_path')) return { error: 'Add a video link or a PDF link.' };
   const { data, error } = await sb.from('reviews').insert({ subject_id, kind, title, pdf_path: path(fd, 'pdf_path') }).select('id').single();
-  if (error) return { error: 'ما اتحفظتش: ' + error.message };
+  if (error) return { error: 'Could not save: ' + error.message };
   if (video.url || pdf.url) await sb.from('review_videos').insert({ review_id: data.id, video_url: video.url, pdf_url: pdf.url });
   revalidatePath('/staff', 'layout');
   redirect(`/staff/subjects/${subject_id}?ok=review`);
@@ -117,11 +117,11 @@ export async function saveMaterial(_p, fd) {
   const kind = fd.get('kind') === 'bank' ? 'bank' : 'book';
   const title = str(fd, 'title', 200);
   const link = driveField(fd, 'file_url');
-  if (link.error) return { error: 'اللينك لازم يكون ملف على جوجل درايف.' };
-  if (!title || (!link.url && !path(fd, 'file_path'))) return { error: 'اكتب العنوان وحط لينك الملف.' };
+  if (link.error) return { error: 'The link must be a Google Drive file.' };
+  if (!title || (!link.url && !path(fd, 'file_path'))) return { error: 'Enter a title and the file link.' };
   const subject_id = str(fd, 'subject_id');
   const { data, error } = await sb.from('materials').insert({ subject_id, kind, title, file_path: path(fd, 'file_path') }).select('id').single();
-  if (error) return { error: 'ما اتحفظش: ' + error.message };
+  if (error) return { error: 'Could not save: ' + error.message };
   if (link.url) await sb.from('material_links').insert({ material_id: data.id, file_url: link.url });
   revalidatePath('/staff', 'layout');
   redirect(`/staff/subjects/${subject_id}?ok=material`);
@@ -227,21 +227,21 @@ export async function setAccessByEmail(_p, fd) {
   const scope = ['some', 'all'].includes(fd.get('scope')) ? fd.get('scope') : 'subject';
   const emails = [...new Set(String(fd.get('emails') || '').toLowerCase().split(/[\s,;،]+/)
     .map((e) => e.trim()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))].slice(0, 200);
-  if (!subject_id) return { error: 'اختار المادة.' };
-  if (!emails.length) return { error: 'اكتب إيميل طالب واحد على الأقل.' };
+  if (!subject_id) return { error: 'Choose a course.' };
+  if (!emails.length) return { error: 'Enter at least one student email.' };
   const { data: own } = await sb.rpc('owns_subject', { sid: subject_id });
-  if (own !== true) return { error: 'المادة دي مش بتاعتك.' };
+  if (own !== true) return { error: 'This course is not assigned to you.' };
   let lessonIds = [];
   if (scope === 'some') {
     const want = [...new Set(fd.getAll('lesson_id').map(String))].slice(0, 300);
-    if (!want.length) return { error: 'علّم على محاضرة واحدة على الأقل.' };
+    if (!want.length) return { error: 'Select at least one lecture.' };
     const { data: ls, error: le } = await sb.from('lessons').select('id').eq('subject_id', subject_id).in('id', want);
-    if (le) return { error: 'حصلت مشكلة، جرّب تاني.' };
+    if (le) return { error: 'Something went wrong. Please try again.' };
     lessonIds = (ls || []).map((x) => x.id);
-    if (lessonIds.length !== want.length) return { error: 'في محاضرة مش من المادة دي.' };
+    if (lessonIds.length !== want.length) return { error: 'A selected lecture is not part of this course.' };
   }
   const { data: found, error: fe } = await sb.from('profiles').select('id, email').eq('role', 'student').in('email', emails);
-  if (fe) return { error: 'حصلت مشكلة، جرّب تاني.' };
+  if (fe) return { error: 'Something went wrong. Please try again.' };
   const ids = (found || []).map((x) => x.id);
   let err = null;
   if (ids.length) {
@@ -256,18 +256,18 @@ export async function setAccessByEmail(_p, fd) {
       if (!err) err = await setLessonRows(sb, subject_id, ids, lessonIds, action === 'open' ? 'open' : 'locked');
     }
   }
-  if (err) return { error: 'ما اتحفظش: ' + err.message };
+  if (err) return { error: 'Could not save: ' + err.message };
   const have = new Set((found || []).map((x) => x.email));
   const missing = emails.filter((e) => !have.has(e));
   revalidatePath('/staff', 'layout');
   const n = ids.length;
   const msg = {
-    'subject-open': `اتفتح دخول المادة لـ${n} طالب ✓ (المحاضرات بتتفتح لوحدها)`,
-    'subject-lock': `اتقفلت المادة على ${n} طالب ✓`,
-    'all-open': `اتفتحت كل المحاضرات لـ${n} طالب ✓`,
-    'all-lock': `اتقفلت كل المحاضرات على ${n} طالب ✓ (لسه يقدر يدخل المادة)`,
-    'some-open': `اتفتحت ${lessonIds.length} محاضرة لـ${n} طالب ✓`,
-    'some-lock': `اتقفلت ${lessonIds.length} محاضرة على ${n} طالب ✓`,
+    'subject-open': `Course opened for ${n} student(s). Lectures are unlocked separately.`,
+    'subject-lock': `Course locked for ${n} student(s).`,
+    'all-open': `All lectures opened for ${n} student(s).`,
+    'all-lock': `All lectures locked for ${n} student(s). Course access is kept.`,
+    'some-open': `${lessonIds.length} lecture(s) opened for ${n} student(s).`,
+    'some-lock': `${lessonIds.length} lecture(s) locked for ${n} student(s).`,
   }[`${scope}-${action}`];
   return { ok: n ? msg : '', missing };
 }
@@ -275,16 +275,16 @@ export async function setAccessByEmail(_p, fd) {
 // ---------- payments (Vodafone Cash / InstaPay) ----------
 export async function savePaySettings(_p, fd) {
   const { sb, user } = await requireTeacher();
-  if (!paymentsEnabled()) return { error: 'الدفع مقفول على الموقع.' };
+  if (!paymentsEnabled()) return { error: 'Payments are disabled.' };
   const vodafone_cash = str(fd, 'vodafone_cash', 20).replace(/[^\d]/g, '') || null;
   const instapay = str(fd, 'instapay', 80) || null;
   const note = str(fd, 'note', 300) || null;
-  if (vodafone_cash && !/^01\d{9}$/.test(vodafone_cash)) return { error: 'رقم فودافون كاش لازم يكون 11 رقم ويبدأ بـ01.' };
-  if (!vodafone_cash && !instapay) return { error: 'اكتب رقم فودافون كاش أو عنوان إنستاباي على الأقل.' };
+  if (vodafone_cash && !/^01\d{9}$/.test(vodafone_cash)) return { error: 'The Vodafone Cash number must be 11 digits starting with 01.' };
+  if (!vodafone_cash && !instapay) return { error: 'Enter a Vodafone Cash number or an InstaPay address.' };
   const { error } = await sb.from('pay_settings').upsert({ teacher_id: user.id, vodafone_cash, instapay, note, updated_at: new Date().toISOString() });
-  if (error) return { error: 'ما اتحفظش: ' + error.message };
+  if (error) return { error: 'Could not save: ' + error.message };
   revalidatePath('/staff/payments');
-  return { ok: 'اتحفظ. الطلبة هيشوفوا الأرقام دي في صفحة المادة.' };
+  return { ok: 'Saved.' };
 }
 
 // approve / reject run inside the database and check there that this is the subject's own teacher
@@ -304,7 +304,7 @@ export async function rejectPayment(fd) {
 // ---------- questions ----------
 // old one-shot questions are read-only now: answers go through the chats
 export async function answerQuestion(_p, fd) {
-  return { error: 'الأسئلة بقت شات. رد من «الشات».' };
+  return { error: 'Questions are now handled in Chats.' };
 }
 
 // ---------- universities ----------
@@ -325,13 +325,13 @@ export async function createTeacher(_p, fd) {
   await requireAdmin();
   const email = str(fd, 'email', 200).toLowerCase(), full_name = str(fd, 'full_name', 120);
   const phone = str(fd, 'phone', 20).replace(/[^\d]/g, ''), password = String(fd.get('password') || '');
-  if (!email.includes('@') || full_name.length < 3 || password.length < 10) return { error: 'محتاج اسم وإيميل وكلمة سر 10 على الأقل.' };
+  if (!email.includes('@') || full_name.length < 3 || password.length < 10) return { error: 'A name, an email and a password of at least 10 characters are required.' };
   const ad = supabaseAdmin();
   const { data, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name, phone } });
-  if (error) return { error: 'ما اتعملش: ' + error.message };
+  if (error) return { error: 'Could not create: ' + error.message };
   await ad.from('profiles').update({ role: 'teacher' }).eq('id', data.user.id);
   revalidatePath('/staff/teachers');
-  return { ok: `اتعمل حساب المدرس ${full_name}. ابعتله الإيميل وكلمة السر بنفسك، وخليه يغيّرها.` };
+  return { ok: `Account created for ${full_name}. Share the email and temporary password privately and ask them to change it.` };
 }
 export async function setTeacherActive(fd) {
   await requireAdmin();
@@ -344,7 +344,7 @@ export async function setTeacherActive(fd) {
 export async function saveStaff(_p, fd) {
   const { sb, user } = await requireAdmin();
   const kind = STAFF_KINDS.find((k) => k.v === fd.get('kind'));
-  if (!kind) return { error: 'اختار الوظيفة.' };
+  if (!kind) return { error: 'Choose a role.' };
   const editId = str(fd, 'id', 60);
   const email = str(fd, 'email', 200).toLowerCase();
   const ad = supabaseAdmin();
@@ -353,36 +353,36 @@ export async function saveStaff(_p, fd) {
     const { data } = await sb.from('profiles').select('id, role, full_name').eq('id', editId).single();
     target = data;
   } else {
-    if (!email.includes('@')) return { error: 'اكتب الإيميل صح.' };
+    if (!email.includes('@')) return { error: 'Enter a valid email.' };
     const { data } = await ad.from('profiles').select('id, role, full_name').eq('email', email).maybeSingle();
     target = data;
     if (!target) {
       // no account yet: make one with a temporary password (the admin sends it to the person)
       const full_name = str(fd, 'full_name', 120), password = String(fd.get('password') || '');
       const phone = str(fd, 'phone', 20).replace(/[^\d]/g, '');
-      if (full_name.length < 3 || password.length < 10) return { error: 'مفيش حساب بالإيميل ده. افتح «لو صاحب الإيميل لسه ما عملش حساب» واكتب الاسم وكلمة سر مؤقتة 10 على الأقل.' };
+      if (full_name.length < 3 || password.length < 10) return { error: 'No account uses this email. Open "Create the account" and enter a name and a temporary password (min. 10).' };
       const { data: made, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name, phone } });
-      if (error) return { error: 'ما اتعملش الحساب: ' + error.message };
+      if (error) return { error: 'Could not create the account: ' + error.message };
       target = { id: made.user.id, role: 'student', full_name };
     }
   }
-  if (!target) return { error: 'الحساب مش موجود.' };
-  if (target.role === 'admin' || target.id === user.id) return { error: 'ده حساب المدير.' };
+  if (!target) return { error: 'Account not found.' };
+  if (target.role === 'admin' || target.id === user.id) return { error: 'This is the admin account.' };
   const up = await sb.from('profiles').update({ role: kind.role, staff_track: kind.track }).eq('id', target.id);
-  if (up.error) return { error: 'ما اتحفظش: ' + up.error.message };
+  if (up.error) return { error: 'Could not save: ' + up.error.message };
   // exactly the subjects the admin ticked (a teacher only subjects of their own track)
   const { data: subs } = await sb.from('subjects').select('id, universities(kind)');
   const allowed = new Set((subs || []).filter((s) => kind.role === 'assistant' || (s.universities?.kind === 'school' ? 'school' : 'uni') === kind.track).map((s) => s.id));
   const chosen = fd.getAll('subjects').map(String).filter((id) => allowed.has(id));
   const del = await sb.from('staff_subjects').delete().eq('staff_id', target.id);
-  if (del.error) return { error: 'ما اتحفظش: ' + del.error.message };
+  if (del.error) return { error: 'Could not save: ' + del.error.message };
   if (chosen.length) {
     const ins = await sb.from('staff_subjects').insert(chosen.map((subject_id) => ({ staff_id: target.id, subject_id })));
-    if (ins.error) return { error: 'ما اتحفظش: ' + ins.error.message };
+    if (ins.error) return { error: 'Could not save: ' + ins.error.message };
   }
   revalidatePath('/staff/team');
-  const was = !editId && target.role === 'student' ? ' (الحساب ده كان حساب طالب، واتحول لحساب فريق. اتأكد إنه الشخص الصح.)' : '';
-  return { ok: `اتحفظ: ${target.full_name || email} بقى ${kind.label}.${was}` };
+  const was = !editId && target.role === 'student' ? ' This was a student account and is now a team account.' : '';
+  return { ok: `Saved: ${target.full_name || email} is now ${kind.label}.${was}` };
 }
 
 export async function setStaffActive(fd) {

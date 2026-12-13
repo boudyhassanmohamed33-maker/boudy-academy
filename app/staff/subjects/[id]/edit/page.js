@@ -18,12 +18,12 @@ export default async function EditSubject({ params }) {
   ]);
   return (
     <div className="band"><div className="wrap">
-      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ موادي</Link>
-      <h2>{s.name}: {paymentsEnabled() ? 'السعر والتفاصيل' : 'التفاصيل'}</h2>
+      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ Courses</Link>
+      <h2>{s.name}: {paymentsEnabled() ? 'Price & details' : 'Details'}</h2>
       <SubjectForm unis={unis || []} teachers={teachers} s={s} paid={paymentsEnabled()} />
       <form action={deleteSubject} className="wiz" style={{ marginTop: 24 }}>
         <input type="hidden" name="id" value={s.id} />
-        <ConfirmButton msg="حذف المادة هيمسح كل حصصها وملفاتها. متأكد؟">حذف المادة</ConfirmButton>
+        <ConfirmButton msg="Deleting this course removes all its lessons and files. Continue?">Delete course</ConfirmButton>
       </form>
     </div></div>
   );

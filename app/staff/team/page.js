@@ -22,7 +22,7 @@ export default async function Team({ searchParams }) {
     sb.from('chats').select('id, title, waiting_since, subjects(name), student:profiles!chats_student_id_fkey(full_name)').eq('status', 'open').not('waiting_since', 'is', null).order('waiting_since').limit(10),
     sb.from('chats').select('ended_by').eq('status', 'ended').gte('ended_at', monthAgo).limit(5000),
   ]);
-  const subjects = (subs || []).map((s) => ({ id: s.id, name: s.name, uni: s.universities?.kind === 'school' ? 'ثانوية عامة' : s.universities?.name || '', track: s.universities?.kind === 'school' ? 'school' : 'uni' }));
+  const subjects = (subs || []).map((s) => ({ id: s.id, name: s.name, uni: s.universities?.kind === 'school' ? 'Thanaweya Amma' : s.universities?.name || '', track: s.universities?.kind === 'school' ? 'school' : 'uni' }));
   const nameOf = Object.fromEntries(subjects.map((s) => [s.id, s.name]));
   const subjOf = {};
   (links || []).forEach((l) => { (subjOf[l.staff_id] ??= []).push(l.subject_id); });
@@ -37,25 +37,25 @@ export default async function Team({ searchParams }) {
     <div className="band"><div className="wrap two">
       <div>
         <TeamForm subjects={subjects} edit={edit ? { ...edit, subjects: subjOf[edit.id] || [] } : null} />
-        {edit && <p><Link href="/staff/team">‹ إلغاء التعديل</Link></p>}
+        {edit && <p><Link href="/staff/team">‹ Cancel editing</Link></p>}
         <div className="panel" style={{ marginTop: 16 }}>
-          <h3 style={{ marginTop: 0 }}>طلبة مستنيين رد</h3>
-          {!waiting?.length ? <p className="mut">مفيش حد مستني 👌</p> : (
+          <h3 style={{ marginTop: 0 }}>Students awaiting a reply</h3>
+          {!waiting?.length ? <p className="mut">No one is waiting.</p> : (
             <div className="chatlist">
               {waiting.map((c) => (
                 <Link key={c.id} className="chatrow" href={`/staff/chats/${c.id}`}>
                   <span><b>{c.title}</b><span className="small mut">{c.student?.full_name} · {c.subjects?.name}</span></span>
-                  <span className="tag or">من {since(c.waiting_since)}</span>
+                  <span className="tag or">{since(c.waiting_since)}</span>
                 </Link>
               ))}
             </div>
           )}
-          <p className="small" style={{ marginTop: 10 }}><Link href="/staff/chats">كل الشاتات</Link></p>
+          <p className="small" style={{ marginTop: 10 }}><Link href="/staff/chats">All chats</Link></p>
         </div>
       </div>
       <div>
-        <h2>فريق العمل</h2>
-        <p className="mut small">ردود آخر 7 أيام و30 يوم. اضغط «ردوده» علشان تقرا الشاتات اللي ردّ فيها.</p>
+        <h2>Team</h2>
+        
         <div className="cards">
           {(staff || []).map((t) => {
             const s = stat[t.id] || {};
@@ -63,23 +63,23 @@ export default async function Team({ searchParams }) {
             return (
               <div className={`staffcard ${t.blocked ? 'off' : ''}`} key={t.id}>
                 <div className="top">
-                  <span><b>{t.full_name || t.email}</b> <span className="tag">{roleLabel(t)}</span> {t.blocked && <span className="tag bad">موقوف</span>}<br /><span className="small mut" dir="ltr">{t.email} {t.phone}</span></span>
+                  <span><b>{t.full_name || t.email}</b> <span className="tag">{roleLabel(t)}</span> {t.blocked && <span className="tag bad">Suspended</span>}<br /><span className="small mut">{t.email} {t.phone}</span></span>
                 </div>
                 {t.role !== 'admin' && (
-                  <span className="small">{mine.length ? mine.map((id) => nameOf[id]).filter(Boolean).join('، ') : t.role === 'assistant' ? 'كل المواد' : 'لسه مش نازل في مادة'}</span>
+                  <span className="small">{mine.length ? mine.map((id) => nameOf[id]).filter(Boolean).join(', ') : t.role === 'assistant' ? 'All courses' : 'No courses assigned'}</span>
                 )}
-                <span className="small mut">ردود: {s.week || 0} الأسبوع ده · {s.month || 0} في 30 يوم · قفل {s.ended || 0} جلسة{s.last ? ` · آخر رد ${cairo(s.last)}` : ''}</span>
+                <span className="small mut">Replies: {s.week || 0} in 7 days · {s.month || 0} in 30 days · {s.ended || 0} sessions closed{s.last ? ` · last reply ${cairo(s.last)}` : ''}</span>
                 <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/chats?tab=all&by=${t.id}`}>ردوده</Link>
+                  <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/chats?tab=all&by=${t.id}`}>Replies</Link>
                   {t.role !== 'admin' && <>
-                    <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/team?edit=${t.id}`}>تعديل</Link>
+                    <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/team?edit=${t.id}`}>Edit</Link>
                     <form action={setStaffActive}>
                       <input type="hidden" name="id" value={t.id} /><input type="hidden" name="blocked" value={t.blocked ? 'false' : 'true'} />
-                      <button className={t.blocked ? 'btn sm' : 'btn sm del'}>{t.blocked ? 'رجّعه' : 'إيقاف'}</button>
+                      <button className={t.blocked ? 'btn sm' : 'btn sm del'}>{t.blocked ? 'Reinstate' : 'Suspend'}</button>
                     </form>
                     <form action={removeStaff}>
                       <input type="hidden" name="id" value={t.id} />
-                      <ConfirmButton msg="شيله من الفريق؟ حسابه هيرجع حساب طالب عادي.">شيله من الفريق</ConfirmButton>
+                      <ConfirmButton msg="Remove from the team? The account becomes a regular student account.">Remove</ConfirmButton>
                     </form>
                   </>}
                 </span>

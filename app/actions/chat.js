@@ -10,15 +10,15 @@ const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 export async function createChat(_p, fd) {
   const { sb, user, profile } = await getMe();
   if (!user || !profile || profile.blocked) redirect('/login');
-  if (profile.role !== 'student') return { error: 'الشات للطلبة بس.' };
+  if (profile.role !== 'student') return { error: 'Chats are for students only.' };
   const subject_id = str(fd, 'subject_id', 60);
   const title = str(fd, 'title', 80);
-  if (!subject_id) return { error: 'اختار المادة.' };
-  if (!title) return { error: 'سمّي الشات، مثلًا: المحاضرة 1.' };
+  if (!subject_id) return { error: 'Please select a course.' };
+  if (!title) return { error: 'Please give the chat a title, e.g. Lecture 1.' };
   const { data, error } = await sb.from('chats').insert({ student_id: user.id, subject_id, title }).select('id').single();
   if (error) {
-    if (String(error.message).includes('too many')) return { error: 'عندك 10 شاتات مفتوحة. استنى لما فريقنا يقفل واحد منهم.' };
-    return { error: 'مش هينفع تسأل في المادة دي دلوقتي. لازم المادة تكون مفتوحة لك.' };
+    if (String(error.message).includes('too many')) return { error: 'You have 10 open chats. Please wait until one is closed.' };
+    return { error: 'You can only ask in courses that are open to you.' };
   }
   revalidatePath('/ask');
   redirect(`/ask/${data.id}`);
@@ -28,21 +28,21 @@ export async function createChat(_p, fd) {
 // Who is allowed to write, and on which side, is decided by the database, not by this form.
 export async function sendMessage(_p, fd) {
   const { sb, user, profile } = await getMe();
-  if (!user || !profile || profile.blocked) return { error: 'سجّل دخول الأول.' };
+  if (!user || !profile || profile.blocked) return { error: 'Please sign in first.' };
   const chat_id = str(fd, 'chat_id', 60);
   const kind = ['text', 'image', 'voice'].includes(fd.get('kind')) ? fd.get('kind') : 'text';
   const row = { chat_id, sender_id: user.id, kind };
   if (kind === 'text') {
     row.body = str(fd, 'body', 2000);
-    if (!row.body) return { error: 'اكتب رسالتك.' };
+    if (!row.body) return { error: 'Please type a message.' };
   } else {
     const p = str(fd, 'file_path', 300);
-    if (!p.startsWith(chat_id + '/') || p.includes('..')) return { error: 'الملف مش مقبول.' };
+    if (!p.startsWith(chat_id + '/') || p.includes('..')) return { error: 'This file cannot be used.' };
     row.file_path = p;
     if (kind === 'voice') row.duration_sec = Math.min(120, Math.max(0, Math.round(Number(fd.get('duration')) || 0)));
   }
   const { error } = await sb.from('chat_messages').insert(row);
-  if (error) return { error: 'ما اتبعتتش. ممكن الجلسة اتقفلت أو المادة اتقفلت.' };
+  if (error) return { error: 'The message was not sent. The session or course may have been closed.' };
   revalidatePath(isStaff(profile) ? `/staff/chats/${chat_id}` : `/ask/${chat_id}`);
   return { ok: Date.now() };
 }

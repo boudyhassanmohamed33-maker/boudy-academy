@@ -5,8 +5,8 @@ import { approvePayment, rejectPayment } from '@/app/actions/staff';
 import { fmtEGP } from '@/lib/util';
 import PaySettingsForm from './PaySettingsForm';
 
-const PLAN = { month: 'شهر', term: 'ترم' };
-const STATUS = { paid: ['✓ اتفعّل', 'ok'], rejected: ['✗ اترفض', 'bad'] };
+const PLAN = { month: 'Monthly', term: 'Term' };
+const STATUS = { paid: ['Activated', 'ok'], rejected: ['Rejected', 'bad'] };
 const when = (d) => new Date(d).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' });
 const COLS = 'id, plan, amount, sender, receipt_path, status, review_note, created_at, subjects(name), student:profiles!payments_student_id_fkey(full_name, phone)';
 
@@ -22,26 +22,26 @@ export default async function Payments() {
   return (
     <div className="band">
       <div className="wrap">
-        <h2>💰 الدفع</h2>
-        <p className="mut">قبل ما توافق، افتح فودافون كاش أو إنستاباي واتأكد إن المبلغ وصلك فعلًا من الرقم ده.</p>
+        <h2>Payments</h2>
+        <p className="mut">Confirm the transfer in Vodafone Cash or InstaPay before approving.</p>
 
-        <h3>مستني موافقتك ({waiting?.length || 0})</h3>
-        {!waiting?.length && <p className="panel mut">مفيش طلبات مستنية دلوقتي.</p>}
+        <h3>Awaiting approval ({waiting?.length || 0})</h3>
+        {!waiting?.length && <p className="panel mut">No pending requests.</p>}
         {(waiting || []).map((p) => (
           <div className="preq" key={p.id}>
             <div>
               <div><b>{p.student?.full_name}</b> <span className="small mut" dir="ltr">{p.student?.phone}</span></div>
-              <div>{p.subjects?.name} · اشتراك {PLAN[p.plan]}</div>
+              <div>{p.subjects?.name} · {PLAN[p.plan]}</div>
               <div className="amt">{fmtEGP(p.amount)}</div>
-              <div className="small">حوّل من: <b dir="auto">{p.sender}</b> · {when(p.created_at)}</div>
-              {p.receipt_path ? <a className="small" href={`/api/file/receipt/${p.id}`} target="_blank" rel="noopener">📷 صورة التحويل</a> : <span className="small mut">من غير صورة</span>}
+              <div className="small">From: <b dir="auto">{p.sender}</b> · {when(p.created_at)}</div>
+              {p.receipt_path ? <a className="small" href={`/api/file/receipt/${p.id}`} target="_blank" rel="noopener">Transfer receipt</a> : <span className="small mut">No receipt</span>}
             </div>
             <div className="btns">
-              <form action={approvePayment}><input type="hidden" name="id" value={p.id} /><button className="btn ok big">✓ وصل، فعّل الاشتراك</button></form>
+              <form action={approvePayment}><input type="hidden" name="id" value={p.id} /><button className="btn ok big">Received · Activate</button></form>
               <form action={rejectPayment}>
                 <input type="hidden" name="id" value={p.id} />
-                <input name="note" placeholder="السبب (اختياري)" />
-                <button className="btn no">✗ ما وصلش</button>
+                <input name="note" placeholder="Reason (optional)" />
+                <button className="btn no">Not received</button>
               </form>
             </div>
           </div>
@@ -50,7 +50,7 @@ export default async function Payments() {
         <PaySettingsForm s={settings} />
 
         {!!done?.length && <>
-          <h3>آخر طلبات</h3>
+          <h3>Recent requests</h3>
           {done.map((p) => (
             <div className="lcard" key={p.id}>
               <span><b>{p.student?.full_name}</b> · {p.subjects?.name} · {PLAN[p.plan]} · {fmtEGP(p.amount)}{p.review_note ? <span className="small mut"> · {p.review_note}</span> : null}</span>

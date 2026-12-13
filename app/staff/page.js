@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
-import { Wm } from '@/components/Marks';
 import { paymentsEnabled } from '@/lib/site';
 import { scopeSubjects } from '@/lib/staff';
+import Icon from '@/components/Icon';
+import Ar from '@/components/Ar';
 
 export default async function StaffHome() {
   const { sb, user, profile } = await requireStaff();
@@ -20,38 +21,56 @@ export default async function StaffHome() {
     paid ? sb.from('payments').select('id', { count: 'exact', head: true }).eq('method', 'manual').eq('status', 'pending') : { count: 0 },
     admin ? sb.from('profiles').select('id', { count: 'exact', head: true }).in('role', ['teacher', 'assistant']) : { count: 0 },
   ]);
+  const first = profile.full_name?.split(' ')[0];
   return (
-    <div className="band wz">
-      <Wm kind="tile" style={{ color: 'var(--ink)', opacity: 0.03 }} />
-      <div className="wrap">
-        <h2>أهلًا {profile.full_name?.split(' ')[0]} 👋</h2>
-        <p className="mut">عايز تعمل إيه النهارده؟</p>
-        {!subjects && admin ? (
+    <>
+      <section className="welcome">
+        <div className="eyebrow2">Team area</div>
+        <h1>Welcome back{first ? <>, <em>{first}</em></> : ''}</h1>
+        <div className="rule" />
+      </section>
+      {!subjects ? (
+        <div className="band"><div className="wrap" style={{ maxWidth: 'none' }}>
           <div className="empty">
-            <div className="em">📚</div>
-            <h3>ابدأ بأول مادة</h3>
-            <p className="mut">اكتب اسم المادة واختار ثانوية عامة أو الجامعة، وبعدها تضيف الحصص.</p>
-            <Link className="btn big" href="/staff/subjects/new">➕ ضيف مادة</Link>
+            <h3>{admin ? 'No courses yet' : 'No courses are assigned to you yet'}</h3>
+            {admin ? <Link className="btn big" href="/staff/subjects/new">Add a course</Link> : <Link className="btn big" href="/staff/chats">Student chats{waiting ? ` (${waiting})` : ''}</Link>}
           </div>
-        ) : !subjects ? (
-          <div className="empty">
-            <div className="em">📚</div>
-            <h3>لسه مفيش مادة متسجلة باسمك</h3>
-            <p className="mut">المدير هو اللي بيحدد كل مدرس نازل في أنهي مادة.</p>
-            <Link className="btn big" href="/staff/chats">💬 شات الطلبة{waiting ? ` (${waiting})` : ''}</Link>
+        </div></div>
+      ) : (
+        <>
+          <div className="bigcards">
+            <Link className="bigcard c1" href="/staff/lesson/new">
+              <div className="art"><Icon n="play" /></div>
+              <h3>New lesson</h3>
+              <Ar>أضف محاضرة جديدة بالفيديو والملفات</Ar>
+              <span className="go">Add lesson <Icon n="arrow" /></span>
+            </Link>
+            <Link className="bigcard c2" href="/staff/chats">
+              {waiting ? <span className="num">{waiting}</span> : null}
+              <div className="art"><Icon n="chat" /></div>
+              <h3>Student chats</h3>
+              <Ar>{waiting ? 'توجد أسئلة في انتظار ردك' : 'تم الرد على جميع الأسئلة'}</Ar>
+              <span className="go">Open chats <Icon n="arrow" /></span>
+            </Link>
+            <Link className="bigcard c3" href="/staff/students">
+              <span className="num">{students || 0}</span>
+              <div className="art"><Icon n="users" /></div>
+              <h3>Students</h3>
+              <Ar>إتاحة المواد والمحاضرات لكل طالب أو إغلاقها</Ar>
+              <span className="go">Manage access <Icon n="arrow" /></span>
+            </Link>
           </div>
-        ) : (
-          <div className="tiles">
-            <Link className="tile main" href="/staff/lesson/new"><span className="em">🎬</span>حصة جديدة<small>لينك الفيديو والملفات في خطوات بسيطة</small></Link>
-            <Link className="tile" href="/staff/chats">{waiting ? <span className="badge">{waiting}</span> : null}<span className="em">💬</span>شات الطلبة<small>{waiting ? `${waiting} مستني رد` : 'مفيش حد مستني'}</small></Link>
-            {paid && <Link className="tile" href="/staff/payments">{pays ? <span className="badge">{pays}</span> : null}<span className="em">💰</span>الدفع<small>{pays ? `${pays} طلب اشتراك مستني تأكيدك` : 'أرقام التحويل والطلبات'}</small></Link>}
-            <Link className="tile" href="/staff/subjects"><span className="em">📚</span>{admin ? 'المواد' : 'موادي'}<small>{subjects} مادة · المحتوى ومين مفتوحة له</small></Link>
-            <Link className="tile" href="/staff/students"><span className="em">👥</span>الطلبة<small>{students || 0} طالب · افتح واقفل بالإيميل</small></Link>
-            {admin && <Link className="tile" href="/staff/team"><span className="em">🧑‍🏫</span>فريق العمل<small>{team || 0} · المدرسين والأسستنت ومتابعة الردود</small></Link>}
-            {admin && <Link className="tile" href="/staff/universities"><span className="em">🎓</span>الجامعات<small>ضيف جامعة جديدة</small></Link>}
-          </div>
-        )}
-      </div>
-    </div>
+          <div className="band" style={{ paddingTop: 8 }}><div className="wrap" style={{ maxWidth: 'none' }}>
+            <div className="tiles">
+              <Link className="tile" href="/staff/subjects"><Icon n="layers" />{admin ? 'Courses' : 'My courses'}<small>{subjects} {subjects === 1 ? 'course' : 'courses'}</small></Link>
+              {paid && <Link className="tile" href="/staff/payments">{pays ? <span className="badge">{pays}</span> : null}<Icon n="money" />Payments<small>{pays ? `${pays} awaiting confirmation` : 'Transfer details and requests'}</small></Link>}
+              {admin && <Link className="tile" href="/staff/accounts"><Icon n="key" />Accounts<small>Sign-in emails and passwords</small></Link>}
+              {admin && <Link className="tile" href="/staff/team"><Icon n="team" />Team<small>{team || 0} {team === 1 ? 'member' : 'members'}</small></Link>}
+              {admin && <Link className="tile" href="/staff/universities"><Icon n="book" />Universities<small>Manage the list</small></Link>}
+            </div>
+          </div></div>
+        </>
+      )}
+    </>
   );
 }

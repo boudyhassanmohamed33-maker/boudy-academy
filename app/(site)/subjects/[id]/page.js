@@ -8,12 +8,12 @@ import { paymobEnabled } from '@/lib/paymob';
 import { paymentsEnabled } from '@/lib/site';
 import ManualPay from '@/components/ManualPay';
 import { Wm, Seal } from '@/components/Marks';
-import { fmtEGP, fmtDur, initials, termPrice, KIND } from '@/lib/util';
+import { fmtEGP, fmtDur, initials, termPrice, KIND, cairoDate } from '@/lib/util';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = [['L', 'الحصص'], ['Q', 'مراجعات الكويز'], ['M', 'مراجعة الميد'], ['F', 'مراجعة الفاينل'], ['B', 'كتب وبنوك أسئلة']];
-const Lock = () => <span className="lock">🔒 مقفول</span>;
+const TABS = [['L', 'Lessons'], ['Q', 'Quiz revisions'], ['M', 'Midterm revision'], ['F', 'Final revision'], ['B', 'Books & question banks']];
+const Lock = () => <span className="lock">🔒 Locked</span>;
 
 export default async function SubjectPage({ params, searchParams }) {
   const { id } = await params;
@@ -57,53 +57,53 @@ export default async function SubjectPage({ params, searchParams }) {
         <Wm kind="tile" style={{ color: '#fff', opacity: 0.05 }} />
         <Seal style={{ color: '#fc7300', opacity: 0.25, width: 150, height: 150, top: -30, left: '4%', transform: 'rotate(-12deg)' }} />
         <div className="wrap">
-          <Link className="back" href="/subjects">‹ رجوع للمواد</Link>
+          <Link className="back" href="/subjects">‹ All courses</Link>
           <div className="row">
             <div className="ic" style={{ background: s.color }}>{initials(s)}</div>
             <div>
               <h2 style={{ margin: 0 }}>{s.name}</h2>
               {s.name_en && <div className="en">{s.name_en}</div>}
-              {teacher?.full_name && <div className="small" style={{ color: '#c9dde4' }}>مع {teacher.full_name}</div>}
-              {!paid && Number(s.month_price) > 0 && <div className="small" style={{ color: '#ffd9b8' }}>سعر الكورس: {fmtEGP(s.month_price)}</div>}
+              {teacher?.full_name && <div className="small" style={{ color: '#c9dde4' }}>Taught by {teacher.full_name}</div>}
+              {!paid && Number(s.month_price) > 0 && <div className="small" style={{ color: '#ffd9b8' }}>Course fee: {fmtEGP(s.month_price)}</div>}
             </div>
             <span style={{ marginInlineStart: 'auto' }}>
-              {paid && acc.sub ? <span className="tag ok">مشترك لحد {new Date(acc.sub.ends_at).toLocaleDateString('ar-EG')}</span>
-                : !acc.subjectOpen ? <span className="tag or">{paid ? 'مش مشترك' : 'مقفولة'}</span>
-                : acc.allLessons || openCount === (lessons?.length || 0) ? <span className="tag ok">مفتوحة ليك</span>
-                : <span className="tag ok">مفتوح لك {openCount} من {lessons.length} محاضرة</span>}
+              {paid && acc.sub ? <span className="tag ok">Subscribed until {cairoDate(acc.sub.ends_at)}</span>
+                : !acc.subjectOpen ? <span className="tag or">{paid ? 'Not subscribed' : 'Locked'}</span>
+                : acc.allLessons || openCount === (lessons?.length || 0) ? <span className="tag ok">Full access</span>
+                : <span className="tag ok">{openCount} of {lessons.length} lessons open</span>}
             </span>
           </div>
         </div>
       </div>
       <div className="band">
         <div className="wrap">
-          {sp?.pay === 'error' && <p className="err">ما قدرناش نفتح صفحة الدفع دلوقتي. جرّب كمان شوية.</p>}
+          {sp?.pay === 'error' && <p className="err">The payment page could not be opened. Please try again later.</p>}
           {!paid && !acc.subjectOpen && acc.subjOv !== 'locked' && (
             <div className="panel">
-              <b>🔒 المادة دي لسه مقفولة عليك</b><br />
-              <span className="small">المدرس بيفتح المادة بإيميل الطالب. ابعتله الإيميل اللي عملت بيه الحساب: <b dir="ltr">{profile?.email}</b></span>
+              <b>🔒 This course is not open to you yet</b><br />
+              <span className="small">Access is granted to your account email: <b>{profile?.email}</b></span>
             </div>
           )}
           {acc.subjectOpen && profile?.role === 'student' && (
-            <p><Link className="btn sm dark" href={`/ask?s=${s.id}`}>💬 اسأل في المادة دي</Link></p>
+            <p><Link className="btn sm dark" href={`/ask?s=${s.id}`}>Ask a question</Link></p>
           )}
           {!paid && acc.subjectOpen && !acc.allLessons && openCount === 0 && !!lessons?.length && (
             <div className="panel">
-              <b>🔓 المادة اتفتحت لك</b><br />
-              <span className="small">المحاضرات لسه مقفولة. المدرس بيفتحها لك محاضرة محاضرة.</span>
+              <b>🔓 Course access granted</b><br />
+              <span className="small">Lessons will open as they are released to you.</span>
             </div>
           )}
           {paid && !acc.subjectOpen && acc.subjOv !== 'locked' && Number(s.month_price) > 0 && !online && (
             lastPay?.status === 'pending' ? (
-              <div className="panel waitbox"><b>⏳ طلب الاشتراك وصل للمدرس</b><br /><span className="small mut">بعت {lastPay.plan === 'term' ? 'اشتراك الترم' : 'اشتراك شهر'} بـ{fmtEGP(lastPay.amount)}. أول ما يتأكد من التحويل المادة هتتفتح لوحدها.</span></div>
+              <div className="panel waitbox"><b>⏳ Subscription request received</b><br /><span className="small mut">{lastPay.plan === 'term' ? 'Term' : 'Monthly'} subscription, {fmtEGP(lastPay.amount)}. The course opens once the transfer is confirmed.</span></div>
             ) : !paySet || (!paySet.vodafone_cash && !paySet.instapay) ? (
-              <p className="panel mut">الاشتراك في المادة دي لسه مش متاح أونلاين. كلّم المدرس.</p>
+              <p className="panel mut">Online subscription is not available for this course.</p>
             ) : (
               <>
-                {lastPay?.status === 'rejected' && <p className="panel err">المدرس ما أكدش التحويل اللي فات{lastPay.review_note ? `: ${lastPay.review_note}` : '.'} لو حوّلت فعلًا ابعت تاني بالرقم الصح وصورة التحويل.</p>}
+                {lastPay?.status === 'rejected' && <p className="panel err">Your previous transfer was not confirmed{lastPay.review_note ? `: ${lastPay.review_note}` : '.'} Please resend with the correct number and a receipt.</p>}
                 <ManualPay subjectId={s.id} userId={user.id} settings={paySet}
-                  monthPrice={fmtEGP(s.month_price)} termPrice={fmtEGP(tp)} termLabel={`اشتراك الترم (${s.term_months} شهور)`}
-                  oldTerm={s.term_discount > 0 ? `بدل ${fmtEGP(full)} · خصم ${s.term_discount}%` : null} />
+                  monthPrice={fmtEGP(s.month_price)} termPrice={fmtEGP(tp)} termLabel={`Term subscription (${s.term_months} months)`}
+                  oldTerm={s.term_discount > 0 ? `Instead of ${fmtEGP(full)} · ${s.term_discount}% off` : null} />
               </>
             )
           )}
@@ -111,22 +111,22 @@ export default async function SubjectPage({ params, searchParams }) {
             <form action={startPayment} className="subBox">
               <input type="hidden" name="subject_id" value={s.id} />
               <label className="opt">
-                <input type="radio" name="plan" value="month" defaultChecked /> <b>اشتراك شهر</b>
+                <input type="radio" name="plan" value="month" defaultChecked /> <b>Monthly</b>
                 <div className="p">{fmtEGP(s.month_price)}</div>
-                <div className="small mut">كل الحصص والحلول والمراجعات لمدة شهر</div>
+                <div className="small mut">All lessons, solutions and revisions for one month</div>
               </label>
               <label className="opt">
-                <input type="radio" name="plan" value="term" /> <b>اشتراك الترم ({s.term_months} شهور)</b>
+                <input type="radio" name="plan" value="term" /> <b>Term ({s.term_months} months)</b>
                 <div className="p">{fmtEGP(tp)}</div>
-                {s.term_discount > 0 && <div className="small"><span className="old">{fmtEGP(full)}</span> · خصم {s.term_discount}%</div>}
+                {s.term_discount > 0 && <div className="small"><span className="old">{fmtEGP(full)}</span> · {s.term_discount}% off</div>}
               </label>
               <div className="act">
-                <span className="small mut">ادفع بالكارت أو المحفظة أو فوري. الاشتراك بيتفعّل لوحده أول ما الدفع يتم.</span>
-                <button className="btn" type="submit">اشترك وادفع</button>
+                <span className="small mut">Card, wallet or Fawry. Access starts once payment is complete.</span>
+                <button className="btn" type="submit">Subscribe and pay</button>
               </div>
             </form>
           )}
-          {acc.subjOv === 'locked' && <p className="panel err">المادة دي مقفولة على حسابك. كلّم المدرس.</p>}
+          {acc.subjOv === 'locked' && <p className="panel err">This course has been locked on your account.</p>}
 
           {acc.subjectOpen && (<>
           <div className="tabs" role="tablist">
@@ -135,23 +135,23 @@ export default async function SubjectPage({ params, searchParams }) {
 
           {tab === 'L' && (
             <div>
-              {!lessons?.length && <p className="mut">لسه مفيش حصص.</p>}
+              {!lessons?.length && <p className="mut">No lessons yet.</p>}
               {(lessons || []).map((l, i) => {
                 const open = acc.lessonOpen(l);
                 return (
                   <div className="lesson" key={l.id}>
                     <div className="n">{i + 1}</div>
                     <div>
-                      <div className="t">{l.title} {!acc.allLessons && open && l.free_preview && <span className="tag ok">مجانية</span>}</div>
+                      <div className="t">{l.title} {!acc.allLessons && open && l.free_preview && <span className="tag ok">Free</span>}</div>
                       <div className="d">{fmtDur(l.duration_min)}{l.description ? ` · ${l.description}` : ''}</div>
                     </div>
                     <div className="res">
                       {!open ? <Lock /> : (
                         <>
-                          {(vOf[l.id]?.video_url || l.bunny_video_id) && <Link href={`/watch/lesson/${l.id}`}>▶ الحصة</Link>}
-                          {(l.pdf_path || vOf[l.id]?.pdf_url) && <a href={`/api/file/lesson-pdf/${l.id}`} target="_blank" rel="noopener">PDF الحصة</a>}
-                          {(l.solution_path || vOf[l.id]?.solution_pdf_url) && <a href={`/api/file/lesson-sol/${l.id}`} target="_blank" rel="noopener">الحل</a>}
-                          {(vOf[l.id]?.solution_url || l.solution_video_id) && <Link href={`/watch/solution/${l.id}`}>▶ فيديو الحل</Link>}
+                          {(vOf[l.id]?.video_url || l.bunny_video_id) && <Link href={`/watch/lesson/${l.id}`}>▶ Lesson</Link>}
+                          {(l.pdf_path || vOf[l.id]?.pdf_url) && <a href={`/api/file/lesson-pdf/${l.id}`} target="_blank" rel="noopener">Lesson PDF</a>}
+                          {(l.solution_path || vOf[l.id]?.solution_pdf_url) && <a href={`/api/file/lesson-sol/${l.id}`} target="_blank" rel="noopener">Solution</a>}
+                          {(vOf[l.id]?.solution_url || l.solution_video_id) && <Link href={`/watch/solution/${l.id}`}>▶ Solution video</Link>}
                         </>
                       )}
                     </div>
@@ -165,7 +165,7 @@ export default async function SubjectPage({ params, searchParams }) {
             const list = revOf({ Q: 'quiz', M: 'mid', F: 'final' }[tab]);
             return (
               <div className="revs">
-                {!list.length && <p className="mut">لسه مفيش مراجعات هنا.</p>}
+                {!list.length && <p className="mut">No revisions yet.</p>}
                 {list.map((r) => (
                   <div className="rev" key={r.id}>
                     <div className="k">{KIND[r.kind]}</div>
@@ -173,7 +173,7 @@ export default async function SubjectPage({ params, searchParams }) {
                     <div className="res">
                       {!extrasOpen ? <Lock /> : (
                         <>
-                          {(rOf[r.id]?.video_url || r.bunny_video_id) && <Link href={`/watch/review/${r.id}`}>▶ الفيديو</Link>}
+                          {(rOf[r.id]?.video_url || r.bunny_video_id) && <Link href={`/watch/review/${r.id}`}>▶ Video</Link>}
                           {(r.pdf_path || rOf[r.id]?.pdf_url) && <a href={`/api/file/review/${r.id}`} target="_blank" rel="noopener">PDF</a>}
                         </>
                       )}
@@ -186,12 +186,12 @@ export default async function SubjectPage({ params, searchParams }) {
 
           {tab === 'B' && (
             <div className="revs">
-              {!mats?.length && <p className="mut">لسه مفيش كتب أو بنوك أسئلة.</p>}
+              {!mats?.length && <p className="mut">No books or question banks yet.</p>}
               {(mats || []).map((m) => (
                 <div className="rev" key={m.id}>
                   <div className="k">{KIND[m.kind]}</div>
                   <h3>{m.title}</h3>
-                  <div className="res">{!extrasOpen ? <Lock /> : (m.file_path || mOf[m.id]?.file_url) && <a href={`/api/file/material/${m.id}`} target="_blank" rel="noopener">افتح الملف</a>}</div>
+                  <div className="res">{!extrasOpen ? <Lock /> : (m.file_path || mOf[m.id]?.file_url) && <a href={`/api/file/material/${m.id}`} target="_blank" rel="noopener">Open file</a>}</div>
                 </div>
               ))}
             </div>

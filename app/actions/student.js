@@ -13,16 +13,65 @@ export async function setUniversity(fd) {
   const uni = String(fd.get('university_id') || '');
   await sb.from('profiles').update({ university_id: uni }).eq('id', user.id);
   revalidatePath('/subjects');
-  redirect('/subjects');
+  revalidatePath('/dashboard');
+  redirect('/dashboard');
 }
 
+const okPhone = (d) => /^01[0125]\d{8}$/.test(d);
+const normPhone = (p) => { let d = String(p || '').replace(/[^\d]/g, ''); if (d.startsWith('20') && d.length === 12) d = '0' + d.slice(2); return d; };
+const clip = (v, n) => String(v || '').trim().slice(0, n);
+
+// The student's own details. The database also refuses role, ban, email and phone changes (see protect_profile).
+export async function updateProfile(_p, fd) {
+  const { sb, user, profile } = await requireStudent();
+  const full_name = clip(fd.get('full_name'), 80);
+  if (full_name.length < 3) return { error: 'Please enter your full name.' };
+  const patch = { full_name, city: clip(fd.get('city'), 60) || null, school_name: clip(fd.get('school_name'), 120) || null, grade: clip(fd.get('grade'), 40) || null };
+  if (!profile.phone) {
+    const phone = normPhone(fd.get('phone'));
+    if (phone) {
+      if (!okPhone(phone)) return { error: 'Please enter a valid 11-digit mobile number starting with 01.' };
+      const { data: used } = await supabaseAdmin().from('profiles').select('id').eq('phone', phone).neq('id', user.id).maybeSingle();
+      if (used) return { error: 'This mobile number is already linked to another account.' };
+      patch.phone = phone;
+    }
+  }
+  const { data: uni } = profile.university_id ? await sb.from('universities').select('kind').eq('id', profile.university_id).maybeSingle() : { data: null };
+  if (fd.has('guardian_phone')) {
+    const gp = normPhone(fd.get('guardian_phone'));
+    if (gp && !okPhone(gp)) return { error: 'Please enter a valid parent or guardian mobile number.' };
+    if (uni?.kind === 'school' && profile.role === 'student' && !gp) return { error: 'A parent or guardian mobile number is required for Thanaweya Amma.' };
+    patch.guardian_phone = gp || null;
+    patch.guardian_name = clip(fd.get('guardian_name'), 80) || null;
+  }
+  const { error } = await sb.from('profiles').update(patch).eq('id', user.id);
+  if (error) return { error: 'Your changes could not be saved. Please try again.' };
+  revalidatePath('/account');
+  revalidatePath('/dashboard');
+  return { ok: 'Your profile has been saved.' };
+}
+
+// Saves the photo the browser has just uploaded to the student's own folder, and removes the previous one.
+export async function setAvatar(path) {
+  const { sb, user, profile } = await requireStudent();
+  const p = String(path || '');
+  if (p && (!p.startsWith(user.id + '/') || p.includes('..') || p.length > 200)) return { error: 'This photo cannot be used.' };
+  const { error } = await sb.from('profiles').update({ avatar_path: p || null }).eq('id', user.id);
+  if (error) return { error: 'The photo could not be saved. Please try again.' };
+  if (profile.avatar_path && profile.avatar_path !== p) await supabaseAdmin().storage.from('avatars').remove([profile.avatar_path]);
+  revalidatePath('/account');
+  revalidatePath('/dashboard');
+  return { ok: p ? 'Your photo has been updated.' : 'Your photo has been removed.' };
+}
+
+// kept for older links: the name form now lives inside the profile form
 export async function updateName(_p, fd) {
   const { sb, user } = await requireStudent();
-  const full_name = String(fd.get('full_name') || '').trim();
-  if (full_name.length < 3) return { error: 'اكتب اسمك بالكامل.' };
+  const full_name = clip(fd.get('full_name'), 80);
+  if (full_name.length < 3) return { error: 'Please enter your full name.' };
   await sb.from('profiles').update({ full_name }).eq('id', user.id);
   revalidatePath('/account');
-  return { ok: 'اتحفظ.' };
+  return { ok: 'Saved.' };
 }
 
 // Starts a Paymob payment. The subscription is created ONLY by the webhook after Paymob confirms.
@@ -45,7 +94,7 @@ export async function startPayment(fd) {
   try {
     const r = await createIntention({
       amountEGP: amount,
-      itemName: `${s.name} - ${plan === 'term' ? 'ترم' : 'شهر'}`,
+      itemName: `${s.name} - ${plan === 'term' ? 'Term' : 'Month'}`,
       reference,
       customer: { name: profile.full_name, phone: profile.phone, email: profile.email },
     });
@@ -63,33 +112,33 @@ export async function startPayment(fd) {
 // Nothing opens until the subject's teacher approves the request in the dashboard.
 export async function requestManualPayment(_p, fd) {
   const { user } = await requireStudent();
-  if (!paymentsEnabled()) return { error: 'الدفع مش شغال على الموقع.' };
+  if (!paymentsEnabled()) return { error: 'Online payment is not available.' };
   const subjectId = String(fd.get('subject_id') || '');
   const plan = fd.get('plan') === 'term' ? 'term' : 'month';
   const sender = String(fd.get('sender') || '').trim().slice(0, 60);
   const receipt = String(fd.get('receipt_path') || '') || null;
-  if (sender.length < 3) return { error: 'اكتب الرقم أو الاسم اللي حوّلت منه، علشان المدرس يلاقي التحويل.' };
-  if (receipt && (!receipt.startsWith(user.id + '/') || receipt.includes('..'))) return { error: 'الصورة مش مقبولة.' };
+  if (sender.length < 3) return { error: 'Please enter the number or name the transfer was sent from.' };
+  if (receipt && (!receipt.startsWith(user.id + '/') || receipt.includes('..'))) return { error: 'This image cannot be used.' };
   const ad = supabaseAdmin();
   const { data: s } = await ad.from('subjects').select('*').eq('id', subjectId).eq('published', true).single();
-  if (!s) return { error: 'المادة مش موجودة.' };
+  if (!s) return { error: 'This course could not be found.' };
   const { data: ps } = await ad.from('pay_settings').select('teacher_id').eq('teacher_id', s.teacher_id).maybeSingle();
-  if (!ps) return { error: 'المدرس لسه ما حطش طريقة الدفع.' };
+  if (!ps) return { error: 'Payment details have not been set for this course yet.' };
   const { data: waiting } = await ad.from('payments').select('id').eq('student_id', user.id).eq('subject_id', s.id)
     .eq('method', 'manual').eq('status', 'pending').limit(1);
-  if (waiting?.length) return { error: 'عندك طلب مستني موافقة المدرس بالفعل.' };
+  if (waiting?.length) return { error: 'You already have a request awaiting approval.' };
   const amount = plan === 'term' ? termPrice(s) : Number(s.month_price);
-  if (!(amount > 0)) return { error: 'المادة دي مجانية.' };
+  if (!(amount > 0)) return { error: 'This course is free.' };
   const { error } = await ad.from('payments').insert({
     student_id: user.id, subject_id: s.id, plan, amount, method: 'manual', sender, receipt_path: receipt,
     special_reference: `BA-M-${crypto.randomUUID()}`,
   });
-  if (error) return { error: 'ما اتبعتش، جرّب تاني.' };
+  if (error) return { error: 'Your request could not be sent. Please try again.' };
   revalidatePath(`/subjects/${s.id}`);
-  return { ok: 'وصل طلبك. أول ما المدرس يتأكد من التحويل، المادة هتتفتح لك لوحدها.' };
+  return { ok: 'Your request has been received. The course will open once the transfer is confirmed.' };
 }
 
 // questions are chats now (app/actions/chat.js); this old entry point only says so
 export async function createQuestion() {
-  return { error: 'الأسئلة بقت شات. افتح شات جديد من صفحة «اسأل».' };
+  return { error: 'Questions are now chats. Please start a new chat from the Questions page.' };
 }

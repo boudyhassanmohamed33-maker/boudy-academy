@@ -57,7 +57,7 @@ export default function ChatComposer({ chatId }) {
   async function upload(blob, ext, type) {
     const path = `${chatId}/${crypto.randomUUID()}.${ext}`;
     const { error } = await supabaseBrowser().storage.from('chats').upload(path, blob, { contentType: type });
-    if (error) { setErr('الملف ما اترفعش. جرّب تاني.'); return null; }
+    if (error) { setErr('The file could not be uploaded. Please try again.'); return null; }
     return path;
   }
 
@@ -65,7 +65,7 @@ export default function ChatComposer({ chatId }) {
     e.preventDefault();
     const body = text.trim();
     if (!body || busy) return;
-    setErr(''); setBusy('بنبعت...');
+    setErr(''); setBusy('Sending…');
     if (await send({ kind: 'text', body })) setText('');
     setBusy('');
   }
@@ -75,14 +75,14 @@ export default function ChatComposer({ chatId }) {
     e.target.value = '';
     if (!f) return;
     setErr('');
-    if (!f.type.startsWith('image/')) { setErr('ابعت صورة بس.'); return; }
-    if (f.size > IMG_SOURCE_MAX) { setErr('الصورة كبيرة قوي.'); return; }
-    setBusy('بنجهّز الصورة...');
+    if (!f.type.startsWith('image/')) { setErr('Please choose an image.'); return; }
+    if (f.size > IMG_SOURCE_MAX) { setErr('This image is too large.'); return; }
+    setBusy('Preparing image…');
     let blob;
     try { blob = await shrink(f); } catch { blob = null; }
-    if (!blob) { setBusy(''); setErr('مش قادرين نفتح الصورة دي. صوّرها تاني أو ابعت سكرين شوت.'); return; }
-    if (blob.size > IMG_MAX_BYTES) { setBusy(''); setErr('الصورة لسه كبيرة بعد التصغير.'); return; }
-    setBusy('بنرفع الصورة...');
+    if (!blob) { setBusy(''); setErr('This image could not be opened. Please try a different photo or a screenshot.'); return; }
+    if (blob.size > IMG_MAX_BYTES) { setBusy(''); setErr('This image is still too large after resizing.'); return; }
+    setBusy('Uploading image…');
     const path = await upload(blob, 'jpg', 'image/jpeg');
     if (path) await send({ kind: 'image', file_path: path });
     setBusy('');
@@ -91,10 +91,10 @@ export default function ChatComposer({ chatId }) {
   async function startRec() {
     setErr('');
     const type = pickAudioType();
-    if (type === null || !navigator.mediaDevices?.getUserMedia) { setErr('المتصفح ده مش بيسجّل فويس. جرّب Chrome أو Safari.'); return; }
+    if (type === null || !navigator.mediaDevices?.getUserMedia) { setErr('This browser cannot record audio. Please use Chrome or Safari.'); return; }
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { setErr('اسمح للموقع يستخدم المايك علشان تسجّل.'); return; }
+    catch { setErr('Please allow microphone access to record.'); return; }
     const m = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
     chunks.current = []; cancelled.current = false;
     m.ondataavailable = (ev) => { if (ev.data?.size) chunks.current.push(ev.data); };
@@ -106,8 +106,8 @@ export default function ChatComposer({ chatId }) {
       if (cancelled.current || !chunks.current.length) return;
       const base = (m.mimeType || type || 'audio/webm').split(';')[0];
       const blob = new Blob(chunks.current, { type: base });
-      if (blob.size > VOICE_MAX_BYTES) { setErr('الفويس كبير قوي.'); return; }
-      setBusy('بنرفع الفويس...');
+      if (blob.size > VOICE_MAX_BYTES) { setErr('This voice note is too large.'); return; }
+      setBusy('Uploading voice note…');
       const ext = base.includes('mp4') ? 'm4a' : base.includes('ogg') ? 'ogg' : 'webm';
       const path = await upload(blob, ext, base);
       if (path) await send({ kind: 'voice', file_path: path, duration: seconds });
@@ -133,18 +133,18 @@ export default function ChatComposer({ chatId }) {
       {busy && <p className="small mut" style={{ margin: '0 0 6px' }}>{busy}</p>}
       {rec ? (
         <div className="recbar">
-          <span className="dot" aria-hidden="true" /> بيسجّل {mmss} <small className="mut">(أقصى حاجة 2 دقيقة)</small>
-          <button type="button" className="btn sm" onClick={stopRec}>ابعت الفويس</button>
-          <button type="button" className="btn sm del" onClick={cancelRec}>إلغاء</button>
+          <span className="dot" aria-hidden="true" /> Recording {mmss} <small className="mut">(max 2 min)</small>
+          <button type="button" className="btn sm" onClick={stopRec}>Send</button>
+          <button type="button" className="btn sm del" onClick={cancelRec}>Cancel</button>
         </div>
       ) : (
         <form onSubmit={onText} className="cbar">
-          <label className="ibtn" aria-label="ابعت صورة" title="صورة">
+          <label className="ibtn" aria-label="Send an image" title="Image">
             📷<input type="file" accept="image/*" onChange={onPhoto} hidden disabled={!!busy} />
           </label>
-          <button type="button" className="ibtn" onClick={startRec} disabled={!!busy} aria-label="سجّل فويس" title="فويس">🎤</button>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب رسالتك" rows={1} maxLength={2000} />
-          <button className="btn sm" disabled={!!busy || !text.trim()}>ابعت</button>
+          <button type="button" className="ibtn" onClick={startRec} disabled={!!busy} aria-label="Record a voice note" title="Voice note">🎤</button>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message" rows={1} maxLength={2000} />
+          <button className="btn sm" disabled={!!busy || !text.trim()}>Send</button>
         </form>
       )}
     </div>

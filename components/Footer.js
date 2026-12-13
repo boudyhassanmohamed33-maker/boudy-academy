@@ -1,11 +1,10 @@
-import { Wm } from './Marks';
+import { Logo } from './Marks';
 export default function Footer() {
   return (
-    <footer className="band wz">
-      <Wm kind="tile" style={{ color: '#fff', opacity: 0.04 }} />
+    <footer className="band">
       <div className="wrap row">
-        <span className="logo"><img src="/logo.svg" alt="BoUdy Academy" /></span>
-        <div className="small">© {new Date().getFullYear()} BoUdy Academy. كل الحقوق محفوظة.</div>
+        <Logo href="/" className="onDark" />
+        <div className="small">© {new Date().getFullYear()} BoUdy Academy. All rights reserved.</div>
       </div>
     </footer>
   );

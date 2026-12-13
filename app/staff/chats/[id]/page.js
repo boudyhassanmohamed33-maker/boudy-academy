@@ -7,6 +7,7 @@ import ChatComposer from '@/components/ChatComposer';
 import AutoRefresh from '@/components/AutoRefresh';
 import ConfirmButton from '@/components/Confirm';
 import { cairo } from '@/lib/util';
+import Avatar from '@/components/Avatar';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function StaffChat({ params }) {
   const { id } = await params;
   const { sb } = await requireStaff();
   // visible only if this team member may answer this subject (database rule)
-  const { data: c } = await sb.from('chats').select('id, title, status, ended_at, created_at, subjects(name), student:profiles!chats_student_id_fkey(full_name, email, phone), ender:profiles!chats_ended_by_fkey(full_name)').eq('id', id).maybeSingle();
+  const { data: c } = await sb.from('chats').select('id, title, status, ended_at, created_at, subjects(name), student:profiles!chats_student_id_fkey(id, full_name, email, phone, avatar_path), ender:profiles!chats_ended_by_fkey(full_name)').eq('id', id).maybeSingle();
   if (!c) notFound();
   const [{ data: msgs }, { data: canPost }] = await Promise.all([
     sb.from('chat_messages').select('id, kind, body, duration_sec, from_staff, sender_name, created_at').eq('chat_id', id).order('created_at').limit(500),
@@ -22,25 +23,28 @@ export default async function StaffChat({ params }) {
   ]);
   return (
     <div className="band">
-      <Link className="back" href="/staff/chats" style={{ color: 'var(--mut)', display: 'block', maxWidth: 760, margin: '0 auto 8px' }}>‹ شات الطلبة</Link>
+      <Link className="back" href="/staff/chats" style={{ color: 'var(--mut)', display: 'block', maxWidth: 760, margin: '0 auto 8px' }}>‹ Student chats</Link>
       <div className="chatwin">
         <div className="chathead">
-          <span>
-            <h2>{c.title}</h2>
-            <span className="small" style={{ opacity: 0.85 }}>{c.student?.full_name} · {c.subjects?.name} · <span dir="ltr">{c.student?.email}</span></span>
+          <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <Avatar id={c.student?.id} path={c.student?.avatar_path} name={c.student?.full_name} size={44} />
+            <span>
+              <h2>{c.student?.full_name || 'Student'}</h2>
+              <span className="small" style={{ opacity: 0.85 }}>{c.title} · {c.subjects?.name} · {c.student?.email}</span>
+            </span>
           </span>
           {c.status === 'open' ? (
             <form action={endChat}>
               <input type="hidden" name="chat_id" value={c.id} />
-              <ConfirmButton className="btn sm" msg="إنهاء الجلسة؟ الطالب هيشوف الشات بس مش هيقدر يكتب فيه، ولو عنده سؤال تاني هيفتح شات جديد.">إنهاء الجلسة</ConfirmButton>
+              <ConfirmButton className="btn sm" msg="Close this session? The student will keep the history but cannot write here again.">Close session</ConfirmButton>
             </form>
-          ) : <span className="tag">خلصت</span>}
+          ) : <span className="tag">Closed</span>}
         </div>
-        <ChatThread messages={msgs || []} side="team" studentName={c.student?.full_name?.split(' ')[0]} />
+        <ChatThread messages={msgs || []} side="team" student={c.student} />
         {c.status !== 'open' ? (
-          <div className="endnote">الجلسة انتهت{c.ender?.full_name ? ` على إيد ${c.ender.full_name}` : ''}{c.ended_at ? ` · ${cairo(c.ended_at)}` : ''}.</div>
+          <div className="endnote">Session closed{c.ender?.full_name ? ` by ${c.ender.full_name}` : ''}{c.ended_at ? ` · ${cairo(c.ended_at)}` : ''}.</div>
         ) : canPost === true ? <ChatComposer chatId={c.id} /> : (
-          <div className="endnote">مش هتقدر ترد في الشات ده.</div>
+          <div className="endnote">You cannot reply in this chat.</div>
         )}
       </div>
       {c.status === 'open' && <AutoRefresh seconds={10} />}

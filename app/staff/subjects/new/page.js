@@ -11,9 +11,9 @@ export default async function NewSubject() {
   ]);
   return (
     <div className="band"><div className="wrap">
-      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ موادي</Link>
-      <h2>مادة جديدة</h2>
-      {!unis?.length ? <p className="panel">ضيف جامعة الأول من <Link href="/staff/universities">الجامعات</Link>.</p>
+      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ Courses</Link>
+      <h2>New course</h2>
+      {!unis?.length ? <p className="panel">Add a university first in <Link href="/staff/universities">Universities</Link>.</p>
         : <SubjectForm unis={unis} teachers={teachers} paid={paymentsEnabled()} />}
     </div></div>
   );

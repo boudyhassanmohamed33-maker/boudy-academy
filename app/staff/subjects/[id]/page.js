@@ -7,13 +7,13 @@ import EmailAccess from '@/app/staff/students/EmailAccess';
 import { fmtDur, KIND } from '@/lib/util';
 import ConfirmButton from '@/components/Confirm';
 
-const OK = { lesson: 'اتضافت الحصة ✓', edit: 'اتحفظ التعديل ✓', review: 'اتضافت المراجعة ✓', material: 'اتضاف الملف ✓' };
+const OK = { lesson: 'Lesson added.', edit: 'Changes saved.', review: 'Review added.', material: 'File added.' };
 const Del = ({ type, id }) => (
-  <form action={deleteItem}><input type="hidden" name="type" value={type} /><input type="hidden" name="id" value={id} /><ConfirmButton>حذف</ConfirmButton></form>
+  <form action={deleteItem}><input type="hidden" name="type" value={type} /><input type="hidden" name="id" value={id} /><ConfirmButton>Delete</ConfirmButton></form>
 );
 const Move = ({ id, dir }) => (
   <form action={moveLesson}><input type="hidden" name="id" value={id} /><input type="hidden" name="dir" value={dir} />
-    <button className="btn sm ghost" style={{ color: 'var(--ink)', borderWidth: 1 }} aria-label={dir === 'up' ? 'لفوق' : 'لتحت'}>{dir === 'up' ? '↑' : '↓'}</button></form>
+    <button className="btn sm ghost" style={{ color: 'var(--ink)', borderWidth: 1 }} aria-label={dir === 'up' ? 'Move up' : 'Move down'}>{dir === 'up' ? '↑' : '↓'}</button></form>
 );
 
 export default async function SubjectContent({ params, searchParams }) {
@@ -37,24 +37,24 @@ export default async function SubjectContent({ params, searchParams }) {
   const yes = (x) => (x ? '✓' : '—');
   return (
     <div className="band"><div className="wrap">
-      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ موادي</Link>
+      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ Courses</Link>
       <h2>{s.name} <span className="small mut">· {s.universities?.name}</span></h2>
       {OK[sp?.ok] && <p className="okmsg">{OK[sp.ok]}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
-        <Link className="btn big" href={`/staff/lesson/new?subject=${s.id}`}>🎬 ضيف حصة</Link>
-        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=review`}>➕ مراجعة كويز / ميد / فاينل</Link>
-        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=material`}>➕ كتاب أو بنك أسئلة</Link>
+        <Link className="btn big" href={`/staff/lesson/new?subject=${s.id}`}>Add lesson</Link>
+        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=review`}>Add review</Link>
+        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=material`}>Add book or question bank</Link>
       </div>
 
       <div className="panel">
-        <h3>الحصص ({lessons?.length || 0})</h3>
-        {!lessons?.length && <div className="empty"><div className="em">🎬</div><p>لسه مفيش حصص. دوس «ضيف حصة» وحط لينك الفيديو.</p></div>}
+        <h3>Lessons ({lessons?.length || 0})</h3>
+        {!lessons?.length && <div className="empty"><div className="em">🎬</div><p>No lessons yet.</p></div>}
         {(lessons || []).map((l, i) => (
           <div className="lcard" key={l.id}>
-            <span><b>{i + 1}. {l.title}</b>{l.free_preview && <span className="tag ok"> مجانية</span>}<br />
-              <span className="small mut">{fmtDur(l.duration_min) || ''} فيديو {yes(v[l.id]?.video_url || l.bunny_video_id)} · PDF {yes(l.pdf_path || v[l.id]?.pdf_url)} · حل {yes(l.solution_path || v[l.id]?.solution_pdf_url)} · فيديو حل {yes(v[l.id]?.solution_url || l.solution_video_id)}</span></span>
+            <span><b>{i + 1}. {l.title}</b>{l.free_preview && <span className="tag ok"> Free</span>}<br />
+              <span className="small mut">{fmtDur(l.duration_min) ? `${fmtDur(l.duration_min)} · ` : ''}Video {yes(v[l.id]?.video_url || l.bunny_video_id)} · PDF {yes(l.pdf_path || v[l.id]?.pdf_url)} · Solution {yes(l.solution_path || v[l.id]?.solution_pdf_url)} · Solution video {yes(v[l.id]?.solution_url || l.solution_video_id)}</span></span>
             <span className="acts">
-              <Link className="btn sm" href={`/staff/lesson/${l.id}`}>تعديل</Link>
+              <Link className="btn sm" href={`/staff/lesson/${l.id}`}>Edit</Link>
               <Move id={l.id} dir="up" /><Move id={l.id} dir="down" />
               <Del type="lesson" id={l.id} />
             </span>
@@ -65,18 +65,18 @@ export default async function SubjectContent({ params, searchParams }) {
       <div className="two" style={{ marginTop: 18 }}>
         <EmailAccess subjectId={s.id} lessons={(lessons || []).map((l) => ({ id: l.id, title: l.title, position: l.position }))} />
         <div className="panel">
-          <h3>داخلين المادة ({opened?.length || 0} طالب)</h3>
-          {!opened?.length && <p className="mut">لسه ما فتحتهاش لحد. اكتب إيميلات الطلبة في الخانة اللي جنبها.</p>}
+          <h3>Enrolled ({opened?.length || 0})</h3>
+          {!opened?.length && <p className="mut">No students yet.</p>}
           {(opened || []).map((o) => (
             <div className="lcard" key={o.student_id}>
-              <span><b>{o.profiles?.full_name || '—'}</b> · {o.state === 'all' ? 'كل المحاضرات' : `${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} من ${lessonCount} محاضرة`}<br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
+              <span><b>{o.profiles?.full_name || '—'}</b> · {o.state === 'all' ? 'All lectures' : `${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} of ${lessonCount} lectures`}<br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
               <span style={{ display: 'flex', gap: 6 }}>
-                <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?q=${encodeURIComponent(o.profiles?.email || '')}&s=${o.student_id}`}>المحاضرات</Link>
+                <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?q=${encodeURIComponent(o.profiles?.email || '')}&s=${o.student_id}`}>Lectures</Link>
                 <form action={setOverride}>
                   <input type="hidden" name="student_id" value={o.student_id} />
                   <input type="hidden" name="subject_id" value={s.id} />
                   <input type="hidden" name="state" value="locked" />
-                  <button className="btn sm del">🔒 اقفل</button>
+                  <button className="btn sm del">Lock</button>
                 </form>
               </span>
             </div>
@@ -86,15 +86,15 @@ export default async function SubjectContent({ params, searchParams }) {
 
       <div className="two" style={{ marginTop: 18 }}>
         <div className="panel">
-          <h3>المراجعات</h3>
-          {!reviews?.length && <p className="mut">مفيش مراجعات لسه.</p>}
+          <h3>Reviews</h3>
+          {!reviews?.length && <p className="mut">No reviews yet.</p>}
           {(reviews || []).map((r) => (
-            <div className="lcard" key={r.id}><span><b>{KIND[r.kind]}:</b> {r.title}<br /><span className="small mut">فيديو {yes(r.review_videos?.video_url || r.review_videos?.[0]?.video_url || r.bunny_video_id)} · PDF {yes(r.pdf_path || r.review_videos?.pdf_url || r.review_videos?.[0]?.pdf_url)}</span></span><Del type="review" id={r.id} /></div>
+            <div className="lcard" key={r.id}><span><b>{KIND[r.kind]}:</b> {r.title}<br /><span className="small mut">Video {yes(r.review_videos?.video_url || r.review_videos?.[0]?.video_url || r.bunny_video_id)} · PDF {yes(r.pdf_path || r.review_videos?.pdf_url || r.review_videos?.[0]?.pdf_url)}</span></span><Del type="review" id={r.id} /></div>
           ))}
         </div>
         <div className="panel">
-          <h3>الكتب وبنوك الأسئلة</h3>
-          {!mats?.length && <p className="mut">مفيش ملفات لسه.</p>}
+          <h3>Books & question banks</h3>
+          {!mats?.length && <p className="mut">No files yet.</p>}
           {(mats || []).map((m) => (
             <div className="lcard" key={m.id}><span><b>{KIND[m.kind]}:</b> {m.title}</span><Del type="material" id={m.id} /></div>
           ))}

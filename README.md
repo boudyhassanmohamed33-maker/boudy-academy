@@ -1,13 +1,16 @@
 # BoUdy Academy
 
-Video-lesson platform for high-school (Thanaweya Amma) and university students (Arabic, RTL).
+Video-lesson platform for high-school (Thanaweya Amma) and university students. UI in English (LTR) with a short Arabic helper line under each field (`components/Ar.js`).
 
 - Next.js (App Router) + Supabase (auth, Postgres with RLS, private storage)
 - Runs on free plans: Vercel Hobby (vercel.app address) + Supabase Free
 - Video: free YouTube (unlisted) or Google Drive links, embedded only after a server-side access check; links live in staff-only tables
 - Optional Bunny Stream (signed, expiring links) when the three BUNNY_* env vars are set
 - Access by email (default): no payment screens; each course can show a display-only price (`month_price`). Two levels per student email (`/staff/students`, or the subject page): first the teacher opens entry to the subject (reviews and books open, lectures stay locked), then opens chosen lectures or all of them. A new account starts with everything locked; a locked subject shows only a notice. A lecture opens with its video, PDF, solution and solution video. Lessons marked free open for anyone who has entry
-- Two tracks: `universities.kind` is `school` or `uni`; one seeded row "ثانوية عامة" holds all high-school subjects. Students pick a track first (`/universities`)
+- Two tracks: `universities.kind` is `school` or `uni`; one seeded row "Thanaweya Amma" holds all high-school subjects. Visitors pick a track on the landing page and sign up into it; a Thanaweya Amma signup needs a parent/guardian mobile
+- Signed-in layout: side menu (`components/AppShell.js`, `lib/nav.js`), student home at `/dashboard`, Light / Navy theme switch kept in localStorage (`ba-theme`, applied before paint in `app/layout.js`)
+- Student profile (`/account`): photo (private `avatars` bucket, 2 MB, cropped to 512 px JPEG in the browser), mobile (set once), guardian details, school/faculty, grade, city. Staff see student photos in chats; every team reply shows the BoUdy avatar (`public/boudy-avatar.png`)
+- Admin-only `/staff/accounts`: all student accounts with sign-in email, mobile, track and status, plus "Set new password" (service role, students only). Passwords are never stored or shown
 - Staff roles (`profiles.role`): `admin`, `teacher` (with `staff_track` school/uni), `assistant`. Subject assignments live in `staff_subjects`. Admin manages staff at `/staff/team` (add by email, job, subjects, suspend, remove, reply stats). Teachers manage content and student access for their own subjects only; assistants only see student chats (assigned subjects, or all subjects when none are assigned). Only the admin creates/edits subjects and universities and bans students. Enforced in the UI and in RLS (`staff_has_subject`, `owns_subject`, `staff_can_chat`)
 - Student chats (`chats`, `chat_messages`): a student names a chat per subject (only with subject entry), sends text, photos and voice notes; staff reply and end the session (`end_chat()`); ended chats stay read-only. Files go to the private `chats` bucket (5 MB limit; photos shrunk to 1280 px JPEG in the browser, voice capped at 2 min). Pages refresh every 10 s (no realtime). The old questions/answers tables are kept read-only (admin: `/staff/questions`)
 - Ban: `profiles.blocked` bans a student or suspends a staff member; `proxy.js` sends them to `/blocked`, and RLS (`me_active()`) blocks all reads

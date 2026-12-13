@@ -13,9 +13,9 @@ export default async function NewLesson({ searchParams }) {
   const preset = subjects?.some((s) => s.id === sp?.subject) ? sp.subject : '';
   return (
     <div className="band"><div className="wrap">
-      <Link className="back" href={preset ? `/staff/subjects/${preset}` : '/staff'} style={{ color: 'var(--mut)' }}>‹ رجوع</Link>
-      <h2>حصة جديدة</h2>
-      {!subjects?.length ? <div className="empty"><div className="em">📚</div>{profile.role === 'admin' ? <><p>ضيف مادة الأول.</p><Link className="btn big" href="/staff/subjects/new">➕ ضيف مادة</Link></> : <p>لسه مفيش مادة متسجلة باسمك. المدير هو اللي بيحددها.</p>}</div>
+      <Link className="back" href={preset ? `/staff/subjects/${preset}` : '/staff'} style={{ color: 'var(--mut)' }}>‹ Back</Link>
+      <h2>New lesson</h2>
+      {!subjects?.length ? <div className="empty"><div className="em">📚</div>{profile.role === 'admin' ? <><p>Add a course first.</p><Link className="btn big" href="/staff/subjects/new">Add course</Link></> : <p>No courses are assigned to you yet.</p>}</div>
         : <LessonWizard subjects={subjects} presetSubject={preset} bunny={bunnyEnabled()} />}
     </div></div>
   );

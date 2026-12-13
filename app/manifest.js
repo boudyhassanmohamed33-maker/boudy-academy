@@ -3,13 +3,13 @@ export default function manifest() {
   return {
     name: 'BoUdy Academy',
     short_name: 'BoUdy Academy',
-    description: 'حصص مصورة لمواد الجامعة مع الـPDF والحلول والمراجعات.',
+    description: 'Recorded lessons, notes, solutions and revisions.',
     id: '/',
     start_url: '/?source=app',
     scope: '/',
     display: 'standalone',
-    dir: 'rtl',
-    lang: 'ar',
+    dir: 'ltr',
+    lang: 'en',
     background_color: '#ffffff',
     theme_color: '#023344',
     icons: [

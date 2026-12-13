@@ -43,6 +43,19 @@ export async function GET(_req, { params }) {
     // chat photo / voice note: read with the user's own rights, so the database decides who may see it
     const { data: m } = await sb.from('chat_messages').select('file_path').eq('id', id).maybeSingle();
     bucket = 'chats'; path = m?.file_path; ok = !!m?.file_path;
+  } else if (kind === 'avatar') {
+    // profile photo: the student themself, or any active team member (chat list, student list)
+    const self = id === user.id;
+    const staff = ['teacher', 'assistant', 'admin'].includes(profile.role);
+    if (self || staff) {
+      const { data: p } = await ad.from('profiles').select('avatar_path').eq('id', id).maybeSingle();
+      bucket = 'avatars'; path = p?.avatar_path; ok = !!path;
+    }
+    if (ok) {
+      const { data, error } = await ad.storage.from('avatars').createSignedUrl(path, 900);
+      if (error || !data?.signedUrl) return new NextResponse('Not found', { status: 404 });
+      return NextResponse.redirect(data.signedUrl, { headers: { 'Cache-Control': 'private, max-age=600' } });
+    }
   }
   if (!ok) return new NextResponse('Not found', { status: 404 });
   const driveId = link ? parseDriveFile(link) : null;
