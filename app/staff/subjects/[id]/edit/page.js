@@ -15,7 +15,7 @@ export default async function EditSubject({ params }) {
   const { data: s } = await sb.from('subjects').select('*').eq('id', id).single();
   if (!s || !(await canManage(sb, s.id))) notFound();
   const [{ data: unis }, { data: teachers }] = await Promise.all([
-    sb.from('universities').select('id, name, kind').order('kind').order('name'),
+    sb.from('universities').select('id, name, kind, position').order('position').order('name'),
     profile.role === 'admin' ? sb.from('profiles').select('id, full_name').in('role', ['teacher', 'admin']).order('full_name') : { data: null },
   ]);
   return (

@@ -4,6 +4,7 @@ import { requireStaff } from '@/lib/auth';
 import { setLessonLink } from '@/app/actions/manage';
 import ActForm from '@/components/ActForm';
 import { getT } from '@/lib/lang';
+import { trackName } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +32,7 @@ export default async function MyTasks({ searchParams }) {
     ])
     : [{ data: [] }, { data: [] }];
   const cur = Object.fromEntries((links || []).map((l) => [l.lesson_id, l]));
-  const place = (s) => (s.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : s.universities?.name || '');
+  const place = (s) => (trackName(s.universities, t) || '');
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 'none' }}>
       <h2>{t('My tasks', 'مهامي')}</h2>

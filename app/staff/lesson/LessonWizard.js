@@ -6,6 +6,7 @@ import { FileField, VideoLink, VideoUpload } from '@/components/Uploaders';
 import { parseVideoUrl, PROVIDER_NAME } from '@/lib/video';
 import { fmtT } from '@/lib/util';
 import { useT } from '@/components/LangCtx';
+import { PriceInputs } from '@/app/staff/content/ReviewEditForm';
 
 const STEPS = [['Course', 'الكورس'], ['Title', 'العنوان'], ['Video', 'الفيديو'], ['Files', 'الملفات'], ['Save', 'الحفظ']];
 
@@ -21,8 +22,8 @@ export default function LessonWizard({ subjects, presetSubject, lesson, links, b
   const [bunnyId, setBunnyId] = useState('');
   const [min, setMin] = useState(lesson?.duration_min ? String(lesson.duration_min) : '');
   const v = parseVideoUrl(video);
-  const videoOk = !!v || !!bunnyId || (editing && !video && (lesson?.bunny_video_id || false));
-  const canNext = [!!subject, title.trim().length > 1, videoOk, true, true][step];
+  // the video is optional: a lecture can be only sheets, or have several videos added later
+  const canNext = [!!subject, title.trim().length > 1, true, true, true][step];
   const subj = subjects.find((s) => s.id === subject);
   const chaptersText = (lesson?.chapters || []).map((c) => `${fmtT(c.t)} ${c.title}`).join('\n');
 
@@ -53,7 +54,8 @@ export default function LessonWizard({ subjects, presetSubject, lesson, links, b
       </div>
 
       <div className="panel" hidden={step !== 2}>
-        <h3>{t('Lesson video', 'فيديو الدرس')}</h3>
+        <h3>{t('Lesson video', 'فيديو الدرس')}{' '}<span className="small mut">{t('(optional)', '(اختياري)')}</span></h3>
+        <p className="small mut">{t('No video? Leave it empty. You can add more videos and sheets on the lecture page after saving.', 'لا يوجد فيديو؟ اتركه فارغًا. يمكنك إضافة فيديوهات وشيتات أخرى من صفحة المحاضرة بعد الحفظ.')}</p>
         <VideoLink name="video_url" label={t('Video link', 'رابط الفيديو')} defaultValue={links?.video_url || ''} onChange={setVideo}
           hint="YouTube (unlisted) or Google Drive." />
         {bunny && !v && (
@@ -84,10 +86,11 @@ export default function LessonWizard({ subjects, presetSubject, lesson, links, b
           <label className="f">{t('Chapters', 'الفصول')}{' '}<small>{t('one per line: time then title (YouTube only)', 'واحد في كل سطر: الوقت ثم العنوان (يوتيوب فقط)')}</small>
             <textarea name="chapters" dir="auto" defaultValue={chaptersText} placeholder={'0:00 Introduction\n0:35 Examples\n1:50 Problems'} />
           </label>
+          <PriceInputs x={lesson} />
           <label className="opts"><label><input type="checkbox" name="free_preview" defaultChecked={lesson?.free_preview} />{' '}{t('Free preview for everyone', 'معاينة مجانية للجميع')}</label></label>
         </details>
         {st?.error && <p className="err">{st.error}</p>}
-        <button className="btn big" disabled={pending || !subject || !title || !videoOk} style={{ width: '100%' }}>{pending ? t('Saving…', 'جارٍ الحفظ…') : editing ? t('Save changes', 'حفظ التغييرات') : t('Save lesson', 'حفظ الدرس')}</button>
+        <button className="btn big" disabled={pending || !subject || !title} style={{ width: '100%' }}>{pending ? t('Saving…', 'جارٍ الحفظ…') : editing ? t('Save changes', 'حفظ التغييرات') : t('Save lesson', 'حفظ الدرس')}</button>
       </div>
 
       <div className="wnav">

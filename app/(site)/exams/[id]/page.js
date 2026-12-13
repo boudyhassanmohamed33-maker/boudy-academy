@@ -7,6 +7,7 @@ import QuestionText from '@/components/QuestionText';
 import StartExam from './StartExam';
 import TakeExam from './TakeExam';
 import { getT } from '@/lib/lang';
+import { signMany } from '@/lib/media';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Exam' };
@@ -40,7 +41,8 @@ export default async function Exam({ params, searchParams }) {
     );
   }
 
-  const { data: qs } = await sb.from('exam_questions').select('id, position, kind, body, choices, points').eq('exam_id', id).order('position').order('id');
+  const { data: qs } = await sb.from('exam_questions').select('id, position, kind, body, choices, points, image_path').eq('exam_id', id).order('position').order('id');
+  const qUrls = await signMany('exam-media', (qs || []).map((q) => q.image_path), 4 * 3600);
 
   // answering now
   if (a.status === 'in_progress') {
@@ -49,8 +51,8 @@ export default async function Exam({ params, searchParams }) {
       <div className="band"><div className="wrap" style={{ maxWidth: 820 }}>
         {head}
         {e.instructions && <div className="fb" style={{ marginBottom: 16 }}>{e.instructions}</div>}
-        <TakeExam lang={lang} examId={id} attemptId={a.id} deadline={a.deadline} guard={e.anti_cheat} ended={!!ended}
-          questions={(qs || []).map((q) => ({ id: q.id, kind: q.kind, body: q.body, choices: q.choices, points: Number(q.points) }))} />
+        <TakeExam lang={lang} examId={id} attemptId={a.id} studentId={user.id} deadline={a.deadline} guard={e.anti_cheat} ended={!!ended}
+          questions={(qs || []).map((q) => ({ id: q.id, kind: q.kind, body: q.body, choices: q.choices, points: Number(q.points), img: q.image_path ? qUrls[q.image_path] || '' : '' }))} />
       </div></div>
     );
   }
@@ -61,6 +63,14 @@ export default async function Exam({ params, searchParams }) {
     sb.from('exam_keys').select('question_id, correct, exam_questions!inner(exam_id)').eq('exam_questions.exam_id', id),
   ]);
   const r = Object.fromEntries((res || []).map((x) => [x.question_id, x]));
+  const qids = (qs || []).map((q) => q.id);
+  const { data: exps } = qids.length ? await sb.from('exam_explanations').select('question_id, body, image_path').in('question_id', qids) : { data: [] };
+  const exp = Object.fromEntries((exps || []).map((x) => [x.question_id, x]));
+  const myFiles = (res || []).flatMap((x) => (Array.isArray(x.files) ? x.files : []));
+  const [expUrls, fileUrls] = await Promise.all([
+    signMany('exam-media', (exps || []).map((x) => x.image_path)),
+    signMany('exam-answers', myFiles.filter((p) => p.startsWith(`${user.id}/${a.id}/`))),
+  ]);
   const key = Object.fromEntries((keys || []).map((k) => [k.question_id, k.correct]));
   const showKey = (keys || []).length > 0;
   const graded = a.status === 'graded';
@@ -84,6 +94,7 @@ export default async function Exam({ params, searchParams }) {
             <div className="qcard" key={q.id}>
               <span className="qnum">{t('Question', 'سؤال')} {i + 1}{(q.kind === 'mcq' ? showKey : x?.points !== null && x?.points !== undefined) ? ` · ${fmtScore(x?.points ?? 0)} / ${fmtScore(q.points)}` : ` · ${t('out of', 'من')} ${fmtScore(q.points)}`}</span>
               <QuestionText text={q.body} />
+              {q.image_path && qUrls[q.image_path] && <img className="qimg" src={qUrls[q.image_path]} alt={t('Question picture', 'صورة السؤال')} />}
               {q.kind === 'mcq' ? (
                 <div className="choices">
                   {(Array.isArray(q.choices) ? q.choices : []).map((c, n) => {
@@ -93,9 +104,23 @@ export default async function Exam({ params, searchParams }) {
                 </div>
               ) : (
                 <>
-                  <div className="answer">{x?.answer || <span className="mut">{t('No answer written.', 'لم تُكتب إجابة.')}</span>}</div>
+                  <div className="answer">{x?.answer || (!x?.files?.length && <span className="mut">{t('No answer written.', 'لم تُكتب إجابة.')}</span>)}</div>
+                  {Array.isArray(x?.files) && x.files.length > 0 && (
+                    <div className="thumbs">
+                      {x.files.map((p, n) => fileUrls[p] && (p.endsWith('.pdf')
+                        ? <a key={p} className="thumb" href={fileUrls[p]} target="_blank" rel="noreferrer"><span className="pdfbox">PDF</span><small>{t(`File ${n + 1}`, `ملف ${n + 1}`)}</small></a>
+                        : <a key={p} className="thumb" href={fileUrls[p]} target="_blank" rel="noreferrer"><img src={fileUrls[p]} alt={t(`Your photo ${n + 1}`, `صورتك ${n + 1}`)} /></a>))}
+                    </div>
+                  )}
                   {x?.feedback && <div className="fb">{x.feedback}</div>}
                 </>
+              )}
+              {exp[q.id] && (exp[q.id].body || exp[q.id].image_path) && (
+                <div className="modelans">
+                  <b>{t('Model answer', 'الإجابة النموذجية')}</b>
+                  {exp[q.id].body && <QuestionText text={exp[q.id].body} />}
+                  {exp[q.id].image_path && expUrls[exp[q.id].image_path] && <img className="qimg" src={expUrls[exp[q.id].image_path]} alt={t('Model answer picture', 'صورة الإجابة النموذجية')} />}
+                </div>
               )}
             </div>
           );

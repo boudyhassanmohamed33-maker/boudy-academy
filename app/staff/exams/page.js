@@ -5,6 +5,7 @@ import { scopeSubjects } from '@/lib/staff';
 import { examState } from '@/lib/exams';
 import NewExam from './NewExam';
 import { getT } from '@/lib/lang';
+import { trackName } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export default async function StaffExams({ searchParams }) {
   let q = sb.from('exams').select('id, title, subject_id, published, opens_at, closes_at, duration_min, anti_cheat, created_at, exam_questions(count), exam_attempts(status)').order('created_at', { ascending: false });
   if (only) q = q.eq('subject_id', only.id);
   const { data: exams } = await q;
-  const subjName = Object.fromEntries((subs || []).map((x) => [x.id, `${x.name} · ${x.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : x.universities?.name || ''}`]));
+  const subjName = Object.fromEntries((subs || []).map((x) => [x.id, `${x.name} · ${trackName(x.universities, t) || ''}`]));
   const now = Date.now();
   return (
     <div className="band"><div className={edit ? 'wrap two' : 'wrap'}>

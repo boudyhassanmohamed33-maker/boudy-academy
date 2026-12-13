@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { packageText } from '@/lib/tracks';
 import { requireStudent } from '@/lib/auth';
 import { fmtEGP, cairoDate } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
@@ -19,7 +20,7 @@ export default async function Account() {
     paid ? sb.from('subscriptions').select('id, plan, starts_at, ends_at, subjects(id, name)').eq('student_id', user.id).order('ends_at', { ascending: false }) : { data: [] },
     paid ? sb.from('payments').select('id, amount, plan, status, created_at, subjects(name)').eq('student_id', user.id).order('created_at', { ascending: false }).limit(20) : { data: [] },
   ]);
-  const school = uni?.kind === 'school';
+  const school = uni?.kind === 'school' || uni?.kind === 'prep';
   const student = profile.role === 'student';
   const missing = missingDetails(profile, school, lang);
   const now = new Date();
@@ -33,7 +34,7 @@ export default async function Account() {
         <ProfileForm lang={lang} p={profile} school={school} student={student} />
       </div>
       <div className="card">
-        <div className="lrow"><span>{t('Track', 'المسار')}</span><span><b>{school ? t('Thanaweya Amma', 'الثانوية العامة') : uni?.name || t('Not selected', 'لم يتم الاختيار')}</b>{student && <> · <Link href="/universities">{t('Change', 'تغيير')}</Link></>}</span></div>
+        <div className="lrow"><span>{t('Track', 'المسار')}</span><span><b>{uni ? packageText(profile, uni, t) : t('Not selected', 'لم يتم الاختيار')}</b>{student && (!uni || uni.kind === 'uni') && <> · <Link href="/universities">{t('Change', 'تغيير')}</Link></>}</span></div>
         <div className="lrow" style={{ borderBottom: 0 }}><span>{t('Password', 'كلمة المرور')}</span><Link href="/account/password">{t('Change password', 'تغيير كلمة المرور')}</Link></div>
       </div>
       {paid && (

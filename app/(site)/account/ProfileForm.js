@@ -25,9 +25,9 @@ export default function ProfileForm({ p, school, student, lang = 'en' }) {
         </div>
       )}
       {student && (
-        <div className="row3">
-          <label className="f">{school ? t('School', 'المدرسة') : t('Faculty', 'الكلية')}<input name="school_name" defaultValue={p.school_name || ''} maxLength={120} /><Ar>اسم المدرسة أو الكلية</Ar></label>
-          <label className="f">{school ? t('Grade', 'الصف الدراسي') : t('Academic year', 'الفرقة الدراسية')}<input name="grade" defaultValue={p.grade || ''} maxLength={40} placeholder={school ? t('e.g. Grade 3', 'مثال: الصف الثالث') : t('e.g. Year 2', 'مثال: الفرقة الثانية')} /><Ar>الصف أو الفرقة</Ar></label>
+        <div className="row2">
+          {school && <label className="f">{t('School', 'المدرسة')}<input name="school_name" defaultValue={p.school_name || ''} maxLength={120} /><Ar>اسم المدرسة</Ar></label>}
+          {!school && <input type="hidden" name="school_name" value={p.school_name || ''} />}
           <label className="f">{t('City', 'المدينة')}<input name="city" defaultValue={p.city || ''} maxLength={60} /><Ar>المدينة</Ar></label>
         </div>
       )}

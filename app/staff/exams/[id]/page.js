@@ -8,7 +8,10 @@ import ConfirmButton from '@/components/Confirm';
 import QuestionText from '@/components/QuestionText';
 import ExamSettings from './ExamSettings';
 import AddQuestion from './AddQuestion';
+import ExplainForm from './ExplainForm';
+import { signMany } from '@/lib/media';
 import { getT } from '@/lib/lang';
+import { trackName } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,16 +28,20 @@ export default async function EditExam({ params, searchParams }) {
     sb.from('exam_attempts').select('id', { count: 'exact', head: true }).eq('exam_id', id),
   ]);
   const key = Object.fromEntries((keys || []).map((k) => [k.question_id, k.correct]));
+  const qids = (qs || []).map((q) => q.id);
+  const { data: exps } = qids.length ? await sb.from('exam_explanations').select('question_id, body, image_path').in('question_id', qids) : { data: [] };
+  const exp = Object.fromEntries((exps || []).map((x) => [x.question_id, x]));
+  const urls = await signMany('exam-media', [...(qs || []).map((q) => q.image_path), ...(exps || []).map((x) => x.image_path)]);
   const total = (qs || []).reduce((a, q) => a + Number(q.points), 0);
   const st = examState(e);
-  const uni = e.subjects?.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : e.subjects?.universities?.name;
+  const uni = trackName(e.subjects?.universities, t);
   return (
     <div className="band"><div className="wrap">
       <p><Link href="/staff/exams">{t('‹ All exams', '‹ كل الاختبارات')}</Link></p>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <div>
           <h2 style={{ margin: 0 }}>{e.title}</h2>
-          <span className="mut">{e.subjects?.name} · {uni} · {(qs || []).length} questions · {total} marks</span>
+          <span className="mut">{e.subjects?.name} · {uni} · {(qs || []).length} {t('questions', 'أسئلة')} · {total} {t('marks', 'درجة')}</span>
         </div>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span className={`tag ${st.c}`}>{st.t}</span>
@@ -42,7 +49,7 @@ export default async function EditExam({ params, searchParams }) {
         </span>
       </div>
       {sp?.ok === 'new' && <p className="okmsg">{t('Exam created. Add the questions, then set the times and open it to students.', 'تم إنشاء الاختبار. أضف الأسئلة، ثم حدد المواعيد وافتحه للطلاب.')}</p>}
-      {started > 0 && <p className="panel small" style={{ marginTop: 12 }}>{started} student(s) have already started this exam. Changing or removing questions now changes the exam for them too.</p>}
+      {started > 0 && <p className="panel small" style={{ marginTop: 12 }}>{t(`${started} student(s) have already started this exam. Changing or removing questions now changes the exam for them too.`, `بدأ ${started} طالب هذا الاختبار بالفعل. تغيير الأسئلة أو حذفها الآن يغيّر الاختبار عندهم أيضًا.`)}</p>}
       <div className="two" style={{ marginTop: 16 }}>
         <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
           <h3 style={{ margin: 0 }}>{t('Questions', 'الأسئلة')}</h3>
@@ -58,11 +65,13 @@ export default async function EditExam({ params, searchParams }) {
                 </span>
               </div>
               <QuestionText text={q.body} />
+              {q.image_path && urls[q.image_path] && <img className="qimg" src={urls[q.image_path]} alt={t('Question picture', 'صورة السؤال')} />}
               {q.kind === 'mcq' && (
                 <div className="choices">
                   {(Array.isArray(q.choices) ? q.choices : []).map((c, n) => <div key={n} className={`choice ${key[q.id] === n ? 'right' : ''}`}>{String.fromCharCode(65 + n)}. {c}{key[q.id] === n && <b className="small" style={{ marginInlineStart: 'auto', color: 'var(--ok)' }}>{t('Right answer', 'الإجابة الصحيحة')}</b>}</div>)}
                 </div>
               )}
+              <ExplainForm examId={id} questionId={q.id} body={exp[q.id]?.body || ''} imagePath={exp[q.id]?.image_path || ''} imageUrl={exp[q.id]?.image_path ? urls[exp[q.id].image_path] || '' : ''} />
             </div>
           ))}
           <AddQuestion examId={id} />

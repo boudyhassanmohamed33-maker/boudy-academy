@@ -2,6 +2,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { submitExam } from '@/app/actions/exams';
 import QuestionText from '@/components/QuestionText';
+import EssayFiles from './EssayFiles';
 
 const fmt = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -10,7 +11,7 @@ const fmt = (ms) => {
 };
 
 // The exam itself: answers are kept on this device while answering, and handed in automatically at the end
-export default function TakeExam({ examId, attemptId, deadline, questions, guard, ended, lang = 'en' }) {
+export default function TakeExam({ examId, attemptId, studentId, deadline, questions, guard, ended, lang = 'en' }) {
   const ar = lang === 'ar';
   const t = (en, a) => (ar ? a : en);
   const [st, act, pending] = useActionState(submitExam, null);
@@ -19,12 +20,22 @@ export default function TakeExam({ examId, attemptId, deadline, questions, guard
   const store = `ba-exam-${attemptId}`;
   const [left, setLeft] = useState(() => (deadline ? new Date(deadline).getTime() - Date.now() : null));
   const [saved, setSaved] = useState({});
+  const [loaded, setLoaded] = useState(false);
+  const files = useRef({});
 
-  useEffect(() => { try { setSaved(JSON.parse(localStorage.getItem(store) || '{}')); } catch { /* ignore */ } }, [store]);
+  useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem(store) || '{}');
+      files.current = d.__files && typeof d.__files === 'object' ? d.__files : {};
+      setSaved(d);
+    } catch { /* ignore */ }
+    setLoaded(true);
+  }, [store]);
   const keep = () => {
     if (!form.current) return;
     const d = {};
     for (const [k, v] of new FormData(form.current).entries()) if (/^(c|t)_/.test(k)) d[k] = String(v);
+    d.__files = files.current;
     try { localStorage.setItem(store, JSON.stringify(d)); } catch { /* ignore */ }
   };
   const handIn = () => { if (sent.current || !form.current) return; sent.current = true; keep(); form.current.requestSubmit(); };
@@ -54,6 +65,7 @@ export default function TakeExam({ examId, attemptId, deadline, questions, guard
         <div className="qcard" key={q.id}>
           <span className="qnum">{t('Question', 'سؤال')} {i + 1} · {q.points} {ar ? 'درجة' : q.points === 1 ? 'mark' : 'marks'}</span>
           <QuestionText text={q.body} guard={guard} />
+          {q.img && <img className="qimg" src={q.img} alt={t('Question picture', 'صورة السؤال')} />}
           {q.kind === 'mcq' ? (
             <div className="choices" role="radiogroup">
               {(Array.isArray(q.choices) ? q.choices : []).map((c, n) => (
@@ -64,7 +76,14 @@ export default function TakeExam({ examId, attemptId, deadline, questions, guard
               ))}
             </div>
           ) : (
-            <textarea name={`t_${q.id}`} rows={6} maxLength={10000} placeholder={t('Write your answer', 'اكتب إجابتك')} dir="auto" defaultValue={saved[`t_${q.id}`] || ''} key={saved[`t_${q.id}`] ? 'r' : 'e'} />
+            <>
+              <textarea name={`t_${q.id}`} rows={6} maxLength={10000} placeholder={t('Write your answer, or add photos or a PDF below', 'اكتب إجابتك، أو أضف صورًا أو PDF بالأسفل')} dir="auto" defaultValue={saved[`t_${q.id}`] || ''} key={saved[`t_${q.id}`] ? 'r' : 'e'} />
+              {loaded && studentId && (
+                <EssayFiles qid={q.id} studentId={studentId} attemptId={attemptId} ar={ar}
+                  initial={(files.current[q.id] || []).map((f) => ({ path: f.path, name: f.name, url: '' }))}
+                  onChange={(list) => { files.current = { ...files.current, [q.id]: list.map((f) => ({ path: f.path, name: f.name })) }; keep(); }} />
+              )}
+            </>
           )}
         </div>
       ))}

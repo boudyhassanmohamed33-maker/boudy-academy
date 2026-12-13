@@ -5,6 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import Avatar from '@/components/Avatar';
 import { cairo, cairoDate, fmtEGP } from '@/lib/util';
 import { getT } from '@/lib/lang';
+import { packageText, sortTracks } from '@/lib/tracks';
+import PackageForm from './PackageForm';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Student details' };
@@ -21,7 +23,7 @@ export default async function StudentDetail({ params }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const boss = profile.role === 'admin' || profile.role === 'manager';
   const { data: st } = await sb.from('profiles')
-    .select('id, full_name, phone, email, blocked, removed_at, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, max_devices, lang, created_at, universities(name, short, kind)')
+    .select('id, full_name, phone, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, max_devices, lang, created_at, universities(name, short, kind)')
     .eq('id', id).eq('role', 'student').maybeSingle();
   if (!st || (st.removed_at && profile.role !== 'admin')) notFound();
 
@@ -46,6 +48,8 @@ export default async function StudentDetail({ params }) {
     return { s, sOv, opened, fee };
   }).filter((r) => r.sOv || r.opened || r.fee);
   const school = st.universities?.kind === 'school';
+  const young = school || st.universities?.kind === 'prep';
+  const { data: tracks } = profile.role === 'admin' ? await sb.from('universities').select('id, name, kind, position').order('name') : { data: [] };
   const Row = ({ k, v, ltr }) => (v ? <div><span className="mut">{k}</span><b dir={ltr ? 'ltr' : undefined}>{v}</b></div> : null);
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 1100 }}>
@@ -70,16 +74,17 @@ export default async function StudentDetail({ params }) {
           <h3 style={{ marginTop: 0 }}>{t('Profile', 'الملف الشخصي')}</h3>
           <div className="kv">
             <Row k={t('Mobile', 'الهاتف')} v={st.phone} ltr />
-            <Row k={t('Track', 'المسار')} v={school ? t('Thanaweya Amma', 'الثانوية العامة') : st.universities ? `${st.universities.name}${st.universities.short ? ` (${st.universities.short})` : ''}` : t('Not set', 'غير محدد')} />
-            <Row k={school ? t('Grade', 'الصف') : null} v={school ? (GRADE[st.grade] ? t(...GRADE[st.grade]) : st.grade) : null} />
-            <Row k={school ? t('School', 'المدرسة') : t('Faculty', 'الكلية')} v={st.school_name} />
+            <Row k={t('Package', 'الباقة')} v={st.universities ? packageText(st, st.universities, t) : t('Not set', 'غير محدد')} />
+            <Row k={school && !st.study_year ? t('Grade', 'الصف') : null} v={school && !st.study_year ? (GRADE[st.grade] ? t(...GRADE[st.grade]) : st.grade) : null} />
+            <Row k={young ? t('School', 'المدرسة') : t('Faculty (as typed)', 'الكلية (كما كُتبت)')} v={st.school_name} />
             <Row k={t('City', 'المحافظة')} v={st.city} />
-            {school && <Row k={t('Parent or guardian', 'ولي الأمر')} v={st.guardian_name} />}
-            {school && <Row k={t('Guardian mobile', 'هاتف ولي الأمر')} v={st.guardian_phone} ltr />}
+            {young && <Row k={t('Parent or guardian', 'ولي الأمر')} v={st.guardian_name} />}
+            {young && <Row k={t('Guardian mobile', 'هاتف ولي الأمر')} v={st.guardian_phone} ltr />}
             <Row k={t('Joined', 'تاريخ التسجيل')} v={cairo(st.created_at, lang)} />
             {profile.role === 'admin' && <Row k={t('Last sign-in', 'آخر تسجيل دخول')} v={lastSignIn ? cairo(lastSignIn, lang) : t('Never', 'لم يسجل بعد')} />}
             {boss && <Row k={t('Device limit', 'حد الأجهزة')} v={String(st.max_devices ?? '')} />}
           </div>
+          {profile.role === 'admin' && <PackageForm id={st.id} tracks={sortTracks(tracks)} uni={st.university_id} faculty={st.faculty} year={st.study_year} />}
         </div>
         {boss && (
           <div className="panel">

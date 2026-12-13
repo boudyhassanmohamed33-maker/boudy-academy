@@ -13,7 +13,32 @@ export async function proxy(request) {
   }
   const res = await handle(request);
   if (newDevice) res.cookies.set(DEVICE_COOKIE, newDevice, { httpOnly: true, secure: request.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 400 });
+  await shareLink(request, res);
   return res;
+}
+
+// A visit from a shared link (?ref=CODE and/or ?utm_source=...): remember the code for 30 days
+// (saved with the new account or visitor question) and count the visit. No names, no addresses.
+const REF_COOKIE = 'ba_ref';
+async function shareLink(request, res) {
+  const q = request.nextUrl.searchParams;
+  const ref = String(q.get('ref') || '').toUpperCase();
+  const src = String(q.get('utm_source') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
+  const camp = String(q.get('utm_campaign') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 60);
+  const okRef = /^[A-Z0-9]{3,16}$/.test(ref) ? ref : null;
+  if (!okRef && !src) return;
+  if (request.method !== 'GET' || request.nextUrl.pathname.startsWith('/api/')) return;
+  if (okRef) res.cookies.set(REF_COOKIE, okRef, { httpOnly: true, secure: request.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 30 });
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return;
+  try {
+    await fetch(`${url}/rest/v1/link_visits`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ ref_code: okRef, utm_source: src || null, utm_campaign: camp || null, path: request.nextUrl.pathname.slice(0, 120) }),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch {}
 }
 
 async function handle(request) {

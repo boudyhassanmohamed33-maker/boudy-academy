@@ -33,6 +33,12 @@ export async function sendInquiry(_prev, fd) {
   if (error) return { error: t('Your question could not be sent. Please try again.', 'تعذر إرسال سؤالك، برجاء المحاولة مرة أخرى.') };
   if (data === 'limit') return { error: t('You have sent several questions. Please wait an hour, or contact us on WhatsApp.', 'لقد أرسلت عدة أسئلة، برجاء الانتظار ساعة أو التواصل معنا عبر واتساب.') };
   if (data !== 'ok') return { error: t('We are receiving many questions now. Please contact us on WhatsApp.', 'نستقبل عددًا كبيرًا من الأسئلة الآن، برجاء التواصل معنا عبر واتساب.') };
+  // a visitor who came from a shared link: note the code on the question
+  const ref = String((await cookies()).get('ba_ref')?.value || '');
+  if (/^[A-Z0-9]{3,16}$/.test(ref)) {
+    await supabaseAdmin().from('inquiries').update({ ref_code: ref }).eq('phone', phone).is('ref_code', null)
+      .gte('created_at', new Date(Date.now() - 2 * 60 * 1000).toISOString());
+  }
   return { ok: t('Thank you. Your question has been sent and the team will contact you soon.', 'شكرًا لك، تم إرسال سؤالك وسيتواصل معك فريق الأكاديمية قريبًا.') };
 }
 
@@ -41,7 +47,7 @@ export async function answerInquiry(_prev, fd) {
   const sb = await supabaseServer();
   const status = ['new', 'answered', 'closed'].includes(fd.get('status')) ? fd.get('status') : 'answered';
   const { error } = await sb.rpc('answer_inquiry', { p_id: String(fd.get('id') || ''), p_status: status, p_note: String(fd.get('note') || '') });
-  if (error) return { error: 'Not saved. Only the admin and the sales team can answer questions.' };
+  if (error) return { error: 'Not saved. Only the admin, the admin team and the sales team can answer questions.' };
   revalidatePath('/sales/inquiries');
   return { ok: 'Saved.' };
 }

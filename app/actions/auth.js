@@ -15,7 +15,7 @@ export async function normPhone(p) {
 const okPhone = (d) => /^01[0125]\d{8}$/.test(d);
 
 const langNow = async () => normLang((await cookies()).get(LANG_COOKIE)?.value);
-const GRADES = ['Grade 1', 'Grade 2', 'Grade 3'];
+const SEC = { sec1: 'Grade 1', sec2: 'Grade 2', sec3: 'Grade 3' };
 
 // A photo sent with the sign-up form: JPEG or PNG only, at most 2 MB
 function photoKind(buf) {
@@ -32,33 +32,40 @@ export async function signUp(_prev, fd) {
   const email = String(fd.get('email') || '').trim().toLowerCase();
   const password = String(fd.get('password') || '');
   const confirm = String(fd.get('confirm') ?? password);
-  const track = fd.get('track') === 'school' ? 'school' : fd.get('track') === 'uni' ? 'uni' : '';
+  const track = ['school', 'prep', 'uni'].includes(fd.get('track')) ? fd.get('track') : '';
   const city = String(fd.get('city') || '').trim().slice(0, 60);
   const guardian_name = String(fd.get('guardian_name') || '').trim().slice(0, 80);
   const guardian_phone = await normPhone(fd.get('guardian_phone'));
   if (full_name.length < 3) return { error: t('Please enter your full name.', 'برجاء إدخال الاسم بالكامل.') };
-  if (!track) return { error: t('Please choose Thanaweya Amma or University.', 'برجاء اختيار الثانوية العامة أو الجامعة.') };
+  if (!track) return { error: t('Please choose Thanaweya Amma, 3rd preparatory or university.', 'برجاء اختيار الثانوية العامة أو الثالث الإعدادي أو الجامعة.') };
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: t('Please enter a valid email address.', 'برجاء إدخال بريد إلكتروني صحيح.') };
   if (!okPhone(phone)) return { error: t('Please enter a valid 11-digit mobile number starting with 01.', 'برجاء إدخال رقم هاتف صحيح من 11 رقمًا يبدأ بـ 01.') };
   if (password.length < 8) return { error: t('The password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.') };
   if (confirm !== password) return { error: t('The two passwords do not match.', 'كلمتا المرور غير متطابقتين.') };
   if (!fd.get('consent')) return { error: t('Please tick the box to agree that the academy may contact you.', 'برجاء الموافقة على تواصل الأكاديمية معك.') };
   const ad = supabaseAdmin();
-  let university_id = null, school_name = '', grade = '';
-  if (track === 'school') {
-    grade = GRADES.includes(fd.get('grade')) ? fd.get('grade') : '';
-    if (!grade) return { error: t('Please choose your grade.', 'برجاء اختيار الصف الدراسي.') };
+  let university_id = null, school_name = '', grade = '', study_year = '', faculty = '';
+  if (track === 'school' || track === 'prep') {
+    if (track === 'school') {
+      study_year = SEC[fd.get('study_year')] ? String(fd.get('study_year')) : '';
+      if (!study_year) return { error: t('Please choose your grade.', 'برجاء اختيار الصف الدراسي.') };
+      grade = SEC[study_year];
+    } else { study_year = 'prep3'; grade = 'Prep 3'; }
     school_name = String(fd.get('school_name') || '').trim().slice(0, 120);
-    if (!okPhone(guardian_phone)) return { error: t('A valid parent or guardian mobile number is required for Thanaweya Amma.', 'رقم هاتف ولي الأمر مطلوب لطلاب الثانوية العامة، برجاء إدخال رقم صحيح.') };
+    if (!okPhone(guardian_phone)) return { error: t('A valid parent or guardian mobile number is required.', 'رقم هاتف ولي الأمر مطلوب، برجاء إدخال رقم صحيح.') };
     if (guardian_phone === phone) return { error: t('The parent or guardian number must be different from your own number.', 'يجب أن يختلف رقم ولي الأمر عن رقم الطالب.') };
-    const { data: sc } = await ad.from('universities').select('id').eq('kind', 'school').maybeSingle();
-    university_id = sc?.id || null;
+    const { data: sc } = await ad.from('universities').select('id').eq('kind', track).order('position').limit(1).maybeSingle();
+    if (!sc) return { error: t('This track is not open yet. Please contact the academy.', 'هذا المسار غير متاح بعد، برجاء التواصل مع الأكاديمية.') };
+    university_id = sc.id;
   } else {
     const uni = String(fd.get('university_id') || '');
     const { data: u } = uni ? await ad.from('universities').select('id').eq('id', uni).eq('kind', 'uni').maybeSingle() : { data: null };
     if (!u) return { error: t('Please choose your university.', 'برجاء اختيار الجامعة.') };
     university_id = u.id;
-    school_name = String(fd.get('faculty') || '').trim().slice(0, 120);
+    faculty = ['cs', 'science', 'eng'].includes(fd.get('faculty')) ? String(fd.get('faculty')) : '';
+    // faculty and year are optional; the preparatory year exists only in engineering
+    study_year = String(fd.get('study_year') || '');
+    if (!(['1', '2', '3', '4'].includes(study_year) || (study_year === 'p' && faculty === 'eng'))) study_year = '';
   }
   // optional photo: checked before the account is made
   let photo = null;
@@ -73,8 +80,11 @@ export async function signUp(_prev, fd) {
   const { data: used } = await ad.from('profiles').select('id').eq('phone', phone).maybeSingle();
   if (used) return { error: t('An account with this mobile number already exists. Please sign in.', 'يوجد حساب مسجل بهذا الرقم بالفعل، برجاء تسجيل الدخول.') };
   const sb = await supabaseServer();
-  const meta = { full_name, phone, university_id, city, school_name, lang };
-  if (track === 'school') Object.assign(meta, { guardian_phone, guardian_name, grade });
+  const ref = (await cookies()).get('ba_ref')?.value || '';
+  const meta = { full_name, phone, university_id, city, school_name, lang, study_year };
+  if (faculty) meta.faculty = faculty;
+  if (/^[A-Z0-9]{3,16}$/.test(ref)) meta.ref_code = ref;
+  if (track !== 'uni') Object.assign(meta, { guardian_phone, guardian_name, grade });
   const { data, error } = await sb.auth.signUp({
     email, password,
     options: { data: meta, emailRedirectTo: `${site()}/auth/callback?next=/dashboard` },

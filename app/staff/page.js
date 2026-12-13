@@ -8,6 +8,7 @@ import Ar from '@/components/Ar';
 import { markAlertsSeen } from '@/app/actions/manage';
 import { cairo } from '@/lib/util';
 import { getT } from '@/lib/lang';
+import { trackName } from '@/lib/tracks';
 
 export default async function StaffHome() {
   const { sb, user, profile } = await requireStaff();
@@ -42,7 +43,7 @@ export default async function StaffHome() {
         <div className="rule" />
         {!!mine?.length && (
           <p className="mine">{t('Your courses:', 'كورساتك:')} {mine.map((s) => (
-            <Link key={s.id} className="tag" href={`/staff/subjects/${s.id}`}>{s.name} · {s.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : s.universities?.name}</Link>
+            <Link key={s.id} className="tag" href={`/staff/subjects/${s.id}`}>{s.name} · {trackName(s.universities, t)}</Link>
           ))}</p>
         )}
       </section>

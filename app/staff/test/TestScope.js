@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useT } from '@/components/LangCtx';
+import { trackName } from '@/lib/tracks';
 
 // Track (Thanaweya Amma or a university) and, for a teacher or an assistant, the courses.
 // unis: [{ id, name, kind }], subjects: [{ id, name, university_id }]
@@ -8,7 +9,7 @@ export default function TestScope({ kind, unis, subjects, uniId, chosen, action,
   const t = useT();
   const [uni, setUni] = useState(uniId || '');
   const list = subjects.filter((s) => !uni || s.university_id === uni);
-  const name = (u) => (u.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : u.name);
+  const name = (u) => (trackName(u, t));
   return (
     <form action={action} className="tscope">
       <input type="hidden" name="kind" value={kind} />

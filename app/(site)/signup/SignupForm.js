@@ -32,7 +32,9 @@ function F({ label, ar, icon, children, req }) {
 export default function SignupForm({ lang, unis, startTrack }) {
   const t = pick(lang);
   const [st, act, pending] = useActionState(signUp, null);
-  const [track, setTrack] = useState(startTrack === 'school' || startTrack === 'uni' ? startTrack : '');
+  const [track, setTrack] = useState(['school', 'prep', 'uni'].includes(startTrack) ? startTrack : '');
+  const [faculty, setFaculty] = useState('');
+  const young = track === 'school' || track === 'prep';
   const [show, setShow] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
@@ -59,6 +61,7 @@ export default function SignupForm({ lang, unis, startTrack }) {
       <fieldset className="trackpick">
         <legend>{t('I am a student in', 'أنا طالب في')}<span className="req"> *</span></legend>
         <label className={track === 'school' ? 'on' : ''}><input type="radio" name="track" value="school" checked={track === 'school'} onChange={() => setTrack('school')} required /><Icon n="school" /><span><b>{t('Thanaweya Amma', 'الثانوية العامة')}</b>{lang !== 'ar' && <small lang="ar">ثانوية عامة</small>}</span></label>
+        <label className={track === 'prep' ? 'on' : ''}><input type="radio" name="track" value="prep" checked={track === 'prep'} onChange={() => setTrack('prep')} /><Icon n="book" /><span><b>{t('3rd Preparatory', 'الصف الثالث الإعدادي')}</b>{lang !== 'ar' && <small lang="ar">ثالثة إعدادي</small>}</span></label>
         <label className={track === 'uni' ? 'on' : ''}><input type="radio" name="track" value="uni" checked={track === 'uni'} onChange={() => setTrack('uni')} /><Icon n="cap" /><span><b>{t('University', 'الجامعة')}</b>{lang !== 'ar' && <small lang="ar">جامعة</small>}</span></label>
       </fieldset>
 
@@ -69,16 +72,21 @@ export default function SignupForm({ lang, unis, startTrack }) {
       {track === 'school' && (
         <div className="row2">
           <label className="f"><span>{t('Grade', 'الصف الدراسي')}<span className="req"> *</span></span>
-            <span className="ifield"><Icon n="layers" /><select name="grade" required defaultValue="">
+            <span className="ifield"><Icon n="layers" /><select name="study_year" required defaultValue="">
               <option value="" disabled>{t('Choose your grade', 'اختر الصف')}</option>
-              <option value="Grade 1">{t('Grade 1 secondary', 'الصف الأول الثانوي')}</option>
-              <option value="Grade 2">{t('Grade 2 secondary', 'الصف الثاني الثانوي')}</option>
-              <option value="Grade 3">{t('Grade 3 secondary', 'الصف الثالث الثانوي')}</option>
+              <option value="sec1">{t('1st secondary', 'الصف الأول الثانوي')}</option>
+              <option value="sec2">{t('2nd secondary', 'الصف الثاني الثانوي')}</option>
+              <option value="sec3">{t('3rd secondary', 'الصف الثالث الثانوي')}</option>
             </select></span>{lang !== 'ar' && <Ar>الصف الدراسي</Ar>}</label>
           <F label={t('School', 'المدرسة')} ar={t('اسم المدرسة', '')} icon="school">
             <input name="school_name" maxLength={120} placeholder={t('School name', 'اسم المدرسة')} />
           </F>
         </div>
+      )}
+      {track === 'prep' && (
+        <F label={t('School', 'المدرسة')} ar={t('اسم المدرسة', '')} icon="school">
+          <input name="school_name" maxLength={120} placeholder={t('School name', 'اسم المدرسة')} />
+        </F>
       )}
       {track === 'uni' && (
         <div className="row2">
@@ -87,10 +95,28 @@ export default function SignupForm({ lang, unis, startTrack }) {
               <option value="" disabled>{t('Choose your university', 'اختر الجامعة')}</option>
               {unis.map((u) => <option key={u.id} value={u.id}>{u.name}{u.short ? ` (${u.short})` : ''}</option>)}
             </select></span>{lang !== 'ar' && <Ar>اختر جامعتك</Ar>}</label>
-          <F label={t('Faculty', 'الكلية')} ar={t('الكلية (اختياري)', '')} icon="school">
-            <input name="faculty" maxLength={120} placeholder={t('e.g. Engineering', 'مثال: الهندسة')} />
-          </F>
+          <label className="f"><span>{t('Faculty', 'الكلية')} <small className="mut">{t('(optional)', '(اختياري)')}</small></span>
+            <span className="ifield"><Icon n="school" /><select name="faculty" value={faculty} onChange={(e) => setFaculty(e.target.value)}>
+              <option value="">{t('Choose your faculty', 'اختر الكلية')}</option>
+              <option value="cs">{t('Computer Science', 'حاسبات ومعلومات')}</option>
+              <option value="eng">{t('Engineering', 'الهندسة')}</option>
+              <option value="science">{t('Science', 'العلوم')}</option>
+            </select></span>{lang !== 'ar' && <Ar>الكلية (اختياري)</Ar>}</label>
         </div>
+      )}
+      {track === 'uni' && (
+        <label className="f"><span>{t('Year', 'الفرقة')} <small className="mut">{t('(optional)', '(اختياري)')}</small></span>
+          <span className="ifield"><Icon n="layers" /><select name="study_year" defaultValue="" key={faculty}>
+            <option value="">{t('Choose your year', 'اختر الفرقة')}</option>
+            {faculty === 'eng' && <option value="p">{t('Preparatory year', 'الإعدادي')}</option>}
+            <option value="1">{t('1st year', 'الفرقة الأولى')}</option>
+            <option value="2">{t('2nd year', 'الفرقة الثانية')}</option>
+            <option value="3">{t('3rd year', 'الفرقة الثالثة')}</option>
+            <option value="4">{t('4th year', 'الفرقة الرابعة')}</option>
+          </select></span>{lang !== 'ar' && <Ar>الفرقة (اختياري)</Ar>}</label>
+      )}
+      {young && (
+        <p className="small mut" style={{ margin: 0 }}>{t('School and preparatory accounts are reviewed by the academy before they open. You will see a waiting message until then.', 'حسابات طلاب المدارس والإعدادي تراجعها الأكاديمية قبل فتحها، وستظهر لك رسالة انتظار حتى يتم ذلك.')}</p>
       )}
 
       <div className="row2">
@@ -107,7 +133,7 @@ export default function SignupForm({ lang, unis, startTrack }) {
         <datalist id="govs">{(lang === 'ar' ? GOV_AR : GOV).map((g) => <option key={g} value={g} />)}</datalist>
       </F>
 
-      {track === 'school' && (
+      {young && (
         <div className="row2 sguard">
           <F label={t('Parent or guardian name', 'اسم ولي الأمر')} ar={t('اسم ولي الأمر', '')} icon="user">
             <input name="guardian_name" maxLength={80} placeholder={t('Name', 'الاسم')} />

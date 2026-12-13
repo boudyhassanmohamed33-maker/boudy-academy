@@ -5,6 +5,7 @@ import { createTestAccount, deleteTestAccount, switchToTest, resetTestWelcome, s
 import Icon from '@/components/Icon';
 import { getT } from '@/lib/lang';
 import TestScope from './TestScope';
+import { trackName } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Test mode' };
@@ -33,7 +34,7 @@ export default async function TestMode({ searchParams }) {
   const ids = (data || []).filter((p) => ['teacher', 'assistant'].includes(p.role)).map((p) => p.id);
   const { data: ss } = ids.length ? await ad.from('staff_subjects').select('staff_id, subject_id').in('staff_id', ids) : { data: [] };
   const subsOf = (id) => (ss || []).filter((x) => x.staff_id === id).map((x) => x.subject_id);
-  const uniName = (id) => { const u = (unis || []).find((x) => x.id === id); return u ? (u.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : u.name) : null; };
+  const uniName = (id) => { const u = (unis || []).find((x) => x.id === id); return u ? (trackName(u, t)) : null; };
   const subName = Object.fromEntries((subs || []).map((s) => [s.id, s.name]));
   const uniList = [...(unis || [])].sort((a, b) => (a.kind === 'school') - (b.kind === 'school') || a.name.localeCompare(b.name));
   return (

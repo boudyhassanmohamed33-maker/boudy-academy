@@ -4,12 +4,13 @@ import { requireAdminOrManager } from '@/lib/auth';
 import { savePermissions } from '@/app/actions/manage';
 import { fmtEGP } from '@/lib/util';
 import { setStaffActive, removeStaff } from '@/app/actions/staff';
-import { roleLabel } from '@/lib/roles';
+import { staffName, roleLabel } from '@/lib/roles';
 import { since, cairo } from '@/lib/util';
 import ConfirmButton from '@/components/Confirm';
 import TeamForm from './TeamForm';
 import ContactForm from './ContactForm';
 import { deleteContact } from '@/app/actions/admin';
+import { trackName, sortTracks, courseScope } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export default async function Team({ searchParams }) {
   const now = new Date(Date.now() + 6e4).toISOString();
   const [{ data: staff }, { data: subs }, { data: links }, { data: replies }, { data: waiting }, { data: ended }, { data: contacts }, { data: perms }, { data: s7 }, { data: s30 }, { data: ledger }] = await Promise.all([
     sb.from('profiles').select('id, full_name, email, phone, role, staff_track, blocked, avatar_path, is_test').in('role', ['teacher', 'assistant', 'admin', 'manager', 'sales']).is('removed_at', null).order('role').order('full_name'),
-    sb.from('subjects').select('id, name, universities(name, kind)').order('name'),
+    sb.from('subjects').select('id, name, level, faculty, published, university_id, universities(id, name, kind, position)').order('name'),
     sb.from('staff_subjects').select('staff_id, subject_id'),
     sb.from('chat_messages').select('sender_id, created_at').eq('from_staff', true).gte('created_at', monthAgo).order('created_at', { ascending: false }).limit(5000),
     sb.from('chats').select('id, title, waiting_since, subjects(name), student:profiles!chats_student_id_fkey(full_name)').eq('status', 'open').not('waiting_since', 'is', null).order('waiting_since').limit(10),
@@ -41,8 +42,15 @@ export default async function Team({ searchParams }) {
   const bal = {};
   (ledger || []).forEach((l) => { bal[l.staff_id] = (bal[l.staff_id] || 0) + (['session', 'bonus'].includes(l.kind) ? 1 : -1) * Number(l.amount); });
   const hm = (m) => { m = Number(m) || 0; return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-  const subjects = (subs || []).map((s) => ({ id: s.id, name: s.name, uni: s.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : s.universities?.name || '', track: s.universities?.kind === 'school' ? 'school' : 'uni' }));
-  const nameOf = Object.fromEntries(subjects.map((s) => [s.id, `${s.name} (${s.uni})`]));
+  // every course, track by track (MUST, Thanaweya Amma, 3rd prep, other universities), with its year if it has one
+  const trackOrder = sortTracks([...new Map((subs || []).filter((s) => s.universities).map((s) => [s.universities.id, s.universities])).values()]).map((u) => u.id);
+  const subjects = (subs || [])
+    .map((s) => ({ id: s.id, name: s.name, published: s.published, trackId: s.university_id, uni: trackName(s.universities, t) || '', scope: courseScope(s, t) }))
+    .sort((a, b) => trackOrder.indexOf(a.trackId) - trackOrder.indexOf(b.trackId) || String(a.scope).localeCompare(String(b.scope)) || a.name.localeCompare(b.name));
+  const nameOf = Object.fromEntries(subjects.map((s) => [s.id, `${s.name}${s.scope ? ` · ${s.scope}` : ''} (${s.uni})`]));
+  // registered accounts the admin can pick from (not the admin, not removed)
+  const { data: accRows } = admin ? await sb.from('profiles').select('id, email, full_name, role, student_code, is_test').neq('role', 'admin').is('removed_at', null).order('created_at', { ascending: false }).limit(5000) : { data: [] };
+  const accounts = (accRows || []).filter((a) => a.email).map((a) => ({ id: a.id, email: a.email, full_name: a.full_name || '', role: a.role, student_code: a.student_code || '', is_test: !!a.is_test }));
   const subjOf = {};
   (links || []).forEach((l) => { (subjOf[l.staff_id] ??= []).push(l.subject_id); });
   const stat = {};
@@ -55,7 +63,7 @@ export default async function Team({ searchParams }) {
   return (
     <div className="band"><div className="wrap two">
       <div>
-        {admin && <TeamForm subjects={subjects} edit={edit ? { ...edit, subjects: subjOf[edit.id] || [] } : null} />}
+        {admin && <TeamForm subjects={subjects} accounts={accounts} edit={edit ? { ...edit, subjects: subjOf[edit.id] || [] } : null} />}
         {admin && edit && <p><Link href="/staff/team">{t('‹ Cancel editing', '‹ إلغاء التعديل')}</Link></p>}
         <p style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
           <Link className="btn sm" href="/staff/pay">{t('Assistant pay', 'مستحقات المساعدين')}</Link>
@@ -101,7 +109,7 @@ export default async function Team({ searchParams }) {
             return (
               <div className={`staffcard ${m.blocked ? 'off' : ''}`} key={m.id}>
                 <div className="top">
-                  <span><b>{m.full_name || m.email}</b> <span className="tag">{roleLabel(m, lang)}</span> {m.is_test && <span className="tag test">TEST</span>} {m.blocked && <span className="tag bad">{t('Suspended', 'موقوف')}</span>}<br /><span className="small mut">{m.email}{m.phone ? <> · <a href={`tel:${m.phone}`}>{m.phone}</a></> : ` · ${t('no mobile yet', 'لا يوجد هاتف بعد')}`}</span></span>
+                  <span><b>{staffName(m, lang) || m.email}</b> <span className="tag">{roleLabel(m, lang)}</span> {m.is_test && <span className="tag test">TEST</span>} {m.blocked && <span className="tag bad">{t('Suspended', 'موقوف')}</span>}<br /><span className="small mut">{m.email}{m.phone ? <> · <a href={`tel:${m.phone}`}>{m.phone}</a></> : ` · ${t('no mobile yet', 'لا يوجد هاتف بعد')}`}</span></span>
                 </div>
                 {m.role !== 'admin' && (
                   <span className="small">{mine.length ? mine.map((id) => nameOf[id]).filter(Boolean).join(', ') : m.role === 'assistant' ? t('All courses', 'كل الكورسات') : t('No courses assigned', 'لا توجد كورسات مسندة')}</span>
@@ -110,10 +118,10 @@ export default async function Team({ searchParams }) {
                   <span className="small mut">{t('7 days:', 'آخر 7 أيام:')} {st7[m.id]?.replies ?? s.week ?? 0} {t('replies', 'رد')} · {st7[m.id]?.chats_answered ?? 0} {t('chats answered', 'محادثة تم الرد عليها')} · {st7[m.id]?.chats_ended ?? 0} {t('closed', 'منتهية')} · {t('active', 'نشط')} {hm(st7[m.id]?.minutes)}<br />
                     {t('30 days:', 'آخر 30 يومًا:')} {st30[m.id]?.replies ?? s.month ?? 0} {t('replies', 'رد')} · {st30[m.id]?.chats_answered ?? 0} {t('chats answered', 'محادثة تم الرد عليها')} · {st30[m.id]?.chats_ended ?? 0} {t('closed', 'منتهية')} · {t('active', 'نشط')} {hm(st30[m.id]?.minutes)}{s.last ? ` · ${t('last reply', 'آخر رد')} ${cairo(s.last, lang)}` : ''}</span>
                 ) : (
-                  <span className="small mut">Active: {hm(st7[m.id]?.minutes)} in 7 days · {hm(st30[m.id]?.minutes)} in 30 days</span>
+                  <span className="small mut">{t('Active:', 'نشط:')} {hm(st7[m.id]?.minutes)} {t('in 7 days', 'في 7 أيام')} · {hm(st30[m.id]?.minutes)} {t('in 30 days', 'في 30 يومًا')}</span>
                 )}
                 {m.role === 'assistant' && (
-                  <span className="small">{t('Balance', 'الرصيد')}{' '}<b>{fmtEGP(bal[m.id] || 0, lang)}</b> · price per session {permOf[m.id]?.session_price != null ? fmtEGP(permOf[m.id].session_price, lang) : 'general'} · <Link href={`/staff/pay?who=${m.id}`}>{t('Pay', 'صرف')}</Link></span>
+                  <span className="small">{t('Balance', 'الرصيد')}{' '}<b>{fmtEGP(bal[m.id] || 0, lang)}</b> · {t('price per session', 'سعر الجلسة')} {permOf[m.id]?.session_price != null ? fmtEGP(permOf[m.id].session_price, lang) : t('general', 'العام')} · <Link href={`/staff/pay?who=${m.id}`}>{t('Pay', 'صرف')}</Link></span>
                 )}
                 {m.role === 'assistant' && (admin ? (
                   <form action={savePermissions} className="perms">
@@ -129,6 +137,7 @@ export default async function Team({ searchParams }) {
                 ))}
                 <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {['teacher', 'assistant', 'admin'].includes(m.role) && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/review?who=${m.id}`}>{t('Chats', 'المحادثات')}</Link>}
+                  {m.role === 'assistant' && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/shifts#s-${m.id}`}>{t('Working hours', 'مواعيد العمل')}</Link>}
                   {admin && m.role !== 'admin' && <>
                     <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/team?edit=${m.id}`}>{t('Edit', 'تعديل')}</Link>
                     <form action={setStaffActive}>

@@ -59,13 +59,20 @@ export async function deleteExam(fd) {
   redirect('/staff/exams');
 }
 
+// a stored picture path for this exam: "<exam id>/<uuid>.jpg|png|webp"
+const imgPath = (fd, k, exam) => {
+  const v = String(fd.get(k) || '');
+  return new RegExp(`^${exam}/[0-9a-f-]{36}\\.(jpg|png|webp)$`).test(v) ? v : null;
+};
+
 export async function addQuestion(_p, fd) {
+  const { t } = await getT();
   const { sb } = await requireTeacher();
   const exam = id(fd, 'exam_id');
-  if (!exam) return { error: 'Unknown exam.' };
+  if (!exam) return { error: t('Unknown exam.', 'الاختبار غير موجود.') };
   const kind = fd.get('kind') === 'essay' ? 'essay' : 'mcq';
   const body = s(fd, 'body', 4000);
-  if (!body) return { error: 'Write the question.' };
+  if (!body) return { error: t('Write the question.', 'اكتب السؤال.') };
   const points = pts(fd.get('points'), kind === 'essay' ? 5 : 1);
   let choices = null, correct = null;
   if (kind === 'mcq') {
@@ -74,18 +81,41 @@ export async function addQuestion(_p, fd) {
     const kept = [];
     choices.forEach((c, i) => { if (c) { if (i === right) correct = kept.length; kept.push(c); } });
     choices = kept;
-    if (choices.length < 2) return { error: 'Write at least two choices.' };
-    if (correct === null) return { error: 'Mark the right answer (it must be one of the filled choices).' };
+    if (choices.length < 2) return { error: t('Write at least two choices.', 'اكتب اختيارين على الأقل.') };
+    if (correct === null) return { error: t('Mark the right answer (it must be one of the filled choices).', 'حدد الإجابة الصحيحة (يجب أن تكون من الاختيارات المكتوبة).') };
   }
+  const image_path = imgPath(fd, 'image_path', exam);
   const { data: last } = await sb.from('exam_questions').select('position').eq('exam_id', exam).order('position', { ascending: false }).limit(1).maybeSingle();
-  const { data: q, error } = await sb.from('exam_questions').insert({ exam_id: exam, kind, body, choices, points, position: (last?.position || 0) + 1 }).select('id').single();
-  if (error) return { error: 'Could not add the question: ' + error.message };
+  const { data: q, error } = await sb.from('exam_questions').insert({ exam_id: exam, kind, body, choices, points, image_path, position: (last?.position || 0) + 1 }).select('id').single();
+  if (error || !q) return { error: t('Could not add the question: ', 'تعذر إضافة السؤال: ') + (error?.message || '') };
   if (kind === 'mcq') {
     const k = await sb.from('exam_keys').insert({ question_id: q.id, correct });
-    if (k.error) { await sb.from('exam_questions').delete().eq('id', q.id); return { error: 'Could not save the right answer: ' + k.error.message }; }
+    if (k.error) { await sb.from('exam_questions').delete().eq('id', q.id); return { error: t('Could not save the right answer: ', 'تعذر حفظ الإجابة الصحيحة: ') + k.error.message }; }
+  }
+  const exp = s(fd, 'explanation', 4000), expImg = imgPath(fd, 'explanation_image', exam);
+  let note = '';
+  if (exp || expImg) {
+    const x = await sb.from('exam_explanations').insert({ question_id: q.id, body: exp || null, image_path: expImg });
+    if (x.error) note = t(' The model answer was not saved; add it again from the question.', ' لم تُحفظ الإجابة النموذجية، أضفها مرة أخرى من السؤال.');
   }
   revalidatePath(`/staff/exams/${exam}`);
-  return { ok: 'Question added.', n: Date.now() };
+  return { ok: t('Question added.', 'تمت إضافة السؤال.') + note, n: Date.now() };
+}
+
+export async function saveExplanation(_p, fd) {
+  const { t } = await getT();
+  const { sb } = await requireTeacher();
+  const exam = id(fd, 'exam_id'), q = id(fd, 'question_id');
+  if (!exam || !q) return { error: t('Unknown question.', 'السؤال غير موجود.') };
+  const body = s(fd, 'explanation', 4000), image_path = imgPath(fd, 'explanation_image', exam);
+  const { data: qq } = await sb.from('exam_questions').select('id').eq('id', q).eq('exam_id', exam).maybeSingle();
+  if (!qq) return { error: t('Unknown question.', 'السؤال غير موجود.') };
+  const r = !body && !image_path
+    ? await sb.from('exam_explanations').delete().eq('question_id', q)
+    : await sb.from('exam_explanations').upsert({ question_id: q, body: body || null, image_path }, { onConflict: 'question_id' });
+  if (r.error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + r.error.message };
+  revalidatePath(`/staff/exams/${exam}`);
+  return { ok: body || image_path ? t('Model answer saved.', 'تم حفظ الإجابة النموذجية.') : t('Model answer removed.', 'تمت إزالة الإجابة النموذجية.') };
 }
 
 export async function deleteQuestion(fd) {
@@ -153,10 +183,16 @@ export async function submitExam(_p, fd) {
   if (!attempt || !exam) return { error: t('Unknown exam.', 'الاختبار غير موجود.') };
   const answers = {};
   for (const [k, v] of fd.entries()) {
-    const m = /^(c|t)_(.+)$/.exec(k);
+    const m = /^(c|t|f)_(.+)$/.exec(k);
     if (!m || !UUID.test(m[2])) continue;
     if (m[1] === 'c') answers[m[2]] = { choice: Number(v) };
-    else answers[m[2]] = { text: String(v).slice(0, 10000) };
+    else if (m[1] === 't') answers[m[2]] = { ...(answers[m[2]] || {}), text: String(v).slice(0, 10000) };
+    else {
+      const a = answers[m[2]] || {};
+      const files = Array.isArray(a.files) ? a.files : [];
+      if (files.length < 10 && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|pdf)$/.test(String(v))) files.push(String(v));
+      answers[m[2]] = { ...a, files };
+    }
   }
   const { error } = await sb.rpc('submit_exam', { p_attempt: attempt, p_answers: answers });
   if (error && !String(error.message).includes('already submitted')) return { error: t('Could not hand in your answers. Please try again.', 'تعذر تسليم إجاباتك، برجاء المحاولة مرة أخرى.') };

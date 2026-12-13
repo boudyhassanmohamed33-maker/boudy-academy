@@ -4,11 +4,12 @@ import { paymentsEnabled } from '@/lib/site';
 import SubjectForm from '../SubjectForm';
 import { getT } from '@/lib/lang';
 
-export default async function NewSubject() {
+export default async function NewSubject({ searchParams }) {
+  const sp = await searchParams;
   const { lang, t } = await getT();
   const { sb, profile } = await requireAdmin();
   const [{ data: unis }, { data: teachers }] = await Promise.all([
-    sb.from('universities').select('id, name, kind').order('kind').order('name'),
+    sb.from('universities').select('id, name, kind, position').order('position').order('name'),
     profile.role === 'admin' ? sb.from('profiles').select('id, full_name').in('role', ['teacher', 'admin']).order('full_name') : { data: null },
   ]);
   return (
@@ -16,7 +17,7 @@ export default async function NewSubject() {
       <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>{t('‹ Courses', '‹ الكورسات')}</Link>
       <h2>{t('New course', 'كورس جديد')}</h2>
       {!unis?.length ? <p className="panel">{t('Add a university first in', 'أضف جامعة أولًا من')}{' '}<Link href="/staff/universities">{t('Universities', 'الجامعات')}</Link>.</p>
-        : <SubjectForm unis={unis} teachers={teachers} paid={paymentsEnabled()} />}
+        : <SubjectForm unis={unis} teachers={teachers} paid={paymentsEnabled()} track={(unis || []).some((u) => u.id === sp?.track) ? sp.track : ''} />}
     </div></div>
   );
 }

@@ -9,10 +9,37 @@ import { createIntention, paymobEnabled } from '@/lib/paymob';
 import { termPrice } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
 
+// Choosing a track. A university student may only move to another university; Thanaweya Amma and
+// preparatory students stay where the academy approved them (the database refuses anything else too).
 export async function setUniversity(fd) {
-  const { sb, user } = await requireStudent();
+  const { sb, user, profile } = await requireStudent();
   const uni = String(fd.get('university_id') || '');
-  await sb.from('profiles').update({ university_id: uni }).eq('id', user.id);
+  const { data: nu } = uni ? await sb.from('universities').select('id, kind').eq('id', uni).maybeSingle() : { data: null };
+  if (!nu) redirect('/universities');
+  const { data: old } = profile.university_id ? await sb.from('universities').select('kind').eq('id', profile.university_id).maybeSingle() : { data: null };
+  if (old && !(old.kind === 'uni' && nu.kind === 'uni')) redirect('/universities?no=1');
+  const patch = { university_id: nu.id };
+  if (!old && nu.kind === 'prep') patch.study_year = 'prep3';
+  await sb.from('profiles').update(patch).eq('id', user.id);
+  revalidatePath('/subjects');
+  revalidatePath('/dashboard');
+  redirect('/dashboard');
+}
+
+// a university student's faculty and year, both optional (they move up a year by themselves)
+export async function setStudy(fd) {
+  const { sb, user, profile } = await requireStudent();
+  const { data: u } = profile.university_id ? await sb.from('universities').select('kind').eq('id', profile.university_id).maybeSingle() : { data: null };
+  if (u?.kind === 'uni') {
+    const faculty = ['cs', 'science', 'eng'].includes(fd.get('faculty')) ? String(fd.get('faculty')) : null;
+    const y = String(fd.get('study_year') || '');
+    const study_year = ['1', '2', '3', '4'].includes(y) || (y === 'p' && faculty === 'eng') ? y : null;
+    await sb.from('profiles').update({ faculty, study_year }).eq('id', user.id);
+  } else if (u?.kind === 'school' && !profile.study_year) {
+    // older school accounts that never chose a grade
+    const y = String(fd.get('study_year') || '');
+    if (['sec1', 'sec2', 'sec3'].includes(y)) await sb.from('profiles').update({ study_year: y }).eq('id', user.id);
+  }
   revalidatePath('/subjects');
   revalidatePath('/dashboard');
   redirect('/dashboard');
@@ -28,7 +55,7 @@ export async function updateProfile(_p, fd) {
   const { sb, user, profile } = await requireStudent();
   const full_name = clip(fd.get('full_name'), 80);
   if (full_name.length < 3) return { error: t('Please enter your full name.', 'برجاء إدخال الاسم بالكامل.') };
-  const patch = { full_name, city: clip(fd.get('city'), 60) || null, school_name: clip(fd.get('school_name'), 120) || null, grade: clip(fd.get('grade'), 40) || null };
+  const patch = { full_name, city: clip(fd.get('city'), 60) || null, school_name: clip(fd.get('school_name'), 120) || null };
   if (!profile.phone) {
     const phone = normPhone(fd.get('phone'));
     if (phone) {
@@ -42,7 +69,7 @@ export async function updateProfile(_p, fd) {
   if (fd.has('guardian_phone')) {
     const gp = normPhone(fd.get('guardian_phone'));
     if (gp && !okPhone(gp)) return { error: t('Please enter a valid parent or guardian mobile number.', 'برجاء إدخال رقم هاتف صحيح لولي الأمر.') };
-    if (uni?.kind === 'school' && profile.role === 'student' && !gp) return { error: t('A parent or guardian mobile number is required for Thanaweya Amma.', 'رقم هاتف ولي الأمر مطلوب لطلاب الثانوية العامة.') };
+    if ((uni?.kind === 'school' || uni?.kind === 'prep') && profile.role === 'student' && !gp) return { error: t('A parent or guardian mobile number is required.', 'رقم هاتف ولي الأمر مطلوب.') };
     patch.guardian_phone = gp || null;
     patch.guardian_name = clip(fd.get('guardian_name'), 80) || null;
   }

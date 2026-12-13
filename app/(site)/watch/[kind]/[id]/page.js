@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import { requireStudent } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { canViewLesson, hasSubjectAccess } from '@/lib/access';
+import { canViewLesson, canViewReview, canViewItem } from '@/lib/access';
 import { bunnyEmbedUrl, bunnyEnabled } from '@/lib/bunny';
 import { parseVideoUrl, embedUrl } from '@/lib/video';
 import { fmtT } from '@/lib/util';
@@ -16,16 +16,28 @@ export const metadata = { title: 'Watch', robots: { index: false } };
 export default async function Watch({ params, searchParams }) {
   const { kind, id } = await params;
   const sp = await searchParams;
-  if (!['lesson', 'solution', 'review'].includes(kind)) notFound();
+  if (!['lesson', 'solution', 'review', 'item'].includes(kind)) notFound();
   const { user, profile } = await requireStudent();
   const ad = supabaseAdmin();
   const { t: tr } = await getT();
 
   // 1) access check first; the video link is read only after it passes
   let title, link, bunnyId, subjectId, chapters = [];
-  if (kind === 'review') {
+  if (kind === 'item') {
+    // an extra video or solution video added under a lesson, review or book
+    const { data: it } = await ad.from('content_items').select('*').eq('id', id).maybeSingle();
+    if (!it || !['video', 'solution_video'].includes(it.kind) || !(await canViewItem(user.id, it.id))) notFound();
+    let parent = null;
+    if (it.lesson_id) parent = (await ad.from('lessons').select('title, subject_id').eq('id', it.lesson_id).maybeSingle()).data;
+    else if (it.review_id) parent = (await ad.from('reviews').select('title, subject_id').eq('id', it.review_id).maybeSingle()).data;
+    else if (it.material_id) parent = (await ad.from('materials').select('title, subject_id').eq('id', it.material_id).maybeSingle()).data;
+    if (!parent) notFound();
+    const { data: v } = await ad.from('content_item_links').select('url').eq('item_id', id).maybeSingle();
+    const label = it.title || (it.kind === 'solution_video' ? tr('Solution video', 'فيديو الحل') : tr('Video', 'فيديو'));
+    title = `${parent.title}: ${label}`; subjectId = parent.subject_id; link = v?.url;
+  } else if (kind === 'review') {
     const { data: r } = await ad.from('reviews').select('*').eq('id', id).single();
-    if (!r || !(await hasSubjectAccess(user.id, r.subject_id))) notFound();
+    if (!r || !(await canViewReview(user.id, r.id))) notFound();
     const { data: v } = await ad.from('review_videos').select('video_url').eq('review_id', id).maybeSingle();
     title = r.title; subjectId = r.subject_id; link = v?.video_url; bunnyId = r.bunny_video_id;
   } else {
@@ -43,18 +55,19 @@ export default async function Watch({ params, searchParams }) {
   const h = await headers();
   const host = h.get('x-forwarded-host') || h.get('host') || '';
   const origin = host ? `${h.get('x-forwarded-proto') || 'https'}://${host}` : '';
+  const yt = parsed?.provider === 'youtube' ? parsed.id : null;
   let src = parsed ? embedUrl(parsed, t, { api: true, origin }) : null;
   if (!src && bunnyId && bunnyEnabled()) src = bunnyEmbedUrl(bunnyId, { startAt: t });
   if (!src) notFound();
   const canJump = !parsed || parsed.provider === 'youtube';
-  const mark = [profile.student_code, profile.phone || profile.email].filter(Boolean).join(' · ');
+  const mark = profile.student_code || 'BoUdy Academy';
 
   return (
     <div className="band">
       <div className="wrap">
         <Link className="back" href={`/subjects/${subjectId}`} style={{ color: 'var(--mut)' }}>{tr('‹ Back to course', '‹ العودة إلى الكورس')}</Link>
         <h2>{title}</h2>
-        <Player key={t} src={src} title={title} mark={mark} lessonId={kind === 'lesson' ? id : null} />
+        <Player key={`${yt || src}-${t}`} src={src} yt={yt} start={t} title={title} mark={mark} lessonId={kind === 'lesson' ? id : null} />
         {chapters.length > 0 && canJump && (
           <div className="panel" style={{ marginTop: 16 }}>
             <h3>{tr('Chapters', 'أجزاء الفيديو')}</h3>

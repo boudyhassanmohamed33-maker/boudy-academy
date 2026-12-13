@@ -53,7 +53,7 @@ async function applyScope(ad, id, kind, fd) {
   const ticked = fd.getAll('subjects').map(String).filter((x) => inTrack.includes(x));
   const chosen = ticked.length ? ticked : inTrack;
   if (kind === 'teacher') {
-    await ad.from('profiles').update({ staff_track: uni?.kind === 'school' ? 'school' : 'uni', university_id: uni?.id || null }).eq('id', id).eq('is_test', true);
+    await ad.from('profiles').update({ staff_track: uni?.kind === 'school' ? 'school' : uni?.kind === 'prep' ? 'prep' : 'uni', university_id: uni?.id || null }).eq('id', id).eq('is_test', true);
   }
   await ad.from('staff_subjects').delete().eq('staff_id', id);
   if (chosen.length) await ad.from('staff_subjects').insert(chosen.map((s) => ({ staff_id: id, subject_id: s })));

@@ -5,17 +5,49 @@ import { getLang } from '@/lib/lang';
 import { dirOf } from '@/lib/i18n';
 import { LangProvider } from '@/components/LangCtx';
 
-export const metadata = {
-  title: { default: 'BoUdy Academy', template: '%s | BoUdy Academy' },
-  description: 'Recorded lessons for Thanaweya Amma and university courses, with notes, solutions, revisions and direct questions to the team.',
-  applicationName: 'BoUdy Academy',
-  icons: {
-    icon: [{ url: '/mark.svg', type: 'image/svg+xml' }, { url: '/icons/favicon-48.png', sizes: '48x48', type: 'image/png' }],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
-  },
-  appleWebApp: { capable: true, title: 'BoUdy Academy', statusBarStyle: 'default' },
-  formatDetection: { telephone: false },
-};
+const SITE = process.env.NEXT_PUBLIC_SITE_URL
+  || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://boudy-academy.vercel.app');
+
+// The link preview (WhatsApp, Facebook, Telegram): the logo, "BoUdy Academy", and only the names of the
+// universities and tracks. University names are read at most every 10 minutes; any failure uses the tracks alone.
+let namesCache = { at: 0, text: '' };
+async function trackNames() {
+  if (Date.now() - namesCache.at < 600000 && namesCache.text) return namesCache.text;
+  let unis = [];
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (url && key && /^https:/.test(url)) {
+      const r = await fetch(`${url}/rest/v1/universities?select=name,kind,position&kind=eq.uni&order=position.asc,name.asc`,
+        { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(1500), cache: 'no-store' });
+      if (r.ok) unis = (await r.json()).map((u) => String(u.name || '').trim()).filter(Boolean);
+    }
+  } catch { unis = []; }
+  const names = [...new Set([...unis.slice(0, 1), 'Thanaweya Amma | الثانوية العامة', '3rd Preparatory | الثالث الإعدادي', ...unis.slice(1)])];
+  const text = names.join(' · ');
+  namesCache = { at: Date.now(), text };
+  return text;
+}
+
+export async function generateMetadata() {
+  const description = await trackNames();
+  return {
+    metadataBase: new URL(SITE),
+    title: { default: 'BoUdy Academy', template: '%s | BoUdy Academy' },
+    description,
+    applicationName: 'BoUdy Academy',
+    openGraph: {
+      type: 'website', siteName: 'BoUdy Academy', title: 'BoUdy Academy', description, url: '/',
+      images: [{ url: '/og.png', width: 1200, height: 630, alt: 'BoUdy Academy' }],
+    },
+    twitter: { card: 'summary_large_image', title: 'BoUdy Academy', description, images: ['/og.png'] },
+    icons: {
+      icon: [{ url: '/mark.svg', type: 'image/svg+xml' }, { url: '/icons/favicon-48.png', sizes: '48x48', type: 'image/png' }],
+      apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
+    },
+    appleWebApp: { capable: true, title: 'BoUdy Academy', statusBarStyle: 'default' },
+    formatDetection: { telephone: false },
+  };
+}
 
 export const viewport = {
   themeColor: '#023344',

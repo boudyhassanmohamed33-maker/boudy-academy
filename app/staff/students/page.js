@@ -10,6 +10,7 @@ import EmailAccess from './EmailAccess';
 import ConfirmButton from '@/components/Confirm';
 import Avatar from '@/components/Avatar';
 import { getT } from '@/lib/lang';
+import { trackName, sortTracks, inPackage, packageText, facultyLabel, yearLabel, FACULTIES, UNI_YEARS, SCHOOL_YEARS } from '@/lib/tracks';
 
 // subject: locked (default) / may enter (lectures one by one) / every lecture
 const SEG_SUBJECT = [['', 'Locked', 'l', 'مغلق'], ['open', 'Open', 'o', 'مفتوح'], ['all', 'All lessons', 'o', 'كل الدروس']];
@@ -43,19 +44,25 @@ export default async function Students({ searchParams }) {
   const { lang, t } = await getT();
   const showAll = sp?.all === '1';
   const paid = paymentsEnabled();
-  let mq = sb.from('subjects').select('id, name, university_id, universities(name, kind), lessons(id, title, position)').order('name');
+  let mq = sb.from('subjects').select('id, name, university_id, faculty, level, universities(name, kind, position), lessons(id, title, position)').order('name');
   mq = await scopeSubjects(mq, sb, user, profile);
   const { data: mySubjects } = await mq;
   const term = String(sp?.q || '').trim().replace(/[%,()]/g, '');
-  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, avatar_path, student_code, is_test, universities(name)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(40);
+  const { data: trackList } = await sb.from('universities').select('id, name, short, kind, position').order('name');
+  const tracks = sortTracks(trackList);
+  const pickTrack = tracks.find((u) => u.id === sp?.track) || null;
+  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, student_code, is_test, universities(name, kind)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(60);
+  if (pickTrack) q = q.eq('university_id', pickTrack.id);
+  if (['cs', 'science', 'eng'].includes(sp?.fac)) q = q.eq('faculty', sp.fac);
+  if (/^(p|[1-4]|sec[1-3]|prep3)$/.test(sp?.year || '')) q = q.eq('study_year', sp.year);
   if (term) q = q.or(`full_name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%,student_code.ilike.%${term}%`);
   const { data: students } = await q;
 
   let detail = null;
   if (sp?.s) {
-    const { data: st } = await sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, max_devices, universities(name, kind)').eq('id', sp.s).eq('role', 'student').is('removed_at', null).maybeSingle();
+    const { data: st } = await sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, max_devices, universities(name, kind)').eq('id', sp.s).eq('role', 'student').is('removed_at', null).maybeSingle();
     if (st) {
-      let sq = sb.from('subjects').select('id, name, university_id, universities(name, kind), lessons(id, title, position, free_preview)').order('name');
+      let sq = sb.from('subjects').select('id, name, university_id, faculty, level, universities(name, kind), lessons(id, title, position, free_preview)').order('name');
       sq = await scopeSubjects(sq, sb, user, profile);
       const [{ data: subjects }, { data: ovs }, { data: subsc }, { data: devices }, { data: fees }, { data: views }, { data: reqs }] = await Promise.all([
         sq,
@@ -66,15 +73,15 @@ export default async function Students({ searchParams }) {
         sb.from('lesson_views').select('lesson_id, opens, plays, last_at, lessons(title, subject_id)').eq('student_id', st.id).order('last_at', { ascending: false }).limit(40),
         boss ? sb.from('change_requests').select('id, summary, created_at').eq('status', 'pending').contains('payload', { student_id: [st.id] }).order('created_at') : { data: [] },
       ]);
-      // by default only the courses of the student's own track (Thanaweya Amma, or their university)
+      // by default only the courses of the student's own package (track + faculty/year, or school grade)
       const all = subjects || [];
-      const own = st.university_id ? all.filter((s) => s.university_id === st.university_id) : all;
+      const own = st.university_id ? all.filter((s) => inPackage(s, st)) : all;
       const shown = showAll || !st.university_id ? all : own;
       // grouped by university, the student's own track first
       const groups = [];
       for (const s of shown) {
         let g = groups.find((x) => x.id === s.university_id);
-        if (!g) groups.push(g = { id: s.university_id, name: s.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : s.universities?.name || t('Other', 'أخرى'), items: [] });
+        if (!g) groups.push(g = { id: s.university_id, name: trackName(s.universities, t) || t('Other', 'أخرى'), items: [] });
         g.items.push(s);
       }
       groups.sort((a, b) => (b.id === st.university_id) - (a.id === st.university_id) || a.name.localeCompare(b.name));
@@ -88,15 +95,29 @@ export default async function Students({ searchParams }) {
         <h2>{t('Students', 'الطلاب')}</h2>
         {mgr && <p className="okmsg small">{t('You can look at everything. Any change you make is sent to the admin for approval.', 'يمكنك الاطلاع على كل شيء، وأي تغيير تجريه يُرسل إلى المدير للموافقة.')}</p>}
         <EmailAccess subjects={mySubjects || []} />
-        <form className="row2" style={{ marginBottom: 14 }}>
+        <form className="stufilter" style={{ marginBottom: 14 }}>
           <input type="text" name="q" defaultValue={term} placeholder={t('Search by name, email, mobile or code', 'ابحث بالاسم أو البريد أو الهاتف أو الكود')} />
-          <button className="btn sm dark">{t('Search', 'بحث')}</button>
+          <select name="track" defaultValue={pickTrack?.id || ''} aria-label={t('Package', 'الباقة')}>
+            <option value="">{t('All packages', 'كل الباقات')}</option>
+            {tracks.map((u) => <option key={u.id} value={u.id}>{trackName(u, t)}</option>)}
+          </select>
+          {(!pickTrack || pickTrack.kind === 'uni') && (
+            <select name="fac" defaultValue={sp?.fac || ''} aria-label={t('Faculty', 'الكلية')}>
+              <option value="">{t('All faculties', 'كل الكليات')}</option>
+              {FACULTIES.map((f) => <option key={f} value={f}>{facultyLabel(f, t)}</option>)}
+            </select>
+          )}
+          <select name="year" defaultValue={sp?.year || ''} aria-label={t('Year', 'السنة')}>
+            <option value="">{t('All years', 'كل السنوات')}</option>
+            {(pickTrack?.kind === 'school' ? SCHOOL_YEARS : pickTrack?.kind === 'prep' ? ['prep3'] : pickTrack ? UNI_YEARS : [...UNI_YEARS, ...SCHOOL_YEARS, 'prep3']).map((y) => <option key={y} value={y}>{yearLabel(y, t)}</option>)}
+          </select>
+          <button className="btn sm dark">{t('Show', 'عرض')}</button>
         </form>
         <div className="cards">
           {(students || []).map((s) => (
             <div className={`stu ${s.blocked ? 'off' : ''}`} key={s.id}>
               <div className="top">
-                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{s.universities?.name || t('No track', 'بلا مسار')}</span>{s.student_code && <> · <code className="small">{s.student_code}</code></>}</span></span>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{packageText(s, s.universities, t)}</span>{s.approval && s.approval !== 'approved' && <> · <span className="tag or">{s.approval === 'pending' ? t('Waiting approval', 'بانتظار الموافقة') : t('Declined', 'مرفوض')}</span></>}{s.student_code && <> · <code className="small">{s.student_code}</code></>}</span></span>
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {s.is_test && <span className="tag test">TEST</span>}
                   {s.blocked && <span className="tag bad">{t('Banned', 'محظور')}</span>}
@@ -123,7 +144,7 @@ export default async function Students({ searchParams }) {
               ) : detail.st.blocked ? <span className="tag bad">{t('Banned', 'محظور')}</span> : null}
             </div>
             <div className="sumry small" style={{ marginTop: 12 }}>
-              <span>{t('Track:', 'المسار:')} <b>{detail.st.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : detail.st.universities?.name || '—'}</b></span>
+              <span>{t('Track:', 'المسار:')} <b>{packageText(detail.st, detail.st.universities, t) || '—'}</b></span>
               {(detail.st.school_name || detail.st.grade) && <span>{detail.st.universities?.kind === 'school' ? t('School', 'المدرسة') : t('Faculty', 'الكلية')}{t(':', ':')} <b>{[detail.st.school_name, detail.st.grade].filter(Boolean).join(' · ')}</b></span>}
               {detail.st.guardian_phone && <span>{t('Parent or guardian:', 'ولي الأمر:')} <b>{[detail.st.guardian_name, detail.st.guardian_phone].filter(Boolean).join(' · ')}</b></span>}
               {detail.st.city && <span>{t('City:', 'المحافظة:')} <b>{detail.st.city}</b></span>}

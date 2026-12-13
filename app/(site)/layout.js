@@ -21,6 +21,9 @@ export default async function SiteLayout({ children }) {
     if (staff) {
       return <div className={lang === 'ar' ? 'arzone' : 'ltrzone'}><AppShell profile={profile} items={staffNav(profile, null, lang)} home="/staff" sub={roleLabel(profile, lang)} lang={lang}>{children}</AppShell></div>;
     }
+    if (profile.role === 'student' && profile.approval && profile.approval !== 'approved') {
+      return <AppShell profile={profile} items={[]} home="/waiting" sub={lang === 'ar' ? 'طالب' : 'Student'} lang={lang} student>{children}</AppShell>;
+    }
     return (
       <AppShell profile={profile} items={studentNav(lang)} home="/dashboard" sub={lang === 'ar' ? 'طالب' : 'Student'} lang={lang} student>
         {children}

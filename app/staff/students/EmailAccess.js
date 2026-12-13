@@ -3,6 +3,7 @@ import Ar from '@/components/Ar';
 import { useActionState, useState } from 'react';
 import { setAccessByEmail } from '@/app/actions/staff';
 import { useT } from '@/components/LangCtx';
+import { trackName } from '@/lib/tracks';
 
 // Two steps per student email:
 //   1) "course entry": the student can enter the subject (lectures stay locked);
@@ -25,7 +26,7 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
   // courses grouped by track (Thanaweya Amma or the university), so the admin doesn't get lost
   const groups = [];
   for (const s of subjects || []) {
-    const name = s.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : s.universities?.name || t('Other', 'أخرى');
+    const name = trackName(s.universities, t) || t('Other', 'أخرى');
     let g = groups.find((x) => x.name === name);
     if (!g) groups.push(g = { name, items: [] });
     g.items.push(s);

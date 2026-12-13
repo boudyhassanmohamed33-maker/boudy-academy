@@ -9,6 +9,7 @@ import ConfirmButton from '@/components/Confirm';
 import { cairo } from '@/lib/util';
 import Avatar from '@/components/Avatar';
 import { getT } from '@/lib/lang';
+import { maskStudent } from '@/lib/mask';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,8 +20,9 @@ export default async function StaffChat({ params }) {
   const boss = profile.role === 'admin' || profile.role === 'manager';
   const viewOnly = profile.role === 'manager';
   // visible only if this team member may answer this subject (database rule)
-  const { data: c } = await sb.from('chats').select('id, title, status, ended_at, created_at, subjects(name), student:profiles!chats_student_id_fkey(id, full_name, email, phone, avatar_path), ender:profiles!chats_ended_by_fkey(full_name)').eq('id', id).maybeSingle();
+  const { data: c } = await sb.from('chats').select('id, title, status, ended_at, created_at, subjects(name), student:profiles!chats_student_id_fkey(id, full_name, email, phone, avatar_path, student_code), ender:profiles!chats_ended_by_fkey(full_name)').eq('id', id).maybeSingle();
   if (!c) notFound();
+  c.student = maskStudent(c.student, profile, lang);
   const [{ data: msgs }, { data: canPost }] = await Promise.all([
     sb.from('chat_messages').select('id, kind, body, duration_sec, from_staff, sender_id, sender_name, created_at').eq('chat_id', id).order('created_at').limit(500),
     sb.rpc('can_post_chat', { p_chat: id }),
@@ -45,8 +47,8 @@ export default async function StaffChat({ params }) {
           <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <Avatar id={c.student?.id} path={c.student?.avatar_path} name={c.student?.full_name} size={44} />
             <span>
-              <h2>{c.student?.full_name || 'Student'}</h2>
-              <span className="small" style={{ opacity: 0.85 }}>{c.title} · {c.subjects?.name} · {c.student?.email}</span>
+              <h2>{c.student?.full_name || t('Student', 'طالب')}</h2>
+              <span className="small" style={{ opacity: 0.85 }}>{[c.title, c.subjects?.name, c.student?.email].filter(Boolean).join(' · ')}</span>
             </span>
           </span>
           {c.status === 'open' && !viewOnly ? (
@@ -60,14 +62,14 @@ export default async function StaffChat({ params }) {
           <div className="waits small">
             {waits.map((w, i) => (
               <span key={i} className={`tag ${w.unanswered ? 'bad' : w.late ? 'or' : w.response_sec != null ? 'ok' : ''}`}>
-                Question {i + 1}: {w.unanswered ? 'no reply' : w.response_sec != null ? `answered in ${secs(w.response_sec)}${w.late ? ' (late)' : ''}` : `waiting since ${cairo(w.asked_at, lang)}`}
+                {t('Question', 'سؤال')} {i + 1}: {w.unanswered ? t('no reply', 'بدون رد') : w.response_sec != null ? `${t('answered in', 'تم الرد خلال')} ${secs(w.response_sec)}${w.late ? t(' (late)', ' (متأخر)') : ''}` : `${t('waiting since', 'ينتظر منذ')} ${cairo(w.asked_at, lang)}`}
               </span>
             ))}
           </div>
         )}
         <ChatThread lang={lang} messages={msgs || []} side="team" student={c.student} staff={staff} />
         {c.status !== 'open' ? (
-          <div className="endnote">Session closed{c.ender?.full_name ? ` by ${c.ender.full_name}` : ''}{c.ended_at ? ` · ${cairo(c.ended_at, lang)}` : ''}.</div>
+          <div className="endnote">{t('Session closed', 'تم إنهاء الجلسة')}{c.ender?.full_name ? ` ${t('by', 'بواسطة')} ${c.ender.full_name}` : ''}{c.ended_at ? ` · ${cairo(c.ended_at, lang)}` : ''}.</div>
         ) : canPost === true ? <ChatComposer chatId={c.id} lang={lang} /> : (
           <div className="endnote">{viewOnly ? t('View only. Replies come from the science team.', 'للاطلاع فقط. الرد من الفريق العلمي.') : t('You cannot reply in this chat.', 'لا يمكنك الرد في هذه المحادثة.')}</div>
         )}

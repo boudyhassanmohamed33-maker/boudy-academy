@@ -3,6 +3,7 @@ import Ar from '@/components/Ar';
 import { useActionState } from 'react';
 import { saveExam } from '@/app/actions/exams';
 import { useT } from '@/components/LangCtx';
+import DateTimePick from '@/components/DateTimePick';
 
 export default function ExamSettings({ e }) {
   const t = useT();
@@ -14,8 +15,8 @@ export default function ExamSettings({ e }) {
       <label className="f">{t('Title', 'العنوان')}<input name="title" required maxLength={120} defaultValue={e.title} /><Ar>عنوان الامتحان</Ar></label>
       <label className="f">{t('Instructions', 'التعليمات')}{' '}<small>{t('Optional', 'اختياري')}</small><textarea name="instructions" rows={3} maxLength={2000} defaultValue={e.instructions || ''} /><Ar>تعليمات تظهر للطالب قبل البدء</Ar></label>
       <div className="row2">
-        <label className="f">{t('Opens', 'يفتح')}{' '}<small>{t('Cairo time', 'بتوقيت القاهرة')}</small><input type="datetime-local" name="opens_at" defaultValue={e.opens_local} /><Ar>موعد فتح الامتحان</Ar></label>
-        <label className="f">{t('Closes', 'يُغلق')}{' '}<small>{t('Cairo time', 'بتوقيت القاهرة')}</small><input type="datetime-local" name="closes_at" defaultValue={e.closes_local} /><Ar>موعد غلق الامتحان</Ar></label>
+        <label className="f">{t('Opens', 'يفتح')}{' '}<small>{t('Cairo time', 'بتوقيت القاهرة')}</small><DateTimePick name="opens_at" defaultValue={e.opens_local} /><Ar>موعد فتح الامتحان</Ar></label>
+        <label className="f">{t('Closes', 'يُغلق')}{' '}<small>{t('Cairo time', 'بتوقيت القاهرة')}</small><DateTimePick name="closes_at" defaultValue={e.closes_local} /><Ar>موعد غلق الامتحان</Ar></label>
       </div>
       <label className="f">{t('Time allowed', 'الوقت المسموح')}{' '}<small>{t('Minutes from when the student starts. Empty means no limit.', 'بالدقائق من بداية الطالب. الخانة الفارغة تعني بلا حد.')}</small><input type="number" name="duration_min" min={1} max={600} defaultValue={e.duration_min || ''} /><Ar>مدة الامتحان بالدقائق</Ar></label>
       <div className="opts" style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
@@ -26,7 +27,7 @@ export default function ExamSettings({ e }) {
         <span className="small mut" style={{ marginTop: -4 }}>{t('Only students who have access to this course see it, and only between the opening and closing times.', 'يراه فقط الطلاب المتاح لهم هذا الكورس، وفقط بين وقت الفتح والإغلاق.')}</span>
       </div>
       {st && <p className={st.error ? 'err' : 'okmsg'}>{st.error || st.ok}</p>}
-      <button className="btn" disabled={pending} style={{ width: '100%' }}>{pending ? 'Saving…' : 'Save settings'}</button>
+      <button className="btn" disabled={pending} style={{ width: '100%' }}>{pending ? t('Saving…', 'جارٍ الحفظ…') : t('Save settings', 'حفظ الإعدادات')}</button>
     </form>
   );
 }

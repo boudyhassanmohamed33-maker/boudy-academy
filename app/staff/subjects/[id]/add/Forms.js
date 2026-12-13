@@ -2,8 +2,9 @@
 import Ar from '@/components/Ar';
 import { useActionState } from 'react';
 import { saveReview, saveMaterial } from '@/app/actions/staff';
-import { FileField, VideoLink } from '@/components/Uploaders';
+import { FileField } from '@/components/Uploaders';
 import { useT } from '@/components/LangCtx';
+import { PriceInputs } from '@/app/staff/content/ReviewEditForm';
 
 export function ReviewForm({ subjectId }) {
   const t = useT();
@@ -11,7 +12,7 @@ export function ReviewForm({ subjectId }) {
   return (
     <form action={act} className="panel wiz">
       <input type="hidden" name="subject_id" value={subjectId} />
-      <div className="f" style={{ fontWeight: 700 }}>Review type
+      <div className="f" style={{ fontWeight: 700 }}>{t('Review type', 'نوع المراجعة')}
         <div className="opts">
           <label><input type="radio" name="kind" value="quiz" defaultChecked />{' '}{t('Quiz', 'كويز')}</label>
           <label><input type="radio" name="kind" value="mid" />{' '}{t('Midterm', 'ميدترم')}</label>
@@ -19,10 +20,11 @@ export function ReviewForm({ subjectId }) {
         </div>
       </div>
       <label className="f">{t('Title', 'العنوان')}<input name="title" placeholder={t('e.g. Quiz 1 review', 'مثال: مراجعة كويز 1')} required /><Ar>عنوان المراجعة</Ar></label>
-      <VideoLink name="video_url" label={t('Review video link', 'رابط فيديو المراجعة')} hint="YouTube (unlisted) or Google Drive." />
-      <FileField urlName="pdf_url" pathName="pdf_path" label={t('Review PDF link (optional)', 'رابط PDF المراجعة (اختياري)')} folder={subjectId} />
+      <PriceInputs x={null} />
+      <label className="opts"><label><input type="checkbox" name="free" />{' '}{t('Free for every student (shows a “Free” label)', 'مجانية لكل الطلاب (يظهر عليها “مجاني”)')}</label></label>
+      <p className="small mut">{t('After saving, you add the videos, questions, answers and solution on the next page.', 'بعد الحفظ تضيف الفيديوهات والأسئلة والإجابات والحل في الصفحة التالية.')}</p>
       {st?.error && <p className="err">{st.error}</p>}
-      <button className="btn big" disabled={pending} style={{ width: '100%' }}>{pending ? 'Saving…' : 'Save review'}</button>
+      <button className="btn big" disabled={pending} style={{ width: '100%' }}>{pending ? t('Saving…', 'جارٍ الحفظ…') : t('Save and continue', 'حفظ والمتابعة')}</button>
     </form>
   );
 }
@@ -33,16 +35,16 @@ export function MaterialForm({ subjectId }) {
   return (
     <form action={act} className="panel wiz">
       <input type="hidden" name="subject_id" value={subjectId} />
-      <div className="f" style={{ fontWeight: 700 }}>Type
+      <div className="f" style={{ fontWeight: 700 }}>{t('Type', 'النوع')}
         <div className="opts">
           <label><input type="radio" name="kind" value="book" defaultChecked />{' '}{t('Book', 'كتاب')}</label>
           <label><input type="radio" name="kind" value="bank" />{' '}{t('Question bank', 'بنك أسئلة')}</label>
         </div>
       </div>
       <label className="f">{t('Title', 'العنوان')}<input name="title" required /><Ar>عنوان الملف</Ar></label>
-      <FileField urlName="file_url" pathName="file_path" label={t('Google Drive file link', 'رابط ملف على Google Drive')} folder={subjectId} />
+      <FileField urlName="file_url" pathName="file_path" label={t('Google Drive file link (optional, you can add more files later)', 'رابط ملف على Google Drive (اختياري، يمكنك إضافة ملفات أخرى لاحقًا)')} folder={subjectId} />
       {st?.error && <p className="err">{st.error}</p>}
-      <button className="btn big" disabled={pending} style={{ width: '100%' }}>{pending ? 'Saving…' : 'Save'}</button>
+      <button className="btn big" disabled={pending} style={{ width: '100%' }}>{pending ? t('Saving…', 'جارٍ الحفظ…') : t('Save and continue', 'حفظ والمتابعة')}</button>
     </form>
   );
 }

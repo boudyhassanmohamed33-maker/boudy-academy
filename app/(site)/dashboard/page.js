@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { packageText } from '@/lib/tracks';
 import { redirect } from 'next/navigation';
 import { requireStudent } from '@/lib/auth';
 import { isStaff, isSales } from '@/lib/roles';
@@ -28,7 +29,7 @@ export default async function Dashboard() {
   const locked = new Set((ovs || []).filter((o) => o.state === 'locked').map((o) => o.subject_id));
   const ids = [...new Set([...(ovs || []).filter((o) => o.state === 'open' || o.state === 'all').map((o) => o.subject_id), ...(subsc || []).map((s) => s.subject_id)])].filter((id) => !locked.has(id));
   const { data: mine } = ids.length ? await sb.from('subjects').select('id, name, name_en, code, color, lessons(count)').in('id', ids).order('name') : { data: [] };
-  const school = uni?.kind === 'school';
+  const school = uni?.kind === 'school' || uni?.kind === 'prep';
   const missing = missingDetails(profile, school, lang);
   const openChats = (chats || []).filter((c) => c.status === 'open').length;
   const first = (profile.full_name || '').trim().split(/\s+/)[0];
@@ -39,9 +40,16 @@ export default async function Dashboard() {
       <section className="welcome">
         <div className="eyebrow2">{greet}</div>
         <h1>{t('Welcome back', 'أهلًا بعودتك')}{first ? <>{t(', ', '، ')}<em>{first}</em></> : ''}</h1>
-        <p>{school ? t('Thanaweya Amma', 'الثانوية العامة') : uni?.name}</p>
+        <p>{packageText(profile, uni, t)}</p>
+        <p className="tagline">{t('Reviews that cover the whole exam', 'مراجعات مبيخرجش عنها الامتحان')}</p>
         <div className="rule" />
       </section>
+      {uni?.kind === 'uni' && (!profile.faculty || !profile.study_year) && (
+        <p className="panel">{t('Choose your faculty and year so you see the right courses.', 'اختر كليتك وفرقتك لتظهر لك الكورسات المناسبة.')} <Link href="/universities?t=year">{t('Choose now', 'اختر الآن')}</Link></p>
+      )}
+      {uni?.kind === 'school' && !profile.study_year && (
+        <p className="panel">{t('Choose your grade so you see the right courses.', 'اختر صفك الدراسي لتظهر لك الكورسات المناسبة.')} <Link href="/universities">{t('Choose now', 'اختر الآن')}</Link></p>
+      )}
       <div className="bigcards">
         <Link className="bigcard c1" href="/subjects">
           <div className="art"><Icon n="book" /></div>

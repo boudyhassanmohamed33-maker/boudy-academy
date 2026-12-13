@@ -7,7 +7,7 @@ import PriceTag from '@/components/PriceTag';
 import { canManage } from '@/lib/staff';
 import { deleteItem, moveLesson, setOverride } from '@/app/actions/staff';
 import EmailAccess from '@/app/staff/students/EmailAccess';
-import { fmtDur, KIND } from '@/lib/util';
+import { fmtDur, kindName } from '@/lib/util';
 import ConfirmButton from '@/components/Confirm';
 import CoverUpload from '@/components/CoverUpload';
 import { coverUrl } from '@/components/CourseCard';
@@ -32,12 +32,18 @@ export default async function SubjectContent({ params, searchParams }) {
   if (!s || !(looker || (await canManage(sb, s.id)))) notFound();
   const [{ data: lessons }, { data: reviews }, { data: mats }, { data: lv }, { data: opened }, { data: partOpen }] = await Promise.all([
     sb.from('lessons').select('*').eq('subject_id', id).order('position'),
-    sb.from('reviews').select('*, review_videos(video_url, pdf_url)').eq('subject_id', id).order('created_at'),
+    sb.from('reviews').select('*').eq('subject_id', id).order('position').order('created_at'),
     sb.from('materials').select('*').eq('subject_id', id).order('created_at'),
     sb.from('lesson_videos').select('lesson_id, video_url, solution_url, pdf_url, solution_pdf_url'),
     sb.from('access_overrides').select('student_id, state, profiles(full_name, email)').eq('subject_id', id).is('lesson_id', null).in('state', ['open', 'all']),
     sb.from('access_overrides').select('student_id, lesson_id').eq('subject_id', id).not('lesson_id', 'is', null).eq('state', 'open'),
   ]);
+  // how many extra videos / files each lecture, review and book has
+  const ofCol = (col, rows) => (rows?.length ? sb.from('content_items').select(col).in(col, rows.map((x) => x.id)) : Promise.resolve({ data: [] }));
+  const itemRows = await Promise.all([ofCol('lesson_id', lessons), ofCol('review_id', reviews), ofCol('material_id', mats)]);
+  const its = itemRows.flatMap((x) => x.data || []);
+  const nItems = its.reduce((m, x) => { const k = x.lesson_id || x.review_id || x.material_id; m[k] = (m[k] || 0) + 1; return m; }, {});
+  const priceOf = (x) => ({ month_price: x.price, discount_on: x.discount_on, discount_price: x.discount_price });
   const lessonCount = lessons?.length || 0;
   const freeCount = (lessons || []).filter((l) => l.free_preview).length;
   const openN = (partOpen || []).reduce((m, o) => { m[o.student_id] = (m[o.student_id] || 0) + 1; return m; }, {});
@@ -74,12 +80,13 @@ export default async function SubjectContent({ params, searchParams }) {
       </div>}
 
       <div className="panel">
-        <h3>Lessons ({lessons?.length || 0})</h3>
+        <h3>{t('Lessons', 'الدروس')} ({lessons?.length || 0})</h3>
         {!lessons?.length && <div className="empty"><div className="em">🎬</div><p>{t('No lessons yet.', 'لا توجد دروس بعد.')}</p></div>}
         {(lessons || []).map((l, i) => (
           <div className="lcard" key={l.id}>
             <span><b>{i + 1}. {l.title}</b>{l.free_preview && <span className="tag ok">{' '}{t('Free', 'مجاني')}</span>}<br />
-              <span className="small mut">{fmtDur(l.duration_min) ? `${fmtDur(l.duration_min)} · ` : ''}Video {yes(v[l.id]?.video_url || l.bunny_video_id)} · PDF {yes(l.pdf_path || v[l.id]?.pdf_url)} · Solution {yes(l.solution_path || v[l.id]?.solution_pdf_url)} · Solution video {yes(v[l.id]?.solution_url || l.solution_video_id)}</span></span>
+              <PriceTag lang={lang} s={priceOf(l)} />
+              <span className="small mut">{fmtDur(l.duration_min) ? `${fmtDur(l.duration_min)} · ` : ''}{t('Video', 'فيديو')} {yes(v[l.id]?.video_url || l.bunny_video_id)} · PDF {yes(l.pdf_path || v[l.id]?.pdf_url)} · {t('Solution', 'الحل')} {yes(l.solution_path || v[l.id]?.solution_pdf_url)} · {t('Solution video', 'فيديو الحل')} {yes(v[l.id]?.solution_url || l.solution_video_id)}{nItems[l.id] ? ` · +${nItems[l.id]} ${t('more', 'إضافي')}` : ''}</span></span>
             {!looker && <span className="acts">
               <Link className="btn sm" href={`/staff/lesson/${l.id}`}>{t('Edit', 'تعديل')}</Link>
               <Move id={l.id} dir="up" t={t} /><Move id={l.id} dir="down" t={t} />
@@ -92,7 +99,7 @@ export default async function SubjectContent({ params, searchParams }) {
       <div className="two" style={{ marginTop: 18 }}>
         {looker ? <div className="panel"><h3>{t('Open by email', 'فتح بالبريد الإلكتروني')}</h3><p className="small mut">{t('Use the Students page to ask the admin to open or lock courses.', 'استخدم صفحة الطلاب لتطلب من المدير فتح الكورسات أو إغلاقها.')}</p></div> : <EmailAccess subjectId={s.id} lessons={(lessons || []).map((l) => ({ id: l.id, title: l.title, position: l.position }))} />}
         <div className="panel">
-          <h3>Enrolled ({opened?.length || 0})</h3>
+          <h3>{t('Enrolled', 'المشتركون')} ({opened?.length || 0})</h3>
           {!opened?.length && <p className="mut">{t('No students yet.', 'لا يوجد طلاب بعد.')}</p>}
           {(opened || []).map((o) => (
             <div className="lcard" key={o.student_id}>
@@ -116,14 +123,17 @@ export default async function SubjectContent({ params, searchParams }) {
           <h3>{t('Reviews', 'المراجعات')}</h3>
           {!reviews?.length && <p className="mut">{t('No reviews yet.', 'لا توجد مراجعات بعد.')}</p>}
           {(reviews || []).map((r) => (
-            <div className="lcard" key={r.id}><span><b>{KIND[r.kind]}:</b> {r.title}<br /><span className="small mut">Video {yes(r.review_videos?.video_url || r.review_videos?.[0]?.video_url || r.bunny_video_id)} · PDF {yes(r.pdf_path || r.review_videos?.pdf_url || r.review_videos?.[0]?.pdf_url)}</span></span>{!looker && <Del type="review" id={r.id} />}</div>
+            <div className="lcard" key={r.id}><span><b>{kindName(r.kind, lang)}:</b> {r.title}{' '}{r.free ? <span className="tag freetag">{t('Free', 'مجاني')}</span> : <PriceTag lang={lang} s={priceOf(r)} />}<br />
+              <span className="small mut">{t(`${nItems[r.id] || 0} videos and files`, `${nItems[r.id] || 0} فيديو وملف`)}</span></span>
+              <span className="acts"><Link className="btn sm" href={`/staff/content/review/${r.id}`}>{looker ? t('View', 'عرض') : t('Edit', 'تعديل')}</Link>{!looker && <Del type="review" id={r.id} />}</span></div>
           ))}
         </div>
         <div className="panel">
           <h3>{t('Books & question banks', 'الكتب وبنوك الأسئلة')}</h3>
           {!mats?.length && <p className="mut">{t('No files yet.', 'لا توجد ملفات بعد.')}</p>}
           {(mats || []).map((m) => (
-            <div className="lcard" key={m.id}><span><b>{KIND[m.kind]}:</b> {m.title}</span>{!looker && <Del type="material" id={m.id} />}</div>
+            <div className="lcard" key={m.id}><span><b>{kindName(m.kind, lang)}:</b> {m.title}<br /><span className="small mut">{t(`${(nItems[m.id] || 0) + (m.file_path ? 1 : 0)} files`, `${(nItems[m.id] || 0) + (m.file_path ? 1 : 0)} ملف`)}</span></span>
+              <span className="acts"><Link className="btn sm" href={`/staff/content/material/${m.id}`}>{looker ? t('View', 'عرض') : t('Edit', 'تعديل')}</Link>{!looker && <Del type="material" id={m.id} />}</span></div>
           ))}
         </div>
       </div>
