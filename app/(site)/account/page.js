@@ -6,6 +6,7 @@ import { paymentsEnabled } from '@/lib/site';
 import { missingDetails } from '@/lib/profile';
 import PhotoPicker from '@/components/PhotoPicker';
 import ProfileForm from './ProfileForm';
+import PushSetup from '@/components/PushSetup';
 import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,7 @@ export default async function Account() {
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <span className="eyebrow">{t('My profile', 'ملفي الشخصي')}</span>
       <h2>{profile.full_name || t('Profile', 'الملف الشخصي')}</h2>
+      <PushSetup />
       {missing.length > 0 && <p className="panel todo small" style={{ marginBottom: 18 }}>{t('Please complete: ', 'برجاء استكمال: ')}{missing.join(t(', ', '، '))}.</p>}
       <div className="card" style={{ marginBottom: 20 }}>
         <PhotoPicker lang={lang} userId={user.id} path={profile.avatar_path} name={profile.full_name} />

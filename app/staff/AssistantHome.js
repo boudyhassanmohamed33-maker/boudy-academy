@@ -2,6 +2,7 @@ import Link from 'next/link';
 import Icon from '@/components/Icon';
 import { Wm } from '@/components/Marks';
 import AlertsPanel from '@/components/AlertsPanel';
+import PushSetup from '@/components/PushSetup';
 import AutoRefresh from '@/components/AutoRefresh';
 import { sortTracks, trackName } from '@/lib/tracks';
 import { dayName, clock, cairoNow, onDuty, nextShift, hoursText, validShifts } from '@/lib/shifts';
@@ -70,6 +71,7 @@ export default async function AssistantHome({ sb, user, profile, t }) {
       </section>
 
       <div className="band" style={{ paddingTop: 8 }}><div className="wrap">
+        <PushSetup />
         <AlertsPanel />
       </div></div>
       <AutoRefresh seconds={60} />

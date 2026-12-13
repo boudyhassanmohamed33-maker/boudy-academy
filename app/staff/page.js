@@ -12,6 +12,7 @@ import AssistantHome from './AssistantHome';
 import ModeSwitch from '@/components/ModeSwitch';
 import { getMode } from '@/lib/mode';
 import { redirect } from 'next/navigation';
+import PushSetup from '@/components/PushSetup';
 
 export default async function StaffHome() {
   const { sb, user, profile } = await requireStaff();
@@ -51,6 +52,7 @@ export default async function StaffHome() {
         <h1>{t('Welcome back', 'مرحبًا بعودتك')}{first ? <>{t(', ', '، ')}<em>{first}</em></> : ''}</h1>
         <div className="rule" />
         {realAdmin && <ModeSwitch mode="manage" lang={lang} className="inpage" />}
+        <PushSetup compact />
         {!!mine?.length && (
           <p className="mine">{t('Your courses:', 'كورساتك:')} {mine.map((s) => (
             <Link key={s.id} className="tag" href={`/staff/subjects/${s.id}`}>{s.name} · {trackName(s.universities, t)}</Link>

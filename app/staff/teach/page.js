@@ -8,6 +8,7 @@ import { trackName, sortTracks, courseScope } from '@/lib/tracks';
 import { togglePin } from '@/app/actions/pins';
 import Avatar from '@/components/Avatar';
 import ModeSwitch from '@/components/ModeSwitch';
+import PushSetup from '@/components/PushSetup';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'My teaching' };
@@ -83,6 +84,7 @@ export default async function TeachHome({ searchParams }) {
         <h2 style={{ margin: 0 }}>{t('My teaching', 'التدريس')}{first ? <span className="mut" style={{ fontWeight: 600 }}> · {first}</span> : null}</h2>
         <ModeSwitch mode="teach" lang={lang} className="inpage" />
       </div>
+      <PushSetup compact />
       <div className="minicounts">
         <Link href="/staff/subjects?mine=1"><b>{all.size}</b><span>{t('Students', 'الطلاب')}</span></Link>
         <Link href="/staff/chats?mine=1"><b>{waiting || 0}</b><span>{t('Unanswered messages', 'رسائل بلا رد')}</span></Link>

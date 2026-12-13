@@ -14,6 +14,7 @@ import { getT } from '@/lib/lang';
 import { staffName } from '@/lib/roles';
 import { firstWhatsApp, waLink, openCourseText } from '@/lib/support';
 import { ITEM_KIND, ITEM_ICON, itemHref } from '@/lib/contentKinds';
+import RequestButton from '@/components/RequestButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,12 @@ export default async function SubjectPage({ params, searchParams }) {
     sb.from('materials').select('id, kind, title, file_path').eq('subject_id', id).order('created_at'),
     accessState(user.id, id),
   ]);
-  const whats = !paid ? await firstWhatsApp(sb) : null;
+  const student = profile?.role === 'student';
+  const [whats, { data: myReqs }] = await Promise.all([
+    !paid && !student ? firstWhatsApp(sb) : null,
+    student ? sb.from('access_requests').select('lesson_id, review_id').eq('student_id', user.id).eq('subject_id', id).in('status', ['new', 'contacted']).limit(500) : { data: [] },
+  ]);
+  const asked = new Set((myReqs || []).map((r) => `${r.lesson_id || ''}:${r.review_id || ''}`));
   // reviews open one by one: the database decides for each (bought, free, or the whole course open)
   const revOpen = Object.fromEntries(await Promise.all((reviews || []).map(async (r) => {
     const { data } = await sb.rpc('can_view_review', { p_student: user.id, p_review: r.id });
@@ -49,9 +55,11 @@ export default async function SubjectPage({ params, searchParams }) {
   const itemsOf = itemRows.flatMap((x) => x.data || []).reduce((m, it) => { const k = it.lesson_id || it.review_id || it.material_id; (m[k] ||= []).push(it); return m; }, {});
   const Items = ({ of }) => (itemsOf[of] || []).map((it) => <Link key={it.id} href={itemHref(it)}>{ITEM_ICON[it.kind]} {it.title || t(...ITEM_KIND[it.kind])}</Link>);
   const priceOf = (x) => ({ month_price: x.price, discount_on: x.discount_on, discount_price: x.discount_price });
-  // a locked lecture, review or book: ask support on WhatsApp with a ready message
-  const AskOpen = ({ name, kind }) => (
-    whats
+  // a locked lecture, review or book: a student taps "Request access" (the academy and the teacher get it);
+  // anyone else sees the support contact
+  const AskOpen = ({ name, kind, lesson = null, review = null }) => (
+    student ? <RequestButton subjectId={s.id} lessonId={lesson} reviewId={review} done={asked.has(`${lesson || ''}:${review || ''}`)} />
+    : whats
       ? <a className="btn sm walock" href={waLink(whats, openCourseText(lang, name, profile?.student_code, kind))} target="_blank" rel="noopener noreferrer">{t('Ask to open on WhatsApp', 'اطلب الفتح على واتساب')}</a>
       : <Link className="btn sm ghost" style={{ color: 'var(--ink)', borderWidth: 1 }} href="/support">{t('Contact us to open it', 'تواصل معنا لفتحه')}</Link>
   );
@@ -127,7 +135,8 @@ export default async function SubjectPage({ params, searchParams }) {
               <b>🔒 {t('This course is not open to you yet', 'هذا الكورس غير متاح لك بعد')}</b><br />
               <span className="small">{t('Access is granted to your account email:', 'يتم فتح الكورس على البريد الإلكتروني لحسابك:')} <b dir="ltr">{profile?.email}</b></span>
               <p style={{ margin: '10px 0 0' }}>
-                {whats
+                {student ? <RequestButton subjectId={s.id} done={asked.has(':')} big label={t('Request to open this course', 'اطلب فتح الكورس')} />
+                  : whats
                   ? <a className="btn sm walock" href={waLink(whats, openCourseText(lang, s.name, profile?.student_code))} target="_blank" rel="noopener noreferrer">{t('Ask support on WhatsApp to open it', 'اطلب فتحه من الدعم على واتساب')}</a>
                   : <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/support">{t('Contact us to open it', 'تواصل معنا لفتحه')}</Link>}
               </p>
@@ -199,7 +208,7 @@ export default async function SubjectPage({ params, searchParams }) {
                     </div>
                     <div className="res">
                       {block ? <><span className="tag lockred">🔒 {t('Take the previous lesson\'s exam first', 'امتحن الحصة السابقة أولًا')}</span><Link href={`/exams/${block.id}`}>📝 {block.title}</Link></>
-                        : !open ? <><Lock />{!paid && (acc.subjectOpen || Number(l.price) > 0) && <AskOpen name={`${s.name}: ${l.title}`} kind="lesson" />}</> : (
+                        : !open ? <><Lock />{!paid && (acc.subjectOpen || Number(l.price) > 0) && <AskOpen name={`${s.name}: ${l.title}`} kind="lesson" lesson={l.id} />}</> : (
                         <>
                           {(vOf[l.id]?.video_url || l.bunny_video_id) && <Link href={`/watch/lesson/${l.id}`}>▶ {t('Lesson', 'الشرح')}</Link>}
                           {(l.pdf_path || vOf[l.id]?.pdf_url) && <a href={`/read/lesson-pdf/${l.id}`}>{t('Lesson PDF', 'ملف الشرح PDF')}</a>}
@@ -233,7 +242,7 @@ export default async function SubjectPage({ params, searchParams }) {
                       <h3>{r.title}</h3>
                       {!open && !r.free && Number(r.price) > 0 && <div style={{ margin: '4px 0' }}><PriceTag lang={lang} s={priceOf(r)} /></div>}
                       <div className="res">
-                        {!open ? (!paid && <AskOpen name={`${s.name}: ${r.title}`} kind="review" />) : (
+                        {!open ? (!paid && <AskOpen name={`${s.name}: ${r.title}`} kind="review" review={r.id} />) : (
                           <>
                             {(rOf[r.id]?.video_url || r.bunny_video_id) && <Link href={`/watch/review/${r.id}`}>▶ {t('Video', 'فيديو')}</Link>}
                             {(r.pdf_path || rOf[r.id]?.pdf_url) && <a href={`/read/review/${r.id}`}>PDF</a>}

@@ -5,6 +5,11 @@ export const dynamic = 'force-dynamic';
 
 const ok = (s) => typeof s === 'string' && s.length > 0;
 
+// The public key phones use to sign up for notifications (read at run time, so it always matches the server)
+export async function GET() {
+  return NextResponse.json({ key: process.env.VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '' }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 // Save (POST) or forget (DELETE) this browser for phone / computer notifications of the signed-in user
 export async function POST(req) {
   try {

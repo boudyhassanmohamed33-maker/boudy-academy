@@ -57,7 +57,9 @@ async function handle(request) {
   const path = request.nextUrl.pathname;
 
   // Full ban: a banned student (or a suspended team member) sees only the "account stopped" page, on every page of the site
-  if (user && path !== '/blocked' && !path.startsWith('/auth/')) {
+  // (skipped for the quiet page fetches Next makes ahead of a tap; the real page view still checks)
+  const prefetch = request.headers.get('next-router-prefetch') === '1' || request.headers.get('purpose') === 'prefetch';
+  if (user && !prefetch && path !== '/blocked' && !path.startsWith('/auth/')) {
     const { data: me } = await sb.from('profiles').select('blocked').eq('id', user.id).maybeSingle();
     if (me?.blocked) {
       const url = request.nextUrl.clone();

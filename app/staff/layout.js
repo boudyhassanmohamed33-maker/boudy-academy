@@ -26,7 +26,7 @@ export default async function StaffLayout({ children }) {
     <AppShell profile={profile} items={staffNav(profile, perms, lang, mode || 'manage')} home={mode === 'teach' ? '/staff/teach' : '/staff'} sub={roleLabel(profile, lang)} lang={lang}
       top={mode ? <ModeSwitch mode={mode} lang={lang} /> : null}>
       <Heartbeat />
-      {['admin', 'teacher', 'assistant'].includes(profile.role) && <StaffBell />}
+      {['admin', 'teacher', 'assistant'].includes(profile.role) ? <StaffBell /> : profile.role === 'manager' ? <StaffBell chats={false} /> : null}
       {children}
     </AppShell>
     </div>

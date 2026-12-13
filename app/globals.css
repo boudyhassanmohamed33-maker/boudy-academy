@@ -1227,3 +1227,41 @@ body:has(.btabs) .install .iarrow{display:none}
 .finteacher{margin-top:14px}
 .finteacher .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .finteacher details{margin-top:8px}
+
+/* round 19: notifications card states */
+.pushcard.on{border-style:solid;border-color:#2e9b5f55}
+.pushcard.on .pic{background:#2e9b5f}
+.pushcard .pacts{display:flex;gap:8px;flex-wrap:wrap}
+.pushline{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--mut)}
+.pushline .dot{width:9px;height:9px;border-radius:50%;background:#2e9b5f;display:inline-block}
+.welcome .pushcard,.welcome .pushline{margin:14px 0 0}
+
+/* round 19: instant feedback while a page loads */
+.pageload{position:relative;padding:clamp(18px,3vw,36px) max(3vw,16px)}
+.pageload .pl-bar{position:fixed;top:0;inset-inline:0;height:3px;z-index:80;background:linear-gradient(90deg,transparent,var(--or),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:plbar 1s linear infinite}
+@keyframes plbar{from{background-position:-40% 0}to{background-position:140% 0}}
+.pageload .pl-wrap{display:grid;gap:14px;max-width:1000px;margin:0 auto}
+.pageload .pl-line,.pageload .pl-card{display:block;border-radius:12px;background:linear-gradient(90deg,var(--soft),#8881,var(--soft));background-size:200% 100%;animation:plshine 1.2s ease-in-out infinite}
+.pageload .pl-line{height:18px}.pageload .w40{width:40%}.pageload .w70{width:70%}
+.pageload .pl-card{height:96px}
+@keyframes plshine{from{background-position:100% 0}to{background-position:-100% 0}}
+.pageload .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){.pageload .pl-bar,.pageload .pl-line,.pageload .pl-card{animation:none}}
+/* round 19: bell chips, access requests */
+.bell:empty{display:none}
+.bell .bellchip{color:var(--orInk);font-size:13px;font-weight:700;background:var(--orSoft,rgba(255,140,0,.12));border-radius:99px;padding:4px 10px}
+.reqbtn{position:relative;display:inline-block}
+.reqbtn .btn.req{background:var(--or);color:#fff;border-color:var(--or)}
+.reqbtn.sent .reqok{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--okInk,#1b7f4b);background:rgba(27,127,75,.1);border-radius:99px;padding:5px 12px;font-size:14px}
+.reqbtn.big.sent .reqok{font-size:16px;padding:8px 16px}
+.confetti{position:absolute;inset-inline-start:50%;top:50%;width:0;height:0;pointer-events:none;z-index:5}
+.confetti i{position:absolute;left:0;top:0;border-radius:2px;opacity:0;animation:cf 1.1s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes cf{0%{opacity:1;transform:translate(0,0) rotate(0)}80%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) + 40px)) rotate(var(--r))}}
+@media (prefers-reduced-motion:reduce){.confetti{display:none}}
+.reqlist{display:grid;gap:10px}
+.reqrow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0}
+.reqrow .reqmain{flex:1 1 260px;color:var(--ink);text-decoration:none;min-width:0}
+.reqrow .reqside{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.reqacts textarea{width:100%;margin:6px 0 8px}
+.kvlist .kvrow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.kvlist .kvrow:last-child{border-bottom:0}

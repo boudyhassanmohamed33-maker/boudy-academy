@@ -48,7 +48,7 @@ export default async function Dashboard() {
         <p className="tagline">{t('Reviews that cover the whole exam', 'مراجعات مبيخرجش عنها الامتحان')}</p>
         <div className="rule" />
       </section>
-      <PushSetup />
+      <PushSetup compact />
       {uni?.kind === 'uni' && (!profile.faculty || !profile.study_year) && (
         <p className="panel">{t('Choose your faculty and year so you see the right courses.', 'اختر كليتك وفرقتك لتظهر لك الكورسات المناسبة.')} <Link href="/universities?t=year">{t('Choose now', 'اختر الآن')}</Link></p>
       )}

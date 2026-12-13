@@ -54,7 +54,7 @@ export default async function Ask({ searchParams }) {
             <p>{t('Ask the team about any lecture and get the answer here. Messages from BoUdy Academy arrive here too.', 'اسأل الفريق عن أي محاضرة وهتلاقي الرد هنا. ورسائل BoUdy Academy بتوصل هنا كمان.')}</p>
           </div>
         </div>
-        <PushSetup />
+        <PushSetup compact />
         <div className="two">
           <div>
             <Link className={`chatrow big academy ${unreadAcademy ? 'unread' : ''}`} href="/ask/academy">
