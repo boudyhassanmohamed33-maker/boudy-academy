@@ -2,26 +2,28 @@ import Link from 'next/link';
 import { getT } from '@/lib/lang';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import Icon from '@/components/Icon';
-import PriceTag from '@/components/PriceTag';
-import CourseCard from '@/components/CourseCard';
 import { sortTracks, trackName } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'What we offer' };
 
 
-// Public page: what the academy really offers today, and the courses that are open now.
+// Public page: what the academy offers. Visitors see ONLY the names of the universities and tracks
+// that have courses open now. No course names, prices or lesson counts appear for visitors
+// (those are shown to signed-in students only).
 export default async function Offer() {
-  const { lang, t } = await getT();
+  const { t } = await getT();
   const ad = supabaseAdmin();
   const [{ data: unis }, { data: subs }] = await Promise.all([
     ad.from('universities').select('id, name, short, kind, position').order('position').order('name'),
-    ad.from('subjects').select('id, university_id, name, name_en, code, color, cover_path, month_price, discount_on, discount_price, lessons(count)').eq('published', true).order('name'),
+    // only which tracks have published courses; nothing else about a course is read here
+    ad.from('subjects').select('university_id').eq('published', true),
   ]);
+  const open = new Set((subs || []).map((s) => s.university_id));
   // MUST, Thanaweya Amma, 3rd prep, then the other universities
-  const groups = sortTracks(unis)
-    .map((u) => ({ u, list: (subs || []).filter((s) => s.university_id === u.id) }))
-    .filter((g) => g.list.length);
+  const tracks = sortTracks(unis).filter((u) => open.has(u.id));
+  const goFor = (u) => (u.kind === 'school' ? 'school' : u.kind === 'prep' ? 'prep' : 'uni');
+  const iconFor = (u) => (u.kind === 'school' ? 'school' : u.kind === 'prep' ? 'book' : 'cap');
   const feats = [
     ['video', t('Recorded lessons', 'شروحات مسجلة'), t('Watch any lesson, any time.', 'شاهد أي درس في أي وقت.')],
     ['file', t('PDF notes', 'مذكرات PDF'), t('Notes and model solutions, marked with your student code.', 'مذكرات وحلول نموذجية تحمل كود الطالب الخاص بك.')],
@@ -30,7 +32,6 @@ export default async function Offer() {
     ['chart', t('Your progress', 'متابعة تقدمك'), t('Your dashboard shows what you watched and your results.', 'لوحتك تعرض ما شاهدته ونتائجك.')],
     ['phone', t('Support numbers', 'أرقام الدعم'), t('Call or WhatsApp the academy when you need help.', 'اتصل بالأكاديمية أو راسلها على واتساب عند الحاجة.')],
   ];
-  const lessons = (s) => s.lessons?.[0]?.count || 0;
   return (
     <>
       <section className="band offerhero">
@@ -52,20 +53,22 @@ export default async function Offer() {
 
       <section className="band" style={{ background: 'var(--soft)' }}>
         <div className="wrap">
-          <h2 className="ctr"><Icon n="book" /> {t('Courses open now', 'الكورسات المتاحة الآن')}</h2>
-          {!groups.length && <div className="panel"><p className="mut" style={{ margin: 0 }}>{t('Courses will appear here soon.', 'ستظهر الكورسات هنا قريبًا.')}</p></div>}
-          {groups.map(({ u, list }) => (
-            <div key={u.id} className="ogroup">
-              <h3>{u.kind === 'uni' ? `${u.name}${u.short ? ` (${u.short})` : ''}` : trackName(u, t)}</h3>
-              <div className="cgrid">
-                {list.map((s) => (
-                  <CourseCard key={s.id} s={s} badge={<PriceTag s={s} lang={lang} className="cprice" />}>
-                    <span><Icon n="play" /> {lessons(s)} {t(lessons(s) === 1 ? 'lesson' : 'lessons', 'درس')}</span>
-                  </CourseCard>
-                ))}
-              </div>
+          <h2 className="ctr"><Icon n="cap" /> {t('Universities and tracks open now', 'الجامعات والمراحل المتاحة الآن')}</h2>
+          {!tracks.length && <div className="panel"><p className="mut" style={{ margin: 0 }}>{t('Courses will appear here soon.', 'ستظهر الكورسات هنا قريبًا.')}</p></div>}
+          {!!tracks.length && (
+            <div className="unicards">
+              {tracks.map((u) => (
+                <Link key={u.id} className={`unicard${u.kind === 'uni' ? '' : ' alt'}`} href={`/signup?track=${goFor(u)}`}>
+                  <span className="uic"><Icon n={iconFor(u)} /></span>
+                  <span className="uname">
+                    {u.kind === 'uni' && u.short ? <b className="ushort" dir="ltr">{u.short}</b> : null}
+                    <b className="ufull" dir={u.kind === 'uni' ? 'auto' : undefined}>{u.kind === 'uni' ? u.name : trackName(u, t)}</b>
+                  </span>
+                  <span className="ugo">{t('Sign up', 'سجّل الآن')} <Icon n="arrow" className="i flipx" /></span>
+                </Link>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       </section>
 

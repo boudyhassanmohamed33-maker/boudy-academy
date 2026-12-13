@@ -1103,3 +1103,19 @@ body:has(.btabs) .install .iarrow{display:none}
 @keyframes iarrow{50%{transform:translateY(8px)}}
 @media(min-width:901px){.install{display:none}}
 @media(prefers-reduced-motion:reduce){.install,.install .iicon,.install .iarrow{animation:none}}
+
+/* ===== round 14: public "What we offer": university / track name cards only ===== */
+.unicards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:22px}
+.unicard{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:14px;row-gap:12px;align-items:center;padding:20px;border-radius:20px;border:1px solid var(--line);background:var(--bg);color:inherit;text-decoration:none;overflow:hidden;transition:transform .15s,box-shadow .15s,border-color .15s}
+.unicard::after{content:"";position:absolute;inset-inline-end:-40px;top:-40px;width:120px;height:120px;border-radius:50%;background:var(--or);opacity:.08;pointer-events:none}
+.unicard:hover{transform:translateY(-3px);box-shadow:0 16px 36px #02334422;border-color:var(--or)}
+.unicard .uic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--navy);color:#fff}
+.unicard.alt .uic{background:var(--or)}
+.unicard .uic .i{width:26px;height:26px}
+.unicard .uname{display:grid;gap:2px;min-width:0}
+.unicard .ushort{font-family:Poppins,Cairo,sans-serif;font-size:22px;font-weight:800;letter-spacing:.5px;color:var(--orInk);line-height:1.1}
+.unicard .ufull{font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.unicard .ushort + .ufull{font-size:13px;font-weight:600;color:var(--mut)}
+.unicard .ugo{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-weight:700;color:var(--orInk);font-size:14px}
+.unicard .ugo .i{width:16px;height:16px}
+@media(max-width:520px){.unicards{grid-template-columns:minmax(0,1fr)}}
