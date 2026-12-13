@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth';
 import { paymentsEnabled } from '@/lib/site';
 import SubjectForm from '../SubjectForm';
 import { getT } from '@/lib/lang';
+import { sortTracks } from '@/lib/tracks';
 
 export default async function NewSubject({ searchParams }) {
   const sp = await searchParams;
@@ -17,7 +18,7 @@ export default async function NewSubject({ searchParams }) {
       <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>{t('‹ Courses', '‹ الكورسات')}</Link>
       <h2>{t('New course', 'كورس جديد')}</h2>
       {!unis?.length ? <p className="panel">{t('Add a university first in', 'أضف جامعة أولًا من')}{' '}<Link href="/staff/universities">{t('Universities', 'الجامعات')}</Link>.</p>
-        : <SubjectForm unis={unis} teachers={teachers} paid={paymentsEnabled()} track={(unis || []).some((u) => u.id === sp?.track) ? sp.track : ''} />}
+        : <SubjectForm unis={sortTracks(unis)} teachers={teachers} paid={paymentsEnabled()} track={(unis || []).some((u) => u.id === sp?.track) ? sp.track : ''} />}
     </div></div>
   );
 }

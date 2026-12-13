@@ -5,7 +5,7 @@ import { createTestAccount, deleteTestAccount, switchToTest, resetTestWelcome, s
 import Icon from '@/components/Icon';
 import { getT } from '@/lib/lang';
 import TestScope from './TestScope';
-import { trackName } from '@/lib/tracks';
+import { trackName, sortTracks } from '@/lib/tracks';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Test mode' };
@@ -27,7 +27,7 @@ export default async function TestMode({ searchParams }) {
   const ad = supabaseAdmin();
   const [{ data }, { data: unis }, { data: subs }] = await Promise.all([
     ad.from('profiles').select('id, role, full_name, student_code, code_seen, university_id, created_at').eq('is_test', true).eq('test_owner', user.id),
-    ad.from('universities').select('id, name, kind').order('name'),
+    ad.from('universities').select('id, name, short, kind, position').order('name'),
     ad.from('subjects').select('id, name, university_id').order('name'),
   ]);
   const byRole = Object.fromEntries((data || []).map((p) => [p.role, p]));
@@ -36,7 +36,7 @@ export default async function TestMode({ searchParams }) {
   const subsOf = (id) => (ss || []).filter((x) => x.staff_id === id).map((x) => x.subject_id);
   const uniName = (id) => { const u = (unis || []).find((x) => x.id === id); return u ? (trackName(u, t)) : null; };
   const subName = Object.fromEntries((subs || []).map((s) => [s.id, s.name]));
-  const uniList = [...(unis || [])].sort((a, b) => (a.kind === 'school') - (b.kind === 'school') || a.name.localeCompare(b.name));
+  const uniList = sortTracks(unis);
   return (
     <div className="wrap" style={{ padding: '24px 0 60px' }}>
       <h1 style={{ marginBottom: 6 }}>{t('Test mode', 'وضع التجربة')}</h1>

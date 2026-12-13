@@ -4,6 +4,7 @@ import Watermarks from '@/components/Watermarks';
 import { getLang } from '@/lib/lang';
 import { dirOf } from '@/lib/i18n';
 import { LangProvider } from '@/components/LangCtx';
+import { sortTracks } from '@/lib/tracks';
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL
   || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://boudy-academy.vercel.app');
@@ -17,12 +18,13 @@ async function trackNames() {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (url && key && /^https:/.test(url)) {
-      const r = await fetch(`${url}/rest/v1/universities?select=name,kind,position&kind=eq.uni&order=position.asc,name.asc`,
+      const r = await fetch(`${url}/rest/v1/universities?select=name,short,kind,position&kind=eq.uni&order=position.asc,name.asc`,
         { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(1500), cache: 'no-store' });
-      if (r.ok) unis = (await r.json()).map((u) => String(u.name || '').trim()).filter(Boolean);
+      if (r.ok) unis = sortTracks(await r.json()).map((u) => String(u.name || '').trim()).filter(Boolean); // MUST, MTI, then the rest
     }
   } catch { unis = []; }
-  const names = [...new Set([...unis.slice(0, 1), 'Thanaweya Amma | الثانوية العامة', '3rd Preparatory | الثالث الإعدادي', ...unis.slice(1)])];
+  // universities first (MUST, MTI, then the rest), then school
+  const names = [...new Set([...unis, 'Thanaweya Amma | الثانوية العامة', '3rd Preparatory | الثالث الإعدادي'])];
   const text = names.join(' · ');
   namesCache = { at: Date.now(), text };
   return text;

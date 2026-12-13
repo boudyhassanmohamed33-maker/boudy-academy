@@ -22,6 +22,11 @@ export default async function Offer() {
   const open = new Set((subs || []).map((s) => s.university_id));
   // MUST, Thanaweya Amma, 3rd prep, then the other universities
   const tracks = sortTracks(unis).filter((u) => open.has(u.id));
+  // two clear groups: universities first, then school (Thanaweya Amma, 3rd Preparatory)
+  const groups = [
+    { key: 'uni', icon: 'cap', title: t('Universities', 'مرحلة الجامعات'), list: tracks.filter((u) => u.kind === 'uni') },
+    { key: 'school', icon: 'school', title: t('School', 'مرحلة المدرسة'), sub: t('Thanaweya Amma and 3rd Preparatory', 'الثانوية العامة والثالث الإعدادي'), list: tracks.filter((u) => u.kind !== 'uni') },
+  ].filter((g) => g.list.length);
   const goFor = (u) => (u.kind === 'school' ? 'school' : u.kind === 'prep' ? 'prep' : 'uni');
   const iconFor = (u) => (u.kind === 'school' ? 'school' : u.kind === 'prep' ? 'book' : 'cap');
   const feats = [
@@ -55,20 +60,27 @@ export default async function Offer() {
         <div className="wrap">
           <h2 className="ctr"><Icon n="cap" /> {t('Universities and tracks open now', 'الجامعات والمراحل المتاحة الآن')}</h2>
           {!tracks.length && <div className="panel"><p className="mut" style={{ margin: 0 }}>{t('Courses will appear here soon.', 'ستظهر الكورسات هنا قريبًا.')}</p></div>}
-          {!!tracks.length && (
-            <div className="unicards">
-              {tracks.map((u) => (
-                <Link key={u.id} className={`unicard${u.kind === 'uni' ? '' : ' alt'}`} href={`/signup?track=${goFor(u)}`}>
-                  <span className="uic"><Icon n={iconFor(u)} /></span>
-                  <span className="uname">
-                    {u.kind === 'uni' && u.short ? <b className="ushort" dir="ltr">{u.short}</b> : null}
-                    <b className="ufull" dir={u.kind === 'uni' ? 'auto' : undefined}>{u.kind === 'uni' ? u.name : trackName(u, t)}</b>
-                  </span>
-                  <span className="ugo">{t('Sign up', 'سجّل الآن')} <Icon n="arrow" className="i flipx" /></span>
-                </Link>
-              ))}
+          {groups.map((g) => (
+            <div key={g.key} className={`unigroup ${g.key}`}>
+              <div className="unisep">
+                <span className="unisepic"><Icon n={g.icon} /></span>
+                <h3>{g.title}</h3>
+                {g.sub && <span className="mut small">{g.sub}</span>}
+              </div>
+              <div className="unicards">
+                {g.list.map((u) => (
+                  <Link key={u.id} className={`unicard${u.kind === 'uni' ? '' : ' alt'}`} href={`/signup?track=${goFor(u)}`}>
+                    <span className="uic"><Icon n={iconFor(u)} /></span>
+                    <span className="uname">
+                      {u.kind === 'uni' && u.short ? <b className="ushort" dir="ltr">{u.short}</b> : null}
+                      <b className="ufull" dir={u.kind === 'uni' ? 'auto' : undefined}>{u.kind === 'uni' ? u.name : trackName(u, t)}</b>
+                    </span>
+                    <span className="ugo">{t('Sign up', 'سجّل الآن')} <Icon n="arrow" className="i flipx" /></span>
+                  </Link>
+                ))}
+              </div>
             </div>
-          )}
+          ))}
         </div>
       </section>
 

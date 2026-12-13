@@ -1119,3 +1119,17 @@ body:has(.btabs) .install .iarrow{display:none}
 .unicard .ugo{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-weight:700;color:var(--orInk);font-size:14px}
 .unicard .ugo .i{width:16px;height:16px}
 @media(max-width:520px){.unicards{grid-template-columns:minmax(0,1fr)}}
+
+/* ===== round 15: universities and school as two groups; open courses first ===== */
+.unigroup{margin-top:26px}
+.unigroup + .unigroup{margin-top:34px;padding-top:30px;border-top:2px dashed var(--line)}
+.unisep{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
+.unisep h3{margin:0;font-size:22px}
+.unisepic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--navy);color:#fff}
+.unigroup.school .unisepic{background:var(--or)}
+.unisepic .i{width:22px;height:22px}
+.unisep .small{flex-basis:100%}
+@media(min-width:640px){.unisep .small{flex-basis:auto}}
+.mycgroup{margin-top:22px}
+.mycgroup.locked{margin-top:34px;padding-top:26px;border-top:2px dashed var(--line)}
+.mychead{display:flex;align-items:center;gap:10px;margin:0;font-size:20px}

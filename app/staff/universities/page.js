@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/auth';
 import { addUniversity, deleteUniversity } from '@/app/actions/staff';
 import ConfirmButton from '@/components/Confirm';
 import { getT } from '@/lib/lang';
-import { trackName } from '@/lib/tracks';
+import { trackName, sortTracks } from '@/lib/tracks';
 
 export default async function Unis() {
   const { lang, t } = await getT();
@@ -18,7 +18,7 @@ export default async function Unis() {
         <button className="btn">{t('Add', 'إضافة')}</button>
       </form>
       <div className="cards">
-        {(unis || []).map((u) => (
+        {sortTracks(unis).map((u) => (
           <div className="ci" key={u.id}>
             <span><b>{trackName(u, t)}</b> <span className="small mut">{u.short ? `${u.short} · ` : ''}{u.subjects?.[0]?.count || 0} {t('courses', 'كورس')}</span></span>
             {u.kind === 'uni' && <form action={deleteUniversity}><input type="hidden" name="id" value={u.id} /><ConfirmButton msg={t('Deleting this university removes all its courses. Continue?', 'حذف هذه الجامعة يحذف كل كورساتها. هل تريد المتابعة؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>}

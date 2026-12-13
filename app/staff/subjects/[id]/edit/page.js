@@ -7,6 +7,7 @@ import { deleteSubject } from '@/app/actions/staff';
 import ConfirmButton from '@/components/Confirm';
 import SubjectForm from '../../SubjectForm';
 import { getT } from '@/lib/lang';
+import { sortTracks } from '@/lib/tracks';
 
 export default async function EditSubject({ params }) {
   const { lang, t } = await getT();
@@ -22,7 +23,7 @@ export default async function EditSubject({ params }) {
     <div className="band"><div className="wrap">
       <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>{t('‹ Courses', '‹ الكورسات')}</Link>
       <h2>{s.name}: {paymentsEnabled() ? t('Price & details', 'السعر والتفاصيل') : t('Details', 'التفاصيل')}</h2>
-      <SubjectForm unis={unis || []} teachers={teachers} s={s} paid={paymentsEnabled()} />
+      <SubjectForm unis={sortTracks(unis)} teachers={teachers} s={s} paid={paymentsEnabled()} />
       <form action={deleteSubject} className="wiz" style={{ marginTop: 24 }}>
         <input type="hidden" name="id" value={s.id} />
         <ConfirmButton msg={t('Deleting this course removes all its lessons and files. Continue?', 'حذف هذا الكورس يحذف كل دروسه وملفاته. هل تريد المتابعة؟')}>{t('Delete course', 'حذف الكورس')}</ConfirmButton>
