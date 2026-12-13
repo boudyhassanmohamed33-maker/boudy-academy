@@ -1,0 +1,225 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { requireStudent } from '@/lib/auth';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { accessState } from '@/lib/access';
+import { startPayment } from '@/app/actions/student';
+import { paymobEnabled } from '@/lib/paymob';
+import { paymentsEnabled } from '@/lib/site';
+import ManualPay from '@/components/ManualPay';
+import { Wm, Seal } from '@/components/Marks';
+import PriceTag, { FeeStatus } from '@/components/PriceTag';
+import { fmtEGP, fmtDur, initials, termPrice, kindName, cairoDate } from '@/lib/util';
+import { getT } from '@/lib/lang';
+import { firstWhatsApp, waLink, openCourseText } from '@/lib/support';
+
+export const dynamic = 'force-dynamic';
+
+const TABS = [['L', 'Lessons', 'الشروحات'], ['Q', 'Quiz revisions', 'مراجعات الكويز'], ['M', 'Midterm revision', 'مراجعة الميدترم'], ['F', 'Final revision', 'المراجعة النهائية'], ['B', 'Books & question banks', 'الكتب وبنوك الأسئلة']];
+
+export default async function SubjectPage({ params, searchParams }) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const tab = TABS.some(([k]) => k === sp?.tab) ? sp.tab : 'L';
+  const { sb, user, profile } = await requireStudent();
+  const { lang, t } = await getT();
+  const Lock = () => <span className="lock">🔒 {t('Locked', 'مغلق')}</span>;
+  const paid = paymentsEnabled();
+  const { data: s } = await sb.from('subjects').select('*').eq('id', id).single();
+  if (!s) notFound();
+  const ad = supabaseAdmin();
+  const [{ data: teacher }, { data: lessons }, { data: reviews }, { data: mats }, acc] = await Promise.all([
+    subjectTeacher(ad, s),
+    sb.from('lessons').select('id, position, title, description, duration_min, bunny_video_id, solution_video_id, pdf_path, solution_path, free_preview').eq('subject_id', id).order('position'),
+    sb.from('reviews').select('id, kind, title, bunny_video_id, pdf_path').eq('subject_id', id).order('created_at'),
+    sb.from('materials').select('id, kind, title, file_path').eq('subject_id', id).order('created_at'),
+    accessState(user.id, id),
+  ]);
+  const whats = !paid && !acc.subjectOpen ? await firstWhatsApp(sb) : null;
+  // which lessons / reviews have a video (read on the server; the links themselves never reach this page)
+  const [{ data: lv }, { data: rv }, { data: ml }, { data: paySet }, { data: myPays }, { data: fee }] = await Promise.all([
+    ad.from('lesson_videos').select('lesson_id, video_url, solution_url, pdf_url, solution_pdf_url').in('lesson_id', (lessons || []).map((l) => l.id)),
+    ad.from('review_videos').select('review_id, video_url, pdf_url').in('review_id', (reviews || []).map((r) => r.id)),
+    ad.from('material_links').select('material_id, file_url').in('material_id', (mats || []).map((m) => m.id)),
+    paid ? ad.from('pay_settings').select('vodafone_cash, instapay, note').eq('teacher_id', s.teacher_id).maybeSingle() : { data: null },
+    paid ? ad.from('payments').select('id, status, plan, amount, review_note, created_at').eq('student_id', user.id).eq('subject_id', id)
+      .eq('method', 'manual').order('created_at', { ascending: false }).limit(1) : { data: null },
+    sb.from('student_course_payments').select('total, paid').eq('student_id', user.id).eq('subject_id', id).maybeSingle(),
+  ]);
+  const mOf = Object.fromEntries((ml || []).map((x) => [x.material_id, x]));
+  const lastPay = myPays?.[0];
+  const online = paymobEnabled();
+  const vOf = Object.fromEntries((lv || []).map((x) => [x.lesson_id, x]));
+  const rOf = Object.fromEntries((rv || []).map((x) => [x.review_id, x]));
+  const tp = termPrice(s);
+  const full = Number(s.month_price) * s.term_months;
+  const extrasOpen = acc.subjectOpen;
+  const revOf = (k) => (reviews || []).filter((r) => r.kind === k);
+  const openCount = (lessons || []).filter((l) => acc.lessonOpen(l)).length;
+
+  return (
+    <>
+      <div className="band subHead wz">
+        <Wm kind="tile" style={{ color: '#fff', opacity: 0.05 }} />
+        <Seal style={{ color: '#fc7300', opacity: 0.25, width: 150, height: 150, top: -30, left: '4%', transform: 'rotate(-12deg)' }} />
+        <div className="wrap">
+          <Link className="back" href="/subjects">{t('‹ All courses', '‹ كل الكورسات')}</Link>
+          <div className="row">
+            <div className="ic" style={{ background: s.color }}>{initials(s)}</div>
+            <div>
+              <h2 style={{ margin: 0 }}>{s.name}</h2>
+              {s.name_en && <div className="en">{s.name_en}</div>}
+              {teacher?.full_name && <div className="small" style={{ color: '#c9dde4' }}>{t('Taught by', 'تدريس')} {teacher.full_name}</div>}
+              {!paid && Number(s.month_price) > 0 && <div className="small" style={{ color: '#ffd9b8', marginTop: 4 }}>{t('Course fee:', 'رسوم الكورس:')} <PriceTag s={s} lang={lang} /></div>}
+              {fee && <div style={{ marginTop: 6 }}><FeeStatus row={fee} lang={lang} /></div>}
+            </div>
+            <span style={{ marginInlineStart: 'auto' }}>
+              {paid && acc.sub ? <span className="tag ok">{t('Subscribed until', 'مشترك حتى')} {cairoDate(acc.sub.ends_at, lang)}</span>
+                : !acc.subjectOpen ? <span className="tag or">{paid ? t('Not subscribed', 'غير مشترك') : t('Locked', 'مغلق')}</span>
+                : acc.allLessons || openCount === (lessons?.length || 0) ? <span className="tag ok">{t('Full access', 'متاح بالكامل')}</span>
+                : <span className="tag ok">{t(`${openCount} of ${lessons.length} lessons open`, `${openCount} من ${lessons.length} درس متاح`)}</span>}
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="band">
+        <div className="wrap">
+          {sp?.pay === 'error' && <p className="err">The payment page could not be opened. Please try again later.</p>}
+          {!paid && !acc.subjectOpen && (
+            <div className="panel">
+              <b>🔒 {t('This course is not open to you yet', 'هذا الكورس غير متاح لك بعد')}</b><br />
+              <span className="small">{t('Access is granted to your account email:', 'يتم فتح الكورس على البريد الإلكتروني لحسابك:')} <b dir="ltr">{profile?.email}</b></span>
+              <p style={{ margin: '10px 0 0' }}>
+                {whats
+                  ? <a className="btn sm walock" href={waLink(whats, openCourseText(lang, s.name, profile?.student_code))} target="_blank" rel="noopener noreferrer">{t('Ask support on WhatsApp to open it', 'اطلب فتحه من الدعم على واتساب')}</a>
+                  : <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/support">{t('Contact us to open it', 'تواصل معنا لفتحه')}</Link>}
+              </p>
+            </div>
+          )}
+          {acc.subjectOpen && profile?.role === 'student' && (
+            <p><Link className="btn sm dark" href={`/ask?s=${s.id}`}>{t('Ask a question', 'اسأل سؤالًا')}</Link></p>
+          )}
+          {!paid && acc.subjectOpen && !acc.allLessons && openCount === 0 && !!lessons?.length && (
+            <div className="panel">
+              <b>🔓 {t('Course access granted', 'تم فتح الكورس لك')}</b><br />
+              <span className="small">{t('Lessons will open as they are released to you.', 'ستُفتح الشروحات تباعًا عند إتاحتها لك.')}</span>
+            </div>
+          )}
+          {paid && !acc.subjectOpen && acc.subjOv !== 'locked' && Number(s.month_price) > 0 && !online && (
+            lastPay?.status === 'pending' ? (
+              <div className="panel waitbox"><b>⏳ Subscription request received</b><br /><span className="small mut">{lastPay.plan === 'term' ? 'Term' : 'Monthly'} subscription, {fmtEGP(lastPay.amount)}. The course opens once the transfer is confirmed.</span></div>
+            ) : !paySet || (!paySet.vodafone_cash && !paySet.instapay) ? (
+              <p className="panel mut">Online subscription is not available for this course.</p>
+            ) : (
+              <>
+                {lastPay?.status === 'rejected' && <p className="panel err">Your previous transfer was not confirmed{lastPay.review_note ? `: ${lastPay.review_note}` : '.'} Please resend with the correct number and a receipt.</p>}
+                <ManualPay subjectId={s.id} userId={user.id} settings={paySet}
+                  monthPrice={fmtEGP(s.month_price)} termPrice={fmtEGP(tp)} termLabel={`Term subscription (${s.term_months} months)`}
+                  oldTerm={s.term_discount > 0 ? `Instead of ${fmtEGP(full)} · ${s.term_discount}% off` : null} />
+              </>
+            )
+          )}
+          {paid && !acc.subjectOpen && acc.subjOv !== 'locked' && Number(s.month_price) > 0 && online && (
+            <form action={startPayment} className="subBox">
+              <input type="hidden" name="subject_id" value={s.id} />
+              <label className="opt">
+                <input type="radio" name="plan" value="month" defaultChecked /> <b>Monthly</b>
+                <div className="p">{fmtEGP(s.month_price)}</div>
+                <div className="small mut">All lessons, solutions and revisions for one month</div>
+              </label>
+              <label className="opt">
+                <input type="radio" name="plan" value="term" /> <b>Term ({s.term_months} months)</b>
+                <div className="p">{fmtEGP(tp)}</div>
+                {s.term_discount > 0 && <div className="small"><span className="old">{fmtEGP(full)}</span> · {s.term_discount}% off</div>}
+              </label>
+              <div className="act">
+                <span className="small mut">Card, wallet or Fawry. Access starts once payment is complete.</span>
+                <button className="btn" type="submit">Subscribe and pay</button>
+              </div>
+            </form>
+          )}
+          {acc.subjOv === 'locked' && <p className="panel err">{t('This course has been locked on your account.', 'تم إغلاق هذا الكورس على حسابك.')}</p>}
+
+          {acc.subjectOpen && (<>
+          <div className="tabs" role="tablist">
+            {TABS.map(([k, en, ar]) => <Link key={k} href={`?tab=${k}`} role="tab" aria-selected={tab === k} className={tab === k ? 'btn sm' : 'btn sm ghost'} style={tab === k ? undefined : { color: 'var(--ink)', borderWidth: 1 }}>{t(en, ar)}</Link>)}
+          </div>
+
+          {tab === 'L' && (
+            <div>
+              {!lessons?.length && <p className="mut">{t('No lessons yet.', 'لا توجد شروحات بعد.')}</p>}
+              {(lessons || []).map((l, i) => {
+                const open = acc.lessonOpen(l);
+                return (
+                  <div className="lesson" key={l.id}>
+                    <div className="n">{i + 1}</div>
+                    <div>
+                      <div className="t">{l.title} {!acc.allLessons && open && l.free_preview && <span className="tag ok">{t('Free', 'مجاني')}</span>}</div>
+                      <div className="d">{fmtDur(l.duration_min, lang)}{l.description ? ` · ${l.description}` : ''}</div>
+                    </div>
+                    <div className="res">
+                      {!open ? <Lock /> : (
+                        <>
+                          {(vOf[l.id]?.video_url || l.bunny_video_id) && <Link href={`/watch/lesson/${l.id}`}>▶ {t('Lesson', 'الشرح')}</Link>}
+                          {(l.pdf_path || vOf[l.id]?.pdf_url) && <a href={`/read/lesson-pdf/${l.id}`}>{t('Lesson PDF', 'ملف الشرح PDF')}</a>}
+                          {(l.solution_path || vOf[l.id]?.solution_pdf_url) && <a href={`/read/lesson-sol/${l.id}`}>{t('Solution', 'الحل')}</a>}
+                          {(vOf[l.id]?.solution_url || l.solution_video_id) && <Link href={`/watch/solution/${l.id}`}>▶ {t('Solution video', 'فيديو الحل')}</Link>}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {['Q', 'M', 'F'].includes(tab) && (() => {
+            const list = revOf({ Q: 'quiz', M: 'mid', F: 'final' }[tab]);
+            return (
+              <div className="revs">
+                {!list.length && <p className="mut">{t('No revisions yet.', 'لا توجد مراجعات بعد.')}</p>}
+                {list.map((r) => (
+                  <div className="rev" key={r.id}>
+                    <div className="k">{kindName(r.kind, lang)}</div>
+                    <h3>{r.title}</h3>
+                    <div className="res">
+                      {!extrasOpen ? <Lock /> : (
+                        <>
+                          {(rOf[r.id]?.video_url || r.bunny_video_id) && <Link href={`/watch/review/${r.id}`}>▶ {t('Video', 'فيديو')}</Link>}
+                          {(r.pdf_path || rOf[r.id]?.pdf_url) && <a href={`/read/review/${r.id}`}>PDF</a>}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+
+          {tab === 'B' && (
+            <div className="revs">
+              {!mats?.length && <p className="mut">{t('No books or question banks yet.', 'لا توجد كتب أو بنوك أسئلة بعد.')}</p>}
+              {(mats || []).map((m) => (
+                <div className="rev" key={m.id}>
+                  <div className="k">{kindName(m.kind, lang)}</div>
+                  <h3>{m.title}</h3>
+                  <div className="res">{!extrasOpen ? <Lock /> : (m.file_path || mOf[m.id]?.file_url) && <a href={`/read/material/${m.id}`}>{t('Open file', 'فتح الملف')}</a>}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          </>)}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// the teacher's name shown to students: a teacher the admin assigned to the subject, else the subject's main teacher
+async function subjectTeacher(ad, s) {
+  const { data: links } = await ad.from('staff_subjects').select('staff_id').eq('subject_id', s.id);
+  const ids = [...new Set([...(links || []).map((l) => l.staff_id), s.teacher_id])];
+  const { data: people } = await ad.from('profiles').select('id, full_name, role, blocked').in('id', ids);
+  const pick = (people || []).find((p) => p.role === 'teacher' && !p.blocked) || (people || []).find((p) => p.id === s.teacher_id);
+  return { data: pick ? { full_name: pick.full_name } : null };
+}

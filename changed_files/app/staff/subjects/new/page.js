@@ -1,0 +1,22 @@
+import Link from 'next/link';
+import { requireAdmin } from '@/lib/auth';
+import { paymentsEnabled } from '@/lib/site';
+import SubjectForm from '../SubjectForm';
+import { getT } from '@/lib/lang';
+
+export default async function NewSubject() {
+  const { lang, t } = await getT();
+  const { sb, profile } = await requireAdmin();
+  const [{ data: unis }, { data: teachers }] = await Promise.all([
+    sb.from('universities').select('id, name, kind').order('kind').order('name'),
+    profile.role === 'admin' ? sb.from('profiles').select('id, full_name').in('role', ['teacher', 'admin']).order('full_name') : { data: null },
+  ]);
+  return (
+    <div className="band"><div className="wrap">
+      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>{t('‹ Courses', '‹ الكورسات')}</Link>
+      <h2>{t('New course', 'كورس جديد')}</h2>
+      {!unis?.length ? <p className="panel">{t('Add a university first in', 'أضف جامعة أولًا من')}{' '}<Link href="/staff/universities">{t('Universities', 'الجامعات')}</Link>.</p>
+        : <SubjectForm unis={unis} teachers={teachers} paid={paymentsEnabled()} />}
+    </div></div>
+  );
+}
