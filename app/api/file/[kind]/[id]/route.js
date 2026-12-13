@@ -3,6 +3,7 @@ import { getMe } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { canViewLesson, hasSubjectAccess } from '@/lib/access';
 import { parseDriveFile, driveFileUrl } from '@/lib/video';
+import { READER_KINDS } from '@/lib/files';
 
 // Every PDF / book / photo goes through here. After the access check the student gets either
 // the Google Drive link the teacher saved, or a 10-minute link to the file in the private bucket.
@@ -10,6 +11,10 @@ export async function GET(_req, { params }) {
   const { kind, id } = await params;
   const { sb, user, profile } = await getMe();
   if (!user || !profile || profile.blocked) return new NextResponse('Not found', { status: 404 });
+  // students read course files inside the site (PDF reader with their code on every page), never as a download
+  if (profile.role === 'student' && READER_KINDS.includes(kind)) {
+    return NextResponse.redirect(new URL(`/read/${kind}/${encodeURIComponent(id)}`, _req.url), { headers: { 'Cache-Control': 'no-store' } });
+  }
   const ad = supabaseAdmin();
   const admin = profile.role === 'admin';
   let bucket = 'content', path = null, ok = false, link = null;
@@ -44,11 +49,10 @@ export async function GET(_req, { params }) {
     const { data: m } = await sb.from('chat_messages').select('file_path').eq('id', id).maybeSingle();
     bucket = 'chats'; path = m?.file_path; ok = !!m?.file_path;
   } else if (kind === 'avatar') {
-    // profile photo: the student themself, or any active team member (chat list, student list)
-    const self = id === user.id;
-    const staff = ['teacher', 'assistant', 'admin'].includes(profile.role);
-    if (self || staff) {
-      const { data: p } = await ad.from('profiles').select('avatar_path').eq('id', id).maybeSingle();
+    // profile photo: read with the user's own rights, so only the person, the admin,
+    // and team members who work with that student get it
+    {
+      const { data: p } = await sb.from('profiles').select('avatar_path').eq('id', id).maybeSingle();
       bucket = 'avatars'; path = p?.avatar_path; ok = !!path;
     }
     if (ok) {

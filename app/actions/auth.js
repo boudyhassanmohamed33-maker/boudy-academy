@@ -3,7 +3,10 @@ import { redirect } from 'next/navigation';
 import { supabaseServer } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
+import { cookies } from 'next/headers';
 import { siteUrl as site } from '@/lib/site';
+import { LANG_COOKIE, normLang, pick } from '@/lib/i18n';
+import { homeFor } from '@/lib/roles';
 export async function normPhone(p) {
   let d = String(p || '').replace(/[^\d]/g, '');
   if (d.startsWith('20') && d.length === 12) d = '0' + d.slice(2);
@@ -11,64 +14,106 @@ export async function normPhone(p) {
 }
 const okPhone = (d) => /^01[0125]\d{8}$/.test(d);
 
+const langNow = async () => normLang((await cookies()).get(LANG_COOKIE)?.value);
+const GRADES = ['Grade 1', 'Grade 2', 'Grade 3'];
+
+// A photo sent with the sign-up form: JPEG or PNG only, at most 2 MB
+function photoKind(buf) {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
+  return null;
+}
+
 export async function signUp(_prev, fd) {
-  const full_name = String(fd.get('full_name') || '').trim().slice(0, 80);
+  const lang = await langNow();
+  const t = pick(lang);
+  const full_name = String(fd.get('full_name') || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   const phone = await normPhone(fd.get('phone'));
   const email = String(fd.get('email') || '').trim().toLowerCase();
   const password = String(fd.get('password') || '');
+  const confirm = String(fd.get('confirm') ?? password);
   const track = fd.get('track') === 'school' ? 'school' : fd.get('track') === 'uni' ? 'uni' : '';
+  const city = String(fd.get('city') || '').trim().slice(0, 60);
   const guardian_name = String(fd.get('guardian_name') || '').trim().slice(0, 80);
   const guardian_phone = await normPhone(fd.get('guardian_phone'));
-  if (full_name.length < 3) return { error: 'Please enter your full name.' };
-  if (!okPhone(phone)) return { error: 'Please enter a valid 11-digit mobile number starting with 01.' };
-  if (!/^\S+@\S+\.\S+$/.test(email)) return { error: 'Please enter a valid email address.' };
-  if (password.length < 8) return { error: 'The password must be at least 8 characters.' };
-  if (!track) return { error: 'Please choose Thanaweya Amma or Universities.' };
+  if (full_name.length < 3) return { error: t('Please enter your full name.', 'برجاء إدخال الاسم بالكامل.') };
+  if (!track) return { error: t('Please choose Thanaweya Amma or University.', 'برجاء اختيار الثانوية العامة أو الجامعة.') };
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { error: t('Please enter a valid email address.', 'برجاء إدخال بريد إلكتروني صحيح.') };
+  if (!okPhone(phone)) return { error: t('Please enter a valid 11-digit mobile number starting with 01.', 'برجاء إدخال رقم هاتف صحيح من 11 رقمًا يبدأ بـ 01.') };
+  if (password.length < 8) return { error: t('The password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.') };
+  if (confirm !== password) return { error: t('The two passwords do not match.', 'كلمتا المرور غير متطابقتين.') };
+  if (!fd.get('consent')) return { error: t('Please tick the box to agree that the academy may contact you.', 'برجاء الموافقة على تواصل الأكاديمية معك.') };
   const ad = supabaseAdmin();
-  let university_id = null;
+  let university_id = null, school_name = '', grade = '';
   if (track === 'school') {
-    if (!okPhone(guardian_phone)) return { error: "A valid parent or guardian mobile number is required for Thanaweya Amma." };
-    if (guardian_phone === phone) return { error: "The parent or guardian number must be different from your own number." };
+    grade = GRADES.includes(fd.get('grade')) ? fd.get('grade') : '';
+    if (!grade) return { error: t('Please choose your grade.', 'برجاء اختيار الصف الدراسي.') };
+    school_name = String(fd.get('school_name') || '').trim().slice(0, 120);
+    if (!okPhone(guardian_phone)) return { error: t('A valid parent or guardian mobile number is required for Thanaweya Amma.', 'رقم هاتف ولي الأمر مطلوب لطلاب الثانوية العامة، برجاء إدخال رقم صحيح.') };
+    if (guardian_phone === phone) return { error: t('The parent or guardian number must be different from your own number.', 'يجب أن يختلف رقم ولي الأمر عن رقم الطالب.') };
     const { data: sc } = await ad.from('universities').select('id').eq('kind', 'school').maybeSingle();
     university_id = sc?.id || null;
   } else {
     const uni = String(fd.get('university_id') || '');
     const { data: u } = uni ? await ad.from('universities').select('id').eq('id', uni).eq('kind', 'uni').maybeSingle() : { data: null };
-    if (!u) return { error: 'Please choose your university.' };
+    if (!u) return { error: t('Please choose your university.', 'برجاء اختيار الجامعة.') };
     university_id = u.id;
+    school_name = String(fd.get('faculty') || '').trim().slice(0, 120);
+  }
+  // optional photo: checked before the account is made
+  let photo = null;
+  const f = fd.get('photo');
+  if (f && typeof f === 'object' && f.size > 0) {
+    if (f.size > 2 * 1024 * 1024) return { error: t('The photo is too large. Please choose a smaller one.', 'حجم الصورة كبير، برجاء اختيار صورة أصغر.') };
+    const buf = Buffer.from(await f.arrayBuffer());
+    const kind = photoKind(buf);
+    if (!kind) return { error: t('The photo must be a JPEG or PNG image.', 'يجب أن تكون الصورة بصيغة JPEG أو PNG.') };
+    photo = { buf, kind };
   }
   const { data: used } = await ad.from('profiles').select('id').eq('phone', phone).maybeSingle();
-  if (used) return { error: 'An account with this mobile number already exists. Please sign in.' };
+  if (used) return { error: t('An account with this mobile number already exists. Please sign in.', 'يوجد حساب مسجل بهذا الرقم بالفعل، برجاء تسجيل الدخول.') };
   const sb = await supabaseServer();
-  const meta = { full_name, phone, university_id };
-  if (track === 'school') Object.assign(meta, { guardian_phone, guardian_name });
+  const meta = { full_name, phone, university_id, city, school_name, lang };
+  if (track === 'school') Object.assign(meta, { guardian_phone, guardian_name, grade });
   const { data, error } = await sb.auth.signUp({
     email, password,
     options: { data: meta, emailRedirectTo: `${site()}/auth/callback?next=/dashboard` },
   });
-  if (error) return { error: error.message.includes('registered') ? 'An account with this email already exists.' : 'The account could not be created. Please try again.' };
-  if (!data.session) return { ok: 'We have sent you an email. Please open it and follow the link to activate your account.' };
+  if (error) return { error: error.message.includes('registered') ? t('An account with this email already exists.', 'يوجد حساب مسجل بهذا البريد الإلكتروني بالفعل.') : t('The account could not be created. Please try again.', 'تعذر إنشاء الحساب، برجاء المحاولة مرة أخرى.') };
+  if (photo && data?.user?.id) {
+    const path = `${data.user.id}/${crypto.randomUUID()}.${photo.kind}`;
+    const up = await ad.storage.from('avatars').upload(path, photo.buf, { contentType: photo.kind === 'png' ? 'image/png' : 'image/jpeg', upsert: false });
+    if (!up.error) await ad.from('profiles').update({ avatar_path: path }).eq('id', data.user.id);
+  }
+  if (!data.session) return { ok: t('We have sent you an email. Please open it and follow the link to activate your account.', 'أرسلنا إليك رسالة على بريدك الإلكتروني، برجاء فتحها والضغط على الرابط لتفعيل حسابك.') };
   redirect('/dashboard');
 }
 
 export async function signIn(_prev, fd) {
+  const t = pick(await langNow());
   const id = String(fd.get('id') || '').trim();
   const password = String(fd.get('password') || '');
   let email = id.toLowerCase();
   if (!id.includes('@')) {
     const { data } = await supabaseAdmin().from('profiles').select('email').eq('phone', await normPhone(id)).maybeSingle();
-    if (!data?.email) return { error: 'The mobile number or password is incorrect.' };
+    if (!data?.email) return { error: t('The mobile number or password is incorrect.', 'رقم الهاتف أو كلمة المرور غير صحيحة.') };
     email = data.email;
   }
   const sb = await supabaseServer();
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) return { error: error.message.toLowerCase().includes('confirm') ? 'Please activate your account from the email we sent you.' : 'The login details are incorrect.' };
-  const { data: prof } = await sb.from('profiles').select('role, blocked').eq('id', data.user.id).single();
+  if (error) {
+    const m = error.message.toLowerCase();
+    if (m.includes('banned')) return { error: t('This account is not active. Please contact the academy.', 'هذا الحساب غير مفعل، برجاء التواصل مع الأكاديمية.') };
+    return { error: m.includes('confirm') ? t('Please activate your account from the email we sent you.', 'برجاء تفعيل حسابك من الرسالة التي أرسلناها إلى بريدك الإلكتروني.') : t('The login details are incorrect.', 'بيانات الدخول غير صحيحة.') };
+  }
+  const { data: prof } = await sb.from('profiles').select('role, blocked, lang').eq('id', data.user.id).single();
   if (!prof || prof.blocked) {
     await sb.auth.signOut();
-    return { error: 'This account has been suspended. Please contact the academy.' };
+    return { error: t('This account has been suspended. Please contact the academy.', 'تم إيقاف هذا الحساب، برجاء التواصل مع الأكاديمية.') };
   }
-  redirect(prof.role !== 'student' ? '/staff' : '/dashboard');
+  // the language saved on the profile follows the student to this device
+  if (prof.role === 'student' && prof.lang) (await cookies()).set(LANG_COOKIE, normLang(prof.lang), { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
+  redirect(homeFor(prof));
 }
 
 export async function signOut() {
@@ -79,17 +124,19 @@ export async function signOut() {
 
 export async function forgotPassword(_prev, fd) {
   const email = String(fd.get('email') || '').trim().toLowerCase();
-  if (!email.includes('@')) return { error: 'Please enter the email address you registered with.' };
+  const t = pick(await langNow());
+  if (!email.includes('@')) return { error: t('Please enter the email address you registered with.', 'برجاء إدخال البريد الإلكتروني المسجل به.') };
   const sb = await supabaseServer();
   await sb.auth.resetPasswordForEmail(email, { redirectTo: `${site()}/auth/callback?next=/account/password` });
-  return { ok: 'If an account exists for this email, a reset link has been sent.' };
+  return { ok: t('If an account exists for this email, a reset link has been sent.', 'إذا كان هناك حساب بهذا البريد، فقد أرسلنا إليه رابطًا لتغيير كلمة المرور.') };
 }
 
 export async function setNewPassword(_prev, fd) {
+  const t = pick(await langNow());
   const password = String(fd.get('password') || '');
-  if (password.length < 8) return { error: 'The password must be at least 8 characters.' };
+  if (password.length < 8) return { error: t('The password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.') };
   const sb = await supabaseServer();
   const { error } = await sb.auth.updateUser({ password });
-  if (error) return { error: 'This link has expired. Please request a new one.' };
-  return { ok: 'Your password has been updated.' };
+  if (error) return { error: t('This link has expired. Please request a new one.', 'انتهت صلاحية هذا الرابط، برجاء طلب رابط جديد.') };
+  return { ok: t('Your password has been updated.', 'تم تغيير كلمة المرور.') };
 }

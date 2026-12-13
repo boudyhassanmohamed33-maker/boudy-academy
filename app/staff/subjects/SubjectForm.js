@@ -29,6 +29,10 @@ export default function SubjectForm({ unis, teachers, s, paid }) {
         <label className="f">Term discount %<input type="number" name="term_discount" min="0" max="90" value={td} onChange={(e) => setTd(+e.target.value)} /></label>
       </div>
       <div className="calc">Term price: EGP {term.toLocaleString('en-US')} instead of EGP {(mp * tm).toLocaleString('en-US')}</div></>}
+      <div className="row2">
+        <label className="f" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" name="discount_on" defaultChecked={!!s?.discount_on} /> Discount on<Ar>تفعيل الخصم</Ar></label>
+        <label className="f">Discounted price (EGP) <small>Optional</small><input type="number" name="discount_price" min="0" step="1" defaultValue={s?.discount_price ?? ''} /><Ar>السعر بعد الخصم، والقديم يظهر مشطوب</Ar></label>
+      </div>
       <details className="box">
         <summary>More settings</summary>
         <div className="row2">

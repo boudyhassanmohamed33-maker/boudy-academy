@@ -3,7 +3,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { parseVideoUrl, parseDriveFile, driveFileUrl } from '@/lib/video';
 import { requireTeacher, requireAdmin } from '@/lib/auth';
-import { STAFF_KINDS } from '@/lib/roles';
+import { STAFF_KINDS, TEAM_ROLES } from '@/lib/roles';
+import { managerRequest } from '@/lib/requests';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { parseChapters } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
@@ -21,7 +22,9 @@ export async function saveSubject(_p, fd) {
     university_id: str(fd, 'university_id'), color: /^#[0-9a-f]{6}$/i.test(str(fd, 'color')) ? str(fd, 'color') : '#023344',
     month_price: Math.max(0, num(fd, 'month_price')), term_months: Math.min(12, Math.max(1, Math.round(num(fd, 'term_months')) || 4)),
     term_discount: Math.min(90, Math.max(0, Math.round(num(fd, 'term_discount')))), published: fd.get('published') === 'on',
+    discount_on: fd.get('discount_on') === 'on', discount_price: str(fd, 'discount_price', 12) ? Math.max(0, num(fd, 'discount_price')) : null,
   };
+  if (row.discount_on && !(row.discount_price !== null && row.discount_price < row.month_price)) return { error: 'The discounted price must be lower than the course price.' };
   if (!paymentsEnabled()) { delete row.term_months; delete row.term_discount; } // month_price stays: shown to students as the course price (display only)
   if (!row.name || !row.university_id) return { error: 'Enter a course name and choose a track.' };
   const teacher = profile.role === 'admin' && str(fd, 'teacher_id') ? str(fd, 'teacher_id') : user.id;
@@ -150,6 +153,7 @@ export async function moveLesson(fd) {
 // ---------- students: block, open / lock ----------
 // full ban: the admin only. A banned student cannot open any page of the site (checked on every page and in the database)
 export async function setBlocked(fd) {
+  if (await managerRequest('setBlocked', fd)) return;
   const { sb } = await requireAdmin();
   await sb.from('profiles').update({ blocked: fd.get('blocked') === 'true' }).eq('id', str(fd, 'student_id')).eq('role', 'student');
   revalidatePath('/staff/students');
@@ -196,6 +200,7 @@ async function setLessonRows(sb, subject_id, ids, lessonIds, state) {
 
 // one student, from the students page or the subject page
 export async function setOverride(fd) {
+  if (await managerRequest('setOverride', fd)) return;
   const { sb } = await requireTeacher();
   const student_id = str(fd, 'student_id'), subject_id = str(fd, 'subject_id');
   // only the subject's own teacher (or the admin) may change access to it (checked again in the database)
@@ -221,6 +226,8 @@ export async function setOverride(fd) {
 // scope: subject = entering the subject; some = chosen lectures; all = every lecture.
 // The student must already have an account with that email, so nobody can claim access by signing up with someone else's email.
 export async function setAccessByEmail(_p, fd) {
+  const asked = await managerRequest('setAccessByEmail', fd);
+  if (asked) return asked;
   const { sb } = await requireTeacher();
   const subject_id = str(fd, 'subject_id');
   const action = fd.get('action') === 'lock' ? 'lock' : 'open';
@@ -240,7 +247,8 @@ export async function setAccessByEmail(_p, fd) {
     lessonIds = (ls || []).map((x) => x.id);
     if (lessonIds.length !== want.length) return { error: 'A selected lecture is not part of this course.' };
   }
-  const { data: found, error: fe } = await sb.from('profiles').select('id, email').eq('role', 'student').in('email', emails);
+  // the lookup runs with full rights: a teacher may open a course for a student they cannot see yet
+  const { data: found, error: fe } = await supabaseAdmin().from('profiles').select('id, email').eq('role', 'student').in('email', emails);
   if (fe) return { error: 'Something went wrong. Please try again.' };
   const ids = (found || []).map((x) => x.id);
   let err = null;
@@ -368,12 +376,19 @@ export async function saveStaff(_p, fd) {
   }
   if (!target) return { error: 'Account not found.' };
   if (target.role === 'admin' || target.id === user.id) return { error: 'This is the admin account.' };
-  const up = await sb.from('profiles').update({ role: kind.role, staff_track: kind.track }).eq('id', target.id);
-  if (up.error) return { error: 'Could not save: ' + up.error.message };
+  const science = !!kind.science;
+  const rawPhone = str(fd, 'phone', 20);
+  let staffPhone = rawPhone.replace(/[^\d]/g, '');
+  if (staffPhone.startsWith('20') && staffPhone.length === 12) staffPhone = '0' + staffPhone.slice(2);
+  if (rawPhone && !/^01[0125]\d{8}$/.test(staffPhone)) return { error: 'Enter an Egyptian mobile number (11 digits starting with 01), or leave it empty.' };
+  const patch = { role: kind.role, staff_track: kind.track };
+  if (staffPhone) patch.phone = staffPhone;
+  const up = await sb.from('profiles').update(patch).eq('id', target.id);
+  if (up.error) return { error: up.error.code === '23505' ? 'This mobile number is already used by another account.' : 'Could not save: ' + up.error.message };
   // exactly the subjects the admin ticked (a teacher only subjects of their own track)
   const { data: subs } = await sb.from('subjects').select('id, universities(kind)');
   const allowed = new Set((subs || []).filter((s) => kind.role === 'assistant' || (s.universities?.kind === 'school' ? 'school' : 'uni') === kind.track).map((s) => s.id));
-  const chosen = fd.getAll('subjects').map(String).filter((id) => allowed.has(id));
+  const chosen = science ? fd.getAll('subjects').map(String).filter((id) => allowed.has(id)) : [];
   const del = await sb.from('staff_subjects').delete().eq('staff_id', target.id);
   if (del.error) return { error: 'Could not save: ' + del.error.message };
   if (chosen.length) {
@@ -389,7 +404,7 @@ export async function setStaffActive(fd) {
   const { sb, user } = await requireAdmin();
   const id = str(fd, 'id', 60);
   if (id === user.id) return;
-  await sb.from('profiles').update({ blocked: fd.get('blocked') === 'true' }).eq('id', id).in('role', ['teacher', 'assistant']);
+  await sb.from('profiles').update({ blocked: fd.get('blocked') === 'true' }).eq('id', id).in('role', TEAM_ROLES);
   revalidatePath('/staff/team');
 }
 
@@ -398,6 +413,7 @@ export async function removeStaff(fd) {
   const id = str(fd, 'id', 60);
   if (id === user.id) return;
   await sb.from('staff_subjects').delete().eq('staff_id', id);
-  await sb.from('profiles').update({ role: 'student', staff_track: null }).eq('id', id).in('role', ['teacher', 'assistant']);
+  await sb.from('staff_permissions').delete().eq('staff_id', id);
+  await sb.from('profiles').update({ role: 'student', staff_track: null }).eq('id', id).in('role', TEAM_ROLES);
   revalidatePath('/staff/team');
 }

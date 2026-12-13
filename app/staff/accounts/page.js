@@ -1,50 +1,120 @@
 import Link from 'next/link';
 import { requireAdmin } from '@/lib/auth';
+import { removeAccount, restoreAccount, deleteForever } from '@/app/actions/accounts';
 import Avatar from '@/components/Avatar';
 import Ar from '@/components/Ar';
-import { cairoDate } from '@/lib/util';
+import ActForm from '@/components/ActForm';
+import { cairoDate, fmtEGP } from '@/lib/util';
 import PwForm from './PwForm';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Accounts' };
 
-// Admin only: every student account with its sign-in email, and a way to set a new password.
+const TABS = [
+  ['students', 'Students'], ['banned', 'Banned'], ['owing', 'Money owed'], ['science', 'Science team'],
+  ['teachers', 'Teachers'], ['admin', 'Admin team'], ['sales', 'Sales'], ['removed', 'Removed'],
+];
+const NONE = '00000000-0000-0000-0000-000000000000';
+
+// Admin only: every account, in separate lists, with its sign-in email.
 // Passwords are kept only as hashes by Supabase, so they can't be shown; the admin sets a new one instead.
 export default async function Accounts({ searchParams }) {
-  const { sb } = await requireAdmin();
+  const { sb, user } = await requireAdmin();
   const sp = await searchParams;
+  const tab = TABS.some(([v]) => v === sp?.tab) ? sp.tab : 'students';
   const term = String(sp?.q || '').replace(/[^\p{L}\p{N}@._+\- ]/gu, '').trim().slice(0, 60);
   const page = Math.max(0, Number(sp?.p) || 0);
+
+  // who owes money (display amounts the admin entered per course)
+  const { data: owed } = await sb.from('student_course_payments').select('student_id, total, paid').neq('status', 'paid').limit(5000);
+  const owes = {};
+  (owed || []).forEach((o) => { owes[o.student_id] = (owes[o.student_id] || 0) + Math.max(0, Number(o.total) - Number(o.paid)); });
+
   let q = sb.from('profiles')
-    .select('id, full_name, email, phone, guardian_phone, blocked, created_at, avatar_path, universities(name, kind)', { count: 'exact' })
-    .eq('role', 'student').order('created_at', { ascending: false }).range(page * 50, page * 50 + 49);
-  if (term) q = q.or(`full_name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
+    .select('id, full_name, email, phone, guardian_phone, role, blocked, created_at, removed_at, avatar_path, student_code, universities(name, kind)', { count: 'exact' })
+    .order(tab === 'removed' ? 'removed_at' : 'created_at', { ascending: false }).range(page * 50, page * 50 + 49);
+  if (tab === 'removed') q = q.not('removed_at', 'is', null);
+  else {
+    q = q.is('removed_at', null);
+    if (tab === 'students') q = q.eq('role', 'student').eq('blocked', false);
+    if (tab === 'banned') q = q.eq('role', 'student').eq('blocked', true);
+    if (tab === 'owing') { const ids = Object.keys(owes).filter((k) => owes[k] > 0); q = q.eq('role', 'student').in('id', ids.length ? ids : [NONE]); }
+    if (tab === 'science') q = q.eq('role', 'assistant');
+    if (tab === 'teachers') q = q.eq('role', 'teacher');
+    if (tab === 'admin') q = q.eq('role', 'manager');
+    if (tab === 'sales') q = q.eq('role', 'sales');
+  }
+  if (term) q = q.or(`full_name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%,student_code.ilike.%${term}%`);
   const { data: rows, count } = await q;
+  const studentTab = ['students', 'banned', 'owing'].includes(tab);
+  const link = (o) => `/staff/accounts?${new URLSearchParams({ tab, ...(term ? { q: term } : {}), ...o })}`;
+  const ROLE = { student: 'Student', assistant: 'Science assistant', teacher: 'Teacher', manager: 'Admin team', sales: 'Sales' };
+
   return (
     <div className="band" style={{ paddingTop: 12 }}>
       <div className="wrap" style={{ maxWidth: 'none' }}>
-        <h2>Accounts <span className="mut" style={{ fontSize: 18 }}>({count || 0})</span></h2>
-        <form className="row" style={{ display: 'flex', gap: 8, margin: '6px 0 18px', maxWidth: 520 }}>
+        <h2>Accounts</h2>
+        <p className="seg tabsrow" style={{ display: 'inline-flex', flexWrap: 'wrap', marginBottom: 12 }}>
+          {TABS.map(([v, t]) => <Link key={v} href={`/staff/accounts?tab=${v}`} className={tab === v ? 'on' : ''} style={{ padding: '6px 12px', textDecoration: 'none' }}>{t}</Link>)}
+        </p>
+        <form className="row" style={{ display: 'flex', gap: 8, margin: '6px 0 18px', maxWidth: 560 }}>
+          <input type="hidden" name="tab" value={tab} />
           <label className="f" style={{ flex: 1, margin: 0 }}>
-            <input name="q" defaultValue={term} placeholder="Name, email or phone" aria-label="Search" />
-            <Ar>ابحث بالاسم أو البريد الإلكتروني أو رقم الهاتف</Ar>
+            <input name="q" defaultValue={term} placeholder="Name, email, phone or student code" aria-label="Search" />
+            <Ar>ابحث بالاسم أو البريد أو الهاتف أو كود الطالب</Ar>
           </label>
           <button className="btn">Search</button>
         </form>
+        <p className="small mut" style={{ marginTop: -6 }}>
+          {tab === 'removed' ? 'Removed accounts cannot sign in and are hidden everywhere. Their data is kept: Restore brings an account back exactly as it was. Delete permanently cannot be undone.'
+            : 'Remove hides an account and signs it out. Its data is kept and you can restore it from the Removed list.'}{' '}<b>{count || 0}</b> {count === 1 ? 'account' : 'accounts'}.
+        </p>
         <div className="tablewrap card" style={{ padding: 0 }}>
           <table className="acct">
-            <thead><tr><th>Student</th><th>Sign-in email</th><th>Mobile</th><th>Track</th><th>Status</th><th>Joined</th><th>New password<Ar>أدخل كلمة مرور جديدة ثم أبلغ بها الطالب</Ar></th></tr></thead>
+            <thead><tr>
+              <th>Name</th><th>Sign-in email</th><th>Code</th><th>Mobile</th>
+              <th>{studentTab ? 'Track' : 'Job'}</th>
+              <th>{tab === 'owing' ? 'Owes' : tab === 'removed' ? 'Removed' : 'Joined'}</th>
+              {tab !== 'removed' && <th>New password<Ar>أدخل كلمة مرور جديدة ثم أبلغ بها صاحب الحساب</Ar></th>}
+              <th></th>
+            </tr></thead>
             <tbody>
-              {!rows?.length && <tr><td colSpan={7} className="mut">No accounts found.</td></tr>}
+              {!rows?.length && <tr><td colSpan={8} className="mut">No accounts here.</td></tr>}
               {(rows || []).map((r) => (
                 <tr key={r.id}>
-                  <td><span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={r.id} path={r.avatar_path} name={r.full_name} size={36} /><Link href={`/staff/students?q=${encodeURIComponent(r.email || '')}&s=${r.id}`}><b>{r.full_name || '—'}</b></Link></span></td>
-                  <td dir="ltr">{r.email}</td>
+                  <td><span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={r.id} path={r.avatar_path} name={r.full_name} size={36} />
+                    {r.role === 'student' && !r.removed_at ? <Link href={`/staff/students?s=${r.id}`}><b>{r.full_name || '—'}</b></Link> : <b>{r.full_name || '—'}</b>}</span></td>
+                  <td dir="ltr">{r.role === 'student' ? <Link href={`/staff/students/${r.id}`}>{r.email}</Link> : r.email}</td>
+                  <td dir="ltr"><code>{r.student_code || '—'}</code></td>
                   <td dir="ltr">{r.phone || '—'}{r.guardian_phone && <div className="small mut">Guardian {r.guardian_phone}</div>}</td>
-                  <td>{r.universities?.kind === 'school' ? 'Thanaweya Amma' : r.universities?.name || '—'}</td>
-                  <td>{r.blocked ? <span className="tag bad">Banned</span> : <span className="tag ok">Active</span>}</td>
-                  <td className="small">{cairoDate(r.created_at)}</td>
-                  <td><PwForm id={r.id} /></td>
+                  <td>{r.role === 'student' ? (r.universities?.kind === 'school' ? 'Thanaweya Amma' : r.universities?.name || '—') : ROLE[r.role] || r.role}
+                    {r.blocked && !r.removed_at && <> <span className="tag bad">{r.role === 'student' ? 'Banned' : 'Suspended'}</span></>}</td>
+                  <td className="small">{tab === 'owing' ? <b>{fmtEGP(owes[r.id] || 0)}</b> : cairoDate(tab === 'removed' ? r.removed_at : r.created_at)}</td>
+                  {tab !== 'removed' && <td><PwForm id={r.id} /></td>}
+                  <td>
+                    {r.role === 'admin' || r.id === user.id ? null : tab !== 'removed' ? (
+                      <ActForm action={removeAccount} submit="Remove" btn="btn sm del" className="pw"
+                        confirm={`Remove ${r.full_name || r.email}? They are signed out and hidden. Their data is kept and you can restore them later.`}>
+                        <input type="hidden" name="id" value={r.id} />
+                      </ActForm>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 230 }}>
+                        <ActForm action={restoreAccount} submit="Restore" btn="btn sm" className="pw" confirm={`Bring back ${r.full_name || r.email} as before?`}>
+                          <input type="hidden" name="id" value={r.id} />
+                        </ActForm>
+                        <details>
+                          <summary className="small" style={{ color: 'var(--bad)', cursor: 'pointer' }}>Delete permanently</summary>
+                          <ActForm action={deleteForever} submit="Delete forever" btn="btn sm del"
+                            confirm={r.role === 'student'
+                              ? 'Delete this student and ALL their data (courses, chats, exams, payments, devices, photos)? This cannot be undone.'
+                              : 'Delete this team login? Their past chat replies stay, shown as a former team member. This cannot be undone.'}>
+                            <input type="hidden" name="id" value={r.id} />
+                            <label className="f small" style={{ margin: '6px 0' }}>Type the email to confirm<input name="confirm" autoComplete="off" dir="ltr" placeholder={r.email} required /></label>
+                          </ActForm>
+                        </details>
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -52,8 +122,8 @@ export default async function Accounts({ searchParams }) {
         </div>
         {(count || 0) > 50 && (
           <p style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-            {page > 0 && <Link className="btn sm ghost" href={`?q=${encodeURIComponent(term)}&p=${page - 1}`}>‹ Previous</Link>}
-            {(page + 1) * 50 < count && <Link className="btn sm ghost" href={`?q=${encodeURIComponent(term)}&p=${page + 1}`}>Next ›</Link>}
+            {page > 0 && <Link className="btn sm ghost" href={link({ p: page - 1 })}>‹ Previous</Link>}
+            {(page + 1) * 50 < count && <Link className="btn sm ghost" href={link({ p: page + 1 })}>Next ›</Link>}
           </p>
         )}
       </div>

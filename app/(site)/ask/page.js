@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireStudent } from '@/lib/auth';
 import AskForm from './AskForm';
 import { cairo as ago } from '@/lib/util';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Questions' };
@@ -12,6 +13,7 @@ export const metadata = { title: 'Questions' };
 export default async function Ask({ searchParams }) {
   const { sb, user, profile } = await requireStudent();
   const sp = await searchParams;
+  const { lang, t } = await getT();
   if (profile.role !== 'student') {
     return <div className="band"><div className="wrap"><p className="panel">Chats are for students. Team replies are in the <Link href="/staff/chats">team area</Link>.</p></div></div>;
   }
@@ -28,24 +30,24 @@ export default async function Ask({ searchParams }) {
   const ended = (chats || []).filter((c) => c.status !== 'open');
   const Row = ({ c }) => (
     <Link className={`chatrow ${c.status === 'open' ? '' : 'ended'}`} href={`/ask/${c.id}`}>
-      <span className="body"><b>{c.title}</b><span className="small mut">{c.subjects?.name} · {ago(c.last_message_at)}</span></span>
-      {c.status !== 'open' ? <span className="tag">Closed</span> : c.waiting_since ? <span className="tag or">Awaiting reply</span> : <span className="tag ok">Answered</span>}
+      <span className="body"><b>{c.title}</b><span className="small mut">{c.subjects?.name} · {ago(c.last_message_at, lang)}</span></span>
+      {c.status !== 'open' ? <span className="tag">{t('Closed', 'مغلقة')}</span> : c.waiting_since ? <span className="tag or">{t('Awaiting reply', 'بانتظار الرد')}</span> : <span className="tag ok">{t('Answered', 'تم الرد')}</span>}
     </Link>
   );
   return (
     <div className="band">
       <div className="wrap two">
         <div>
-          <h2>Questions</h2>
-          {subjects?.length ? <AskForm subjects={subjects} preset={ids.includes(sp?.s) ? sp.s : ''} />
-            : <p className="panel">You can ask questions once a course is opened for you.</p>}
+          <h2>{t('Questions', 'الأسئلة')}</h2>
+          {subjects?.length ? <AskForm lang={lang} subjects={subjects} preset={ids.includes(sp?.s) ? sp.s : ''} />
+            : <p className="panel">{t('You can ask questions once a course is opened for you.', 'يمكنك طرح الأسئلة بعد فتح كورس لك.')}</p>}
         </div>
         <div>
-          <h3>My chats</h3>
-          {!chats?.length && <p className="mut">No chats yet.</p>}
+          <h3>{t('My chats', 'محادثاتي')}</h3>
+          {!chats?.length && <p className="mut">{t('No chats yet.', 'لا توجد محادثات بعد.')}</p>}
           <div className="chatlist">{open.map((c) => <Row key={c.id} c={c} />)}</div>
           {ended.length > 0 && <>
-            <h3 style={{ marginTop: 20 }}>Closed chats</h3>
+            <h3 style={{ marginTop: 20 }}>{t('Closed chats', 'المحادثات المغلقة')}</h3>
             <div className="chatlist">{ended.map((c) => <Row key={c.id} c={c} />)}</div>
           </>}
         </div>

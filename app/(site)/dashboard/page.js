@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireStudent } from '@/lib/auth';
-import { isStaff } from '@/lib/roles';
+import { isStaff, isSales } from '@/lib/roles';
 import { initials, cairo } from '@/lib/util';
 import { missingDetails } from '@/lib/profile';
 import Icon from '@/components/Icon';
 import Ar from '@/components/Ar';
+import CodeCard from '@/components/CodeCard';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Dashboard' };
@@ -14,7 +16,9 @@ export const metadata = { title: 'Dashboard' };
 export default async function Dashboard() {
   const { sb, user, profile } = await requireStudent();
   if (isStaff(profile)) redirect('/staff');
+  if (isSales(profile)) redirect('/sales');
   if (!profile.university_id) redirect('/universities');
+  const { lang, t } = await getT();
   const now = new Date().toISOString();
   const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }] = await Promise.all([
     sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
@@ -26,69 +30,70 @@ export default async function Dashboard() {
   const ids = [...new Set([...(ovs || []).filter((o) => o.state === 'open' || o.state === 'all').map((o) => o.subject_id), ...(subsc || []).map((s) => s.subject_id)])].filter((id) => !locked.has(id));
   const { data: mine } = ids.length ? await sb.from('subjects').select('id, name, name_en, code, color, lessons(count)').in('id', ids).order('name') : { data: [] };
   const school = uni?.kind === 'school';
-  const missing = missingDetails(profile, school);
+  const missing = missingDetails(profile, school, lang);
   const openChats = (chats || []).filter((c) => c.status === 'open').length;
   const first = (profile.full_name || '').trim().split(/\s+/)[0];
   const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(new Date()));
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greet = hour < 12 ? t('Good morning', 'صباح الخير') : hour < 18 ? t('Good afternoon', 'مساء الخير') : t('Good evening', 'مساء الخير');
   return (
     <>
       <section className="welcome">
         <div className="eyebrow2">{greet}</div>
-        <h1>Welcome back{first ? <>, <em>{first}</em></> : ''}</h1>
-        <p>{school ? 'Thanaweya Amma' : uni?.name}</p>
+        <h1>{t('Welcome back', 'أهلًا بعودتك')}{first ? <>{t(', ', '، ')}<em>{first}</em></> : ''}</h1>
+        <p>{school ? t('Thanaweya Amma', 'الثانوية العامة') : uni?.name}</p>
         <div className="rule" />
       </section>
+      <CodeCard lang={lang} code={profile.student_code} style={{ margin: '0 0 18px' }} />
       <div className="bigcards">
         <Link className="bigcard c1" href="/subjects">
           <div className="art"><Icon n="book" /></div>
-          <h3>Browse courses</h3>
+          <h3>{t('Browse courses', 'تصفح الكورسات')}</h3>
           <Ar>تصفح المواد المتاحة لك</Ar>
-          <span className="go">Explore courses <Icon n="arrow" /></span>
+          <span className="go">{t('Explore courses', 'استعرض الكورسات')} <Icon n="arrow" className="i flipx" /></span>
         </Link>
         <Link className="bigcard c2" href={mine?.length ? `/subjects/${mine[0].id}` : '/subjects'}>
           <span className="num">{mine?.length || 0}</span>
           <div className="art"><Icon n="play" /></div>
-          <h3>My courses</h3>
+          <h3>{t('My courses', 'كورساتي')}</h3>
           <Ar>تابع المحاضرات المتاحة لك</Ar>
-          <span className="go">Continue learning <Icon n="arrow" /></span>
+          <span className="go">{t('Continue learning', 'تابع المذاكرة')} <Icon n="arrow" className="i flipx" /></span>
         </Link>
         <Link className="bigcard c3" href="/ask">
           {openChats > 0 && <span className="num">{openChats}</span>}
           <div className="art"><Icon n="chat" /></div>
-          <h3>Ask the team</h3>
+          <h3>{t('Ask the team', 'اسأل الفريق')}</h3>
           <Ar>أرسل سؤالك وتلقَّ الرد في المحادثة</Ar>
-          <span className="go">Open questions <Icon n="arrow" /></span>
+          <span className="go">{t('Open questions', 'افتح الأسئلة')} <Icon n="arrow" className="i flipx" /></span>
         </Link>
       </div>
       <div className="band" style={{ paddingTop: 8 }}>
         <div className="wrap" style={{ maxWidth: "none" }}>
           <div className="dgrid">
             <div className="card">
-              <h3>My courses <Link href="/subjects">All courses ›</Link></h3>
-              {!mine?.length && <p className="mut" style={{ margin: 0 }}>No courses are open to you yet.</p>}
+              <h3>{t('My courses', 'كورساتي')} <Link href="/subjects">{t('All courses ›', 'كل الكورسات ‹')}</Link></h3>
+              {!mine?.length && <p className="mut" style={{ margin: 0 }}>{t('No courses are open to you yet.', 'لم يُفتح لك أي كورس بعد.')}</p>}
               {(mine || []).map((s) => (
                 <Link className="mini" key={s.id} href={`/subjects/${s.id}`}>
                   <span className="ic" style={{ background: s.color }}>{initials(s)}</span>
-                  <span><b>{s.name}</b><small>{s.lessons?.[0]?.count || 0} lessons</small></span>
+                  <span><b>{s.name}</b><small>{s.lessons?.[0]?.count || 0} {t('lessons', 'درس')}</small></span>
                 </Link>
               ))}
             </div>
             <div className="stack">
               {missing.length > 0 && (
                 <div className="card todo">
-                  <h3 style={{ marginBottom: 6 }}>Complete your profile</h3>
-                  <p className="small" style={{ margin: '0 0 12px' }}>{missing.join(', ')}</p>
-                  <Link className="btn sm" href="/account">Complete profile</Link>
+                  <h3 style={{ marginBottom: 6 }}>{t('Complete your profile', 'أكمل ملفك الشخصي')}</h3>
+                  <p className="small" style={{ margin: '0 0 12px' }}>{missing.join(t(', ', '، '))}</p>
+                  <Link className="btn sm" href="/account">{t('Complete profile', 'إكمال الملف')}</Link>
                 </div>
               )}
               <div className="card">
-                <h3>Recent chats <Link href="/ask">All ›</Link></h3>
-                {!chats?.length && <p className="mut" style={{ margin: 0 }}>No chats yet.</p>}
+                <h3>{t('Recent chats', 'آخر المحادثات')} <Link href="/ask">{t('All ›', 'الكل ‹')}</Link></h3>
+                {!chats?.length && <p className="mut" style={{ margin: 0 }}>{t('No chats yet.', 'لا توجد محادثات بعد.')}</p>}
                 {(chats || []).map((c) => (
                   <Link className="mini" key={c.id} href={`/ask/${c.id}`}>
-                    <span style={{ flex: 1 }}><b>{c.title}</b><small>{c.subjects?.name} · {cairo(c.last_message_at)}</small></span>
-                    {c.status !== 'open' ? <span className="tag">Closed</span> : c.waiting_since ? <span className="tag or">Awaiting</span> : <span className="tag ok">Answered</span>}
+                    <span style={{ flex: 1 }}><b>{c.title}</b><small>{c.subjects?.name} · {cairo(c.last_message_at, lang)}</small></span>
+                    {c.status !== 'open' ? <span className="tag">{t('Closed', 'مغلقة')}</span> : c.waiting_since ? <span className="tag or">{t('Awaiting', 'بانتظار الرد')}</span> : <span className="tag ok">{t('Answered', 'تم الرد')}</span>}
                   </Link>
                 ))}
               </div>

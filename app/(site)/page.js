@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
-import { isStaff } from '@/lib/roles';
+import { homeFor } from '@/lib/roles';
 import { Wm } from '@/components/Marks';
+import { getT } from '@/lib/lang';
 
 const I = {
   cap: <svg className="i" viewBox="0 0 24 24" style={{ width: 28, height: 28 }}><path d="M22 10 12 5 2 10l10 5 10-5Z" /><path d="M6 12v5c3 2 9 2 12 0v-5" /></svg>,
@@ -12,7 +13,8 @@ const I = {
 
 export default async function Home() {
   const { profile } = await getMe();
-  if (profile) redirect(isStaff(profile) ? '/staff' : '/dashboard');
+  if (profile) redirect(homeFor(profile));
+  const { t } = await getT();
   return (
     <>
       <section className="band lhero wz">
@@ -20,11 +22,11 @@ export default async function Home() {
         <div className="wrap grid2">
           <div>
             <span className="eyebrow">BoUdy Academy</span>
-            <h1>Learn with structure. <em>Study with confidence.</em></h1>
-            <p>Complete recorded lessons, notes and model solutions, exam revisions and direct support from the teaching team.</p>
+            <h1>{t('Learn with structure.', 'تعلّم بنظام.')} <em>{t('Study with confidence.', 'وذاكر بثقة.')}</em></h1>
+            <p>{t('Complete recorded lessons, notes and model solutions, exam revisions and direct support from the teaching team.', 'شروحات مسجلة كاملة، ومذكرات وحلول نموذجية، ومراجعات للامتحانات، ودعم مباشر من فريق التدريس.')}</p>
             <div className="acts">
-              <Link className="btn big" href="/login?tab=up">Create an account</Link>
-              <Link className="btn big ghost" href="/login">Sign in</Link>
+              <Link className="btn big" href="/signup">{t('Create an account', 'أنشئ حسابك')}</Link>
+              <Link className="btn big ghost" href="/offer">{t('What we offer', 'ماذا نقدم')}</Link>
             </div>
           </div>
           <div className="art">
@@ -36,20 +38,20 @@ export default async function Home() {
 
       <section className="band" style={{ background: 'var(--soft)' }} id="tracks">
         <div className="wrap">
-          <span className="eyebrow">Choose your track</span>
-          <h2>Two programmes, one academy</h2>
+          <span className="eyebrow">{t('Choose your track', 'اختر مسارك')}</span>
+          <h2>{t('Two programmes, one academy', 'برنامجان في أكاديمية واحدة')}</h2>
           <div className="trackcards">
-            <Link className="tcard" href="/login?tab=up&track=school">
+            <Link className="tcard" href="/signup?track=school">
               <span className="tic">{I.cap}</span>
-              <h3>Thanaweya Amma</h3>
-              <p>Secondary school subjects, taught lesson by lesson.</p>
-              <span className="go">Register for Thanaweya Amma {I.arr}</span>
+              <h3>{t('Thanaweya Amma', 'الثانوية العامة')}</h3>
+              <p>{t('Secondary school subjects, taught lesson by lesson.', 'مواد المرحلة الثانوية، درسًا بدرس.')}</p>
+              <span className="go">{t('Register for Thanaweya Amma', 'سجّل في الثانوية العامة')} {I.arr}</span>
             </Link>
-            <Link className="tcard alt" href="/login?tab=up&track=uni">
+            <Link className="tcard alt" href="/signup?track=uni">
               <span className="tic">{I.uni}</span>
-              <h3>Universities</h3>
-              <p>University courses, organised by your university.</p>
-              <span className="go">Register for Universities {I.arr}</span>
+              <h3>{t('Universities', 'الجامعات')}</h3>
+              <p>{t('University courses, organised by your university.', 'مواد الجامعة، مرتبة حسب جامعتك.')}</p>
+              <span className="go">{t('Register for Universities', 'سجّل في الجامعات')} {I.arr}</span>
             </Link>
           </div>
         </div>
@@ -57,12 +59,12 @@ export default async function Home() {
 
       <section className="band">
         <div className="wrap">
-          <span className="eyebrow">How to join</span>
-          <h2>Three steps</h2>
+          <span className="eyebrow">{t('How to join', 'طريقة الاشتراك')}</span>
+          <h2>{t('Three steps', 'ثلاث خطوات')}</h2>
           <div className="how">
-            <div><b>Create your account</b><span>Your name, mobile number and email.</span></div>
-            <div><b>Choose your track</b><span>Thanaweya Amma or your university.</span></div>
-            <div><b>Get access</b><span>Your courses open once the academy approves your enrolment.</span></div>
+            <div><b>{t('Create your account', 'أنشئ حسابك')}</b><span>{t('Your name, mobile number and email.', 'اسمك ورقم هاتفك وبريدك الإلكتروني.')}</span></div>
+            <div><b>{t('Choose your track', 'اختر مسارك')}</b><span>{t('Thanaweya Amma or your university.', 'الثانوية العامة أو جامعتك.')}</span></div>
+            <div><b>{t('Get access', 'ابدأ المذاكرة')}</b><span>{t('Your courses open once the academy approves your enrolment.', 'تُفتح الكورسات بعد موافقة الأكاديمية على اشتراكك.')}</span></div>
           </div>
         </div>
       </section>

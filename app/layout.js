@@ -1,5 +1,8 @@
 import './globals.css';
 import InstallApp from '@/components/InstallApp';
+import Watermarks from '@/components/Watermarks';
+import { getLang } from '@/lib/lang';
+import { dirOf } from '@/lib/i18n';
 
 export const metadata = {
   title: { default: 'BoUdy Academy', template: '%s | BoUdy Academy' },
@@ -19,9 +22,10 @@ export const viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const lang = await getLang();
   return (
-    <html lang="en" dir="ltr" suppressHydrationWarning>
+    <html lang={lang} dir={dirOf(lang)} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('ba-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}" }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -29,7 +33,7 @@ export default function RootLayout({ children }) {
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
       </head>
-      <body>{children}<InstallApp /></body>
+      <body><Watermarks />{children}<InstallApp /></body>
     </html>
   );
 }

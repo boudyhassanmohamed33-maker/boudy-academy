@@ -5,12 +5,14 @@ export function Wm({ style, kind = 'full' }) {
 export function Seal({ style }) {
   return <span className="seal" style={style} aria-hidden="true"><i /></span>;
 }
-// kind="word": the BoUdy ACADEMY word only (header); kind="full": with the book and symbols
+// kind="word": the BoUdy ACADEMY word with Boudy's photo beside it (headers);
+// kind="full": the full logo with the book and symbols (avatar inside the U)
 export function Logo({ href = '/', kind = 'word', className = '' }) {
-  const src = kind === 'full' ? '/logo-avatar.png' : '/logo-word.png';
-  const img = <img src={src} alt="BoUdy Academy" />;
-  if (!href) return <span className={`logo ${kind} ${className}`}>{img}</span>;
-  return <a className={`logo ${kind} ${className}`} href={href} aria-label="BoUdy Academy home">{img}</a>;
+  const inner = kind === 'full'
+    ? <img src="/logo-avatar.png" alt="BoUdy Academy" />
+    : <><img src="/logo-word-plain.png" alt="BoUdy Academy" /><img className="lav" src="/boudy-avatar.png" alt="" /></>;
+  if (!href) return <span className={`logo ${kind} ${className}`}>{inner}</span>;
+  return <a className={`logo ${kind} ${className}`} href={href} aria-label="BoUdy Academy home">{inner}</a>;
 }
 // Boudy's avatar: used for every reply from the team
 export const TEAM_AVATAR = '/boudy-avatar.png';

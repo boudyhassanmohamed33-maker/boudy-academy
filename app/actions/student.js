@@ -1,4 +1,5 @@
 'use server';
+import { getT } from '@/lib/lang';
 import crypto from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -23,55 +24,58 @@ const clip = (v, n) => String(v || '').trim().slice(0, n);
 
 // The student's own details. The database also refuses role, ban, email and phone changes (see protect_profile).
 export async function updateProfile(_p, fd) {
+  const { t } = await getT();
   const { sb, user, profile } = await requireStudent();
   const full_name = clip(fd.get('full_name'), 80);
-  if (full_name.length < 3) return { error: 'Please enter your full name.' };
+  if (full_name.length < 3) return { error: t('Please enter your full name.', 'برجاء إدخال الاسم بالكامل.') };
   const patch = { full_name, city: clip(fd.get('city'), 60) || null, school_name: clip(fd.get('school_name'), 120) || null, grade: clip(fd.get('grade'), 40) || null };
   if (!profile.phone) {
     const phone = normPhone(fd.get('phone'));
     if (phone) {
-      if (!okPhone(phone)) return { error: 'Please enter a valid 11-digit mobile number starting with 01.' };
+      if (!okPhone(phone)) return { error: t('Please enter a valid 11-digit mobile number starting with 01.', 'برجاء إدخال رقم هاتف صحيح من 11 رقمًا يبدأ بـ 01.') };
       const { data: used } = await supabaseAdmin().from('profiles').select('id').eq('phone', phone).neq('id', user.id).maybeSingle();
-      if (used) return { error: 'This mobile number is already linked to another account.' };
+      if (used) return { error: t('This mobile number is already linked to another account.', 'هذا الرقم مسجل بحساب آخر بالفعل.') };
       patch.phone = phone;
     }
   }
   const { data: uni } = profile.university_id ? await sb.from('universities').select('kind').eq('id', profile.university_id).maybeSingle() : { data: null };
   if (fd.has('guardian_phone')) {
     const gp = normPhone(fd.get('guardian_phone'));
-    if (gp && !okPhone(gp)) return { error: 'Please enter a valid parent or guardian mobile number.' };
-    if (uni?.kind === 'school' && profile.role === 'student' && !gp) return { error: 'A parent or guardian mobile number is required for Thanaweya Amma.' };
+    if (gp && !okPhone(gp)) return { error: t('Please enter a valid parent or guardian mobile number.', 'برجاء إدخال رقم هاتف صحيح لولي الأمر.') };
+    if (uni?.kind === 'school' && profile.role === 'student' && !gp) return { error: t('A parent or guardian mobile number is required for Thanaweya Amma.', 'رقم هاتف ولي الأمر مطلوب لطلاب الثانوية العامة.') };
     patch.guardian_phone = gp || null;
     patch.guardian_name = clip(fd.get('guardian_name'), 80) || null;
   }
   const { error } = await sb.from('profiles').update(patch).eq('id', user.id);
-  if (error) return { error: 'Your changes could not be saved. Please try again.' };
+  if (error) return { error: t('Your changes could not be saved. Please try again.', 'تعذر حفظ التعديلات، برجاء المحاولة مرة أخرى.') };
   revalidatePath('/account');
   revalidatePath('/dashboard');
-  return { ok: 'Your profile has been saved.' };
+  return { ok: t('Your profile has been saved.', 'تم حفظ ملفك الشخصي.') };
 }
 
 // Saves the photo the browser has just uploaded to the student's own folder, and removes the previous one.
 export async function setAvatar(path) {
+  const { t } = await getT();
   const { sb, user, profile } = await requireStudent();
   const p = String(path || '');
-  if (p && (!p.startsWith(user.id + '/') || p.includes('..') || p.length > 200)) return { error: 'This photo cannot be used.' };
+  if (p && (!p.startsWith(user.id + '/') || p.includes('..') || p.length > 200)) return { error: t('This photo cannot be used.', 'لا يمكن استخدام هذه الصورة.') };
   const { error } = await sb.from('profiles').update({ avatar_path: p || null }).eq('id', user.id);
-  if (error) return { error: 'The photo could not be saved. Please try again.' };
+  if (error) return { error: t('The photo could not be saved. Please try again.', 'تعذر حفظ الصورة، برجاء المحاولة مرة أخرى.') };
   if (profile.avatar_path && profile.avatar_path !== p) await supabaseAdmin().storage.from('avatars').remove([profile.avatar_path]);
   revalidatePath('/account');
   revalidatePath('/dashboard');
-  return { ok: p ? 'Your photo has been updated.' : 'Your photo has been removed.' };
+  return { ok: p ? t('Your photo has been updated.', 'تم تحديث صورتك.') : t('Your photo has been removed.', 'تم حذف صورتك.') };
 }
 
 // kept for older links: the name form now lives inside the profile form
 export async function updateName(_p, fd) {
+  const { t } = await getT();
   const { sb, user } = await requireStudent();
   const full_name = clip(fd.get('full_name'), 80);
-  if (full_name.length < 3) return { error: 'Please enter your full name.' };
+  if (full_name.length < 3) return { error: t('Please enter your full name.', 'برجاء إدخال الاسم بالكامل.') };
   await sb.from('profiles').update({ full_name }).eq('id', user.id);
   revalidatePath('/account');
-  return { ok: 'Saved.' };
+  return { ok: t('Saved.', 'تم الحفظ.') };
 }
 
 // Starts a Paymob payment. The subscription is created ONLY by the webhook after Paymob confirms.

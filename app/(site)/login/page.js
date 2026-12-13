@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
-import { isStaff } from '@/lib/roles';
-import { supabaseAdmin } from '@/lib/supabase/admin';
+import { homeFor } from '@/lib/roles';
+import { getT } from '@/lib/lang';
 import { Logo } from '@/components/Marks';
 import LoginForms from './LoginForms';
 
@@ -10,16 +10,18 @@ export const metadata = { title: 'Sign in' };
 
 export default async function LoginPage({ searchParams }) {
   const { user, profile } = await getMe();
-  if (user) redirect(isStaff(profile) ? '/staff' : '/dashboard');
+  if (user) redirect(homeFor(profile));
   const sp = await searchParams;
-  // university names only, for the sign-up form (visitors cannot read the table themselves)
-  const { data: unis } = await supabaseAdmin().from('universities').select('id, name, short').eq('kind', 'uni').order('name');
+  // the old "Create account" tab now has its own page
+  if (sp?.tab === 'up') redirect(sp?.track === 'school' || sp?.track === 'uni' ? `/signup?track=${sp.track}` : '/signup');
+  const { lang, t } = await getT();
   return (
     <div className="band authwrap" style={{ background: 'var(--soft)' }}>
       <div className="wrap auth">
         <Logo href="/" />
-        {sp?.e === 'link' && <p className="err" style={{ marginTop: 12 }}>This link has expired or has already been used.</p>}
-        <LoginForms startTab={sp?.tab} startTrack={sp?.track} unis={unis || []} />
+        {sp?.e === 'link' && <p className="err" style={{ marginTop: 12 }}>{t('This link has expired or has already been used.', 'انتهت صلاحية هذا الرابط أو تم استخدامه من قبل.')}</p>}
+        {sp?.device === 'removed' && <p className="err" style={{ marginTop: 12 }}>{t('This device was removed from your account by the academy. Sign in again on one of your own devices, or contact support.', 'قامت الأكاديمية بإزالة هذا الجهاز من حسابك. سجّل الدخول من أحد أجهزتك أو تواصل مع الدعم.')}</p>}
+        <LoginForms lang={lang} />
       </div>
     </div>
   );

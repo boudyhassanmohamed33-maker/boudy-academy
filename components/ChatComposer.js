@@ -33,7 +33,8 @@ function pickAudioType() {
   return '';
 }
 
-export default function ChatComposer({ chatId }) {
+export default function ChatComposer({ chatId, lang = 'en' }) {
+  const t = (en, a) => (lang === 'ar' ? a : en);
   const router = useRouter();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState('');
@@ -57,7 +58,7 @@ export default function ChatComposer({ chatId }) {
   async function upload(blob, ext, type) {
     const path = `${chatId}/${crypto.randomUUID()}.${ext}`;
     const { error } = await supabaseBrowser().storage.from('chats').upload(path, blob, { contentType: type });
-    if (error) { setErr('The file could not be uploaded. Please try again.'); return null; }
+    if (error) { setErr(t('The file could not be uploaded. Please try again.', 'تعذر رفع الملف، برجاء المحاولة مرة أخرى.')); return null; }
     return path;
   }
 
@@ -65,7 +66,7 @@ export default function ChatComposer({ chatId }) {
     e.preventDefault();
     const body = text.trim();
     if (!body || busy) return;
-    setErr(''); setBusy('Sending…');
+    setErr(''); setBusy(t('Sending…', 'جارٍ الإرسال…'));
     if (await send({ kind: 'text', body })) setText('');
     setBusy('');
   }
@@ -75,14 +76,14 @@ export default function ChatComposer({ chatId }) {
     e.target.value = '';
     if (!f) return;
     setErr('');
-    if (!f.type.startsWith('image/')) { setErr('Please choose an image.'); return; }
-    if (f.size > IMG_SOURCE_MAX) { setErr('This image is too large.'); return; }
-    setBusy('Preparing image…');
+    if (!f.type.startsWith('image/')) { setErr(t('Please choose an image.', 'برجاء اختيار صورة.')); return; }
+    if (f.size > IMG_SOURCE_MAX) { setErr(t('This image is too large.', 'هذه الصورة كبيرة جدًا.')); return; }
+    setBusy(t('Preparing image…', 'جارٍ تجهيز الصورة…'));
     let blob;
     try { blob = await shrink(f); } catch { blob = null; }
-    if (!blob) { setBusy(''); setErr('This image could not be opened. Please try a different photo or a screenshot.'); return; }
-    if (blob.size > IMG_MAX_BYTES) { setBusy(''); setErr('This image is still too large after resizing.'); return; }
-    setBusy('Uploading image…');
+    if (!blob) { setBusy(''); setErr(t('This image could not be opened. Please try a different photo or a screenshot.', 'تعذر فتح هذه الصورة، برجاء تجربة صورة أخرى أو لقطة شاشة.')); return; }
+    if (blob.size > IMG_MAX_BYTES) { setBusy(''); setErr(t('This image is still too large after resizing.', 'الصورة ما زالت كبيرة بعد تصغيرها.')); return; }
+    setBusy(t('Uploading image…', 'جارٍ رفع الصورة…'));
     const path = await upload(blob, 'jpg', 'image/jpeg');
     if (path) await send({ kind: 'image', file_path: path });
     setBusy('');
@@ -91,10 +92,10 @@ export default function ChatComposer({ chatId }) {
   async function startRec() {
     setErr('');
     const type = pickAudioType();
-    if (type === null || !navigator.mediaDevices?.getUserMedia) { setErr('This browser cannot record audio. Please use Chrome or Safari.'); return; }
+    if (type === null || !navigator.mediaDevices?.getUserMedia) { setErr(t('This browser cannot record audio. Please use Chrome or Safari.', 'هذا المتصفح لا يدعم التسجيل الصوتي، برجاء استخدام Chrome أو Safari.')); return; }
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { setErr('Please allow microphone access to record.'); return; }
+    catch { setErr(t('Please allow microphone access to record.', 'برجاء السماح باستخدام الميكروفون للتسجيل.')); return; }
     const m = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
     chunks.current = []; cancelled.current = false;
     m.ondataavailable = (ev) => { if (ev.data?.size) chunks.current.push(ev.data); };
@@ -106,8 +107,8 @@ export default function ChatComposer({ chatId }) {
       if (cancelled.current || !chunks.current.length) return;
       const base = (m.mimeType || type || 'audio/webm').split(';')[0];
       const blob = new Blob(chunks.current, { type: base });
-      if (blob.size > VOICE_MAX_BYTES) { setErr('This voice note is too large.'); return; }
-      setBusy('Uploading voice note…');
+      if (blob.size > VOICE_MAX_BYTES) { setErr(t('This voice note is too large.', 'الرسالة الصوتية كبيرة جدًا.')); return; }
+      setBusy(t('Uploading voice note…', 'جارٍ رفع الرسالة الصوتية…'));
       const ext = base.includes('mp4') ? 'm4a' : base.includes('ogg') ? 'ogg' : 'webm';
       const path = await upload(blob, ext, base);
       if (path) await send({ kind: 'voice', file_path: path, duration: seconds });
@@ -133,18 +134,18 @@ export default function ChatComposer({ chatId }) {
       {busy && <p className="small mut" style={{ margin: '0 0 6px' }}>{busy}</p>}
       {rec ? (
         <div className="recbar">
-          <span className="dot" aria-hidden="true" /> Recording {mmss} <small className="mut">(max 2 min)</small>
-          <button type="button" className="btn sm" onClick={stopRec}>Send</button>
-          <button type="button" className="btn sm del" onClick={cancelRec}>Cancel</button>
+          <span className="dot" aria-hidden="true" /> {t('Recording', 'جارٍ التسجيل')} <span dir="ltr">{mmss}</span> <small className="mut">{t('(max 2 min)', '(دقيقتان كحد أقصى)')}</small>
+          <button type="button" className="btn sm" onClick={stopRec}>{t('Send', 'إرسال')}</button>
+          <button type="button" className="btn sm del" onClick={cancelRec}>{t('Cancel', 'إلغاء')}</button>
         </div>
       ) : (
         <form onSubmit={onText} className="cbar">
-          <label className="ibtn" aria-label="Send an image" title="Image">
+          <label className="ibtn" aria-label={t('Send an image', 'إرسال صورة')} title={t('Image', 'صورة')}>
             📷<input type="file" accept="image/*" onChange={onPhoto} hidden disabled={!!busy} />
           </label>
-          <button type="button" className="ibtn" onClick={startRec} disabled={!!busy} aria-label="Record a voice note" title="Voice note">🎤</button>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message" rows={1} maxLength={2000} />
-          <button className="btn sm" disabled={!!busy || !text.trim()}>Send</button>
+          <button type="button" className="ibtn" onClick={startRec} disabled={!!busy} aria-label={t('Record a voice note', 'تسجيل رسالة صوتية')} title={t('Voice note', 'رسالة صوتية')}>🎤</button>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Type a message', 'اكتب رسالة')} dir="auto" rows={1} maxLength={2000} />
+          <button className="btn sm" disabled={!!busy || !text.trim()}>{t('Send', 'إرسال')}</button>
         </form>
       )}
     </div>

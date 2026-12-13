@@ -1,0 +1,128 @@
+'use server';
+import { revalidatePath } from 'next/cache';
+import { requireAdmin, requireStaff } from '@/lib/auth';
+import { managerRequest } from '@/lib/requests';
+import { parseVideoUrl, parseDriveFile, driveFileUrl } from '@/lib/video';
+
+const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
+const money = (fd, k) => { const n = Number(String(fd.get(k) ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0; };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// ---------- fees per student per course (display only: the site takes no money) ----------
+export async function saveFees(_p, fd) {
+  const asked = await managerRequest('saveFees', fd);
+  if (asked) return asked;
+  const { sb, user } = await requireAdmin();
+  const student_id = str(fd, 'student_id', 60), subject_id = str(fd, 'subject_id', 60);
+  if (!UUID.test(student_id) || !UUID.test(subject_id)) return { error: 'Choose a course.' };
+  const total = money(fd, 'total'), paid = money(fd, 'paid');
+  if (fd.get('clear') === '1') {
+    await sb.from('student_course_payments').delete().eq('student_id', student_id).eq('subject_id', subject_id);
+  } else {
+    const { error } = await sb.from('student_course_payments').upsert({
+      student_id, subject_id, total, paid, note: str(fd, 'note', 200) || null, updated_by: user.id, updated_at: new Date().toISOString(),
+    });
+    if (error) return { error: 'Could not save: ' + error.message };
+  }
+  revalidatePath('/staff/students');
+  return { ok: 'Saved.' };
+}
+
+// ---------- course discount (old price crossed out) ----------
+export async function saveDiscount(_p, fd) {
+  const asked = await managerRequest('saveDiscount', fd);
+  if (asked) return asked;
+  const { sb } = await requireAdmin();
+  const id = str(fd, 'subject_id', 60);
+  const on = fd.get('discount_on') === 'on';
+  const price = str(fd, 'discount_price', 12) ? money(fd, 'discount_price') : null;
+  const { data: s } = await sb.from('subjects').select('month_price').eq('id', id).maybeSingle();
+  if (!s) return { error: 'Course not found.' };
+  if (on && !(price !== null && price < Number(s.month_price))) return { error: 'The discounted price must be lower than the course price.' };
+  const { error } = await sb.from('subjects').update({ discount_on: on, discount_price: price }).eq('id', id);
+  if (error) return { error: 'Could not save: ' + error.message };
+  revalidatePath('/staff', 'layout');
+  revalidatePath('/subjects', 'layout');
+  return { ok: on ? 'Discount is on.' : 'Discount is off.' };
+}
+
+// ---------- devices ----------
+export async function setDeviceLimit(fd) {
+  if (await managerRequest('setDeviceLimit', fd)) return;
+  const { sb } = await requireAdmin();
+  const n = Math.min(10, Math.max(1, Math.round(Number(fd.get('max_devices')) || 2)));
+  await sb.from('profiles').update({ max_devices: n }).eq('id', str(fd, 'student_id', 60)).eq('role', 'student');
+  revalidatePath('/staff/students');
+}
+
+// remove = sign that device out and keep it out; forget = delete it from the list (it may sign in again if there is room)
+export async function removeDevice(fd) {
+  if (await managerRequest('removeDevice', fd)) return;
+  const { sb } = await requireAdmin();
+  const id = str(fd, 'id', 60), student_id = str(fd, 'student_id', 60);
+  if (fd.get('mode') === 'forget') await sb.from('student_devices').delete().eq('id', id).eq('student_id', student_id);
+  else await sb.from('student_devices').update({ revoked: true }).eq('id', id).eq('student_id', student_id);
+  revalidatePath('/staff/students');
+}
+
+export async function markAlertsSeen() {
+  const { sb } = await requireAdmin();
+  await sb.from('admin_alerts').update({ seen: true }).eq('seen', false);
+  revalidatePath('/staff');
+}
+
+// ---------- what each assistant may do (admin) ----------
+export async function savePermissions(fd) {
+  const { sb } = await requireAdmin();
+  const staff_id = str(fd, 'staff_id', 60);
+  const { data: t } = await sb.from('profiles').select('role').eq('id', staff_id).maybeSingle();
+  if (t?.role !== 'assistant') return;
+  await sb.from('staff_permissions').upsert({
+    staff_id, can_upload_pdf: fd.get('can_upload_pdf') === 'on', can_grade: fd.get('can_grade') === 'on',
+    can_upload_video: fd.get('can_upload_video') === 'on', updated_at: new Date().toISOString(),
+  });
+  revalidatePath('/staff/team');
+}
+
+// ---------- an assistant with the switch on: lesson PDF (Google Drive) or homework solution video (YouTube) ----------
+export async function setLessonLink(_p, fd) {
+  const { sb } = await requireStaff();
+  const lesson = str(fd, 'lesson_id', 60);
+  const field = fd.get('field') === 'video' ? 'video' : 'pdf';
+  const raw = str(fd, 'url', 500);
+  let url = null;
+  if (raw) {
+    if (field === 'video') {
+      const v = parseVideoUrl(raw);
+      if (v?.provider !== 'youtube') return { error: 'Paste a YouTube link (upload the video to YouTube as Unlisted first).' };
+      url = `https://youtu.be/${v.id}`;
+    } else {
+      const id = parseDriveFile(raw);
+      if (!id) return { error: 'Paste a Google Drive file link (shared as "Anyone with the link").' };
+      url = driveFileUrl(id);
+    }
+  }
+  const { error } = await sb.rpc('set_lesson_link', { p_lesson: lesson, p_field: field, p_url: url });
+  if (error) return { error: 'Not saved: this is not switched on for you in this course.' };
+  revalidatePath('/staff/tasks');
+  return { ok: url ? 'Saved. Students with access see it now.' : 'Removed.' };
+}
+
+// ---------- support numbers shown to students (admin) ----------
+export async function addSupport(_p, fd) {
+  const { sb } = await requireAdmin();
+  const kind = fd.get('kind') === 'phone' ? 'phone' : 'whatsapp';
+  let number = str(fd, 'number', 24).replace(/[^\d+ ]/g, '');
+  if (!/^\+?[0-9 ]{6,20}$/.test(number)) return { error: 'Enter a phone number (digits only, e.g. 01012345678).' };
+  const { error } = await sb.from('support_contacts').insert({ kind, number, label: str(fd, 'label', 60) || null, position: Math.round(Number(fd.get('position')) || 0) });
+  if (error) return { error: 'Could not save: ' + error.message };
+  revalidatePath('/staff/support');
+  revalidatePath('/support');
+  return { ok: 'Added.' };
+}
+export async function deleteSupport(fd) {
+  const { sb } = await requireAdmin();
+  await sb.from('support_contacts').delete().eq('id', str(fd, 'id', 60));
+  revalidatePath('/staff/support');
+  revalidatePath('/support');
+}
