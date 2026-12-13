@@ -13,7 +13,7 @@ const secs = (s) => (s == null ? '—' : s >= 60 ? `${Math.floor(s / 60)} min ${
 export default async function Review({ searchParams }) {
   const { sb } = await requireAdminOrManager();
   const sp = await searchParams;
-  const { data: team } = await sb.from('profiles').select('id, full_name, email, avatar_path, role').in('role', ['assistant', 'teacher']).is('removed_at', null).order('role').order('full_name');
+  const { data: team } = await sb.from('profiles').select('id, full_name, email, avatar_path, role').in('role', ['assistant', 'teacher']).is('removed_at', null).eq('is_test', false).order('role').order('full_name');
   const who = (team || []).find((t) => t.id === sp?.who) || (team || [])[0] || null;
   let rows = [];
   if (who) {

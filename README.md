@@ -30,7 +30,7 @@ cp .env.example .env.local   # fill in the keys
 npm run dev
 ```
 
-Database: run `supabase/schema.sql` once in the Supabase SQL editor (new project). To upgrade a running project, run the `supabase/update_*.sql` files in date order before deploying the new code; each is idempotent. Run `update_2026-12-13e_round6.sql` after `13d`, and do not run `13d` again after `13e` (it would restore older exam policies; re-running `13e` fixes that). Then run `update_2026-12-13f_lang_signup.sql` (profile language, signup fields, visitor inquiries).
+Database: run `supabase/schema.sql` once in the Supabase SQL editor (new project). To upgrade a running project, run the `supabase/update_*.sql` files in date order before deploying the new code; each is idempotent. Run `update_2026-12-13e_round6.sql` after `13d`, and do not run `13d` again after `13e` (it would restore older exam policies; re-running `13e` fixes that). Then run `update_2026-12-13f_lang_signup.sql` (profile language, signup fields, visitor inquiries), then `update_2026-12-13g_round8.sql` (one-time student code welcome, admin test accounts, course covers).
 
 PDFs open in the in-site reader (`/read/...`, pdf.js in `public/pdfjs`, bytes streamed in 1 MB ranges through `/api/pdf/...`) with a watermark of the student code; screenshots cannot be blocked by any website.
 Teacher area: `/staff` (404 for everyone except teachers/admin). Make yourself admin with:

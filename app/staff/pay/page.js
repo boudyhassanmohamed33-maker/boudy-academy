@@ -28,7 +28,7 @@ export default async function Pay({ searchParams }) {
   if (!boss && profile.role !== 'assistant') notFound();
 
   const { data: assistants } = boss
-    ? await sb.from('profiles').select('id, full_name, email, avatar_path, blocked').eq('role', 'assistant').is('removed_at', null).order('full_name')
+    ? await sb.from('profiles').select('id, full_name, email, avatar_path, blocked').eq('role', 'assistant').is('removed_at', null).eq('is_test', false).order('full_name')
     : { data: null };
   const who = boss ? ((assistants || []).find((a) => a.id === sp?.who) || (assistants || [])[0] || null) : { id: user.id, full_name: profile.full_name, avatar_path: profile.avatar_path };
   const today = cairoToday();

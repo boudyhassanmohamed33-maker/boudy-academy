@@ -9,6 +9,8 @@ import { deleteItem, moveLesson, setOverride } from '@/app/actions/staff';
 import EmailAccess from '@/app/staff/students/EmailAccess';
 import { fmtDur, KIND } from '@/lib/util';
 import ConfirmButton from '@/components/Confirm';
+import CoverUpload from '@/components/CoverUpload';
+import { coverUrl } from '@/components/CourseCard';
 
 const OK = { lesson: 'Lesson added.', edit: 'Changes saved.', review: 'Review added.', material: 'File added.' };
 const Del = ({ type, id }) => (
@@ -24,7 +26,7 @@ export default async function SubjectContent({ params, searchParams }) {
   const sp = await searchParams;
   const { sb, user, profile } = await requireViewer();
   const looker = profile.role === 'manager', admin = profile.role === 'admin';
-  const { data: s } = await sb.from('subjects').select('id, name, teacher_id, month_price, discount_on, discount_price, universities(name)').eq('id', id).single();
+  const { data: s } = await sb.from('subjects').select('id, name, teacher_id, month_price, discount_on, discount_price, cover_path, universities(name)').eq('id', id).single();
   if (!s || !(looker || (await canManage(sb, s.id)))) notFound();
   const [{ data: lessons }, { data: reviews }, { data: mats }, { data: lv }, { data: opened }, { data: partOpen }] = await Promise.all([
     sb.from('lessons').select('*').eq('subject_id', id).order('position'),
@@ -45,6 +47,12 @@ export default async function SubjectContent({ params, searchParams }) {
       <h2>{s.name} <span className="small mut">· {s.universities?.name}</span></h2>
       {OK[sp?.ok] && <p className="okmsg">{OK[sp.ok]}</p>}
       {looker && <p className="small mut">View only. Changes to access, fees and discounts are sent to the admin for approval from the Students page and here.</p>}
+      {!looker && (
+        <details className="panel" style={{ marginBottom: 16 }} open={!s.cover_path}>
+          <summary><b>Course cover picture</b> <span className="small mut">{s.cover_path ? '· set' : '· not set yet'}</span></summary>
+          <CoverUpload subjectId={s.id} current={coverUrl(s.cover_path)} />
+        </details>
+      )}
       {(admin || looker) && Number(s.month_price) > 0 && (
         <details className="panel" style={{ marginBottom: 16 }}>
           <summary><b>Discount</b> <PriceTag s={s} /></summary>

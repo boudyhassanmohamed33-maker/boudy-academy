@@ -146,3 +146,11 @@ export async function requestManualPayment(_p, fd) {
 export async function createQuestion() {
   return { error: 'Questions are now chats. Please start a new chat from the Questions page.' };
 }
+
+// The welcome card with the student code was closed: it never shows again.
+export async function codeSeen() {
+  const { sb, user } = await requireStudent();
+  await sb.rpc('mark_code_seen');
+  revalidatePath('/', 'layout');
+  return { ok: !!user };
+}

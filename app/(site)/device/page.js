@@ -22,7 +22,7 @@ export default async function DeviceLimit() {
         <h2 style={{ marginTop: 0 }}>{t('This account is already used on', 'هذا الحساب مستخدم بالفعل على')} <span dir="ltr">{profile?.max_devices || 2}</span> {t('devices', 'أجهزة')}</h2>
         <Ar>هذا الحساب مستخدم بالفعل على الحد الأقصى من الأجهزة</Ar>
         <p>{t('Each student account works on a limited number of devices. To use this device, ask the academy to remove one of your old devices, then sign in again.', 'يعمل حساب الطالب على عدد محدود من الأجهزة. لاستخدام هذا الجهاز، اطلب من الأكاديمية حذف أحد أجهزتك القديمة ثم سجّل الدخول مرة أخرى.')}</p>
-        <p className="small mut">{t('Your student code:', 'كود الطالب:')} <b dir="ltr">{profile?.student_code}</b>. {t('The support numbers are on the Support page.', 'أرقام الدعم موجودة في صفحة الدعم.')}</p>
+        <p className="small mut">{t('The support numbers are on the Support page.', 'أرقام الدعم موجودة في صفحة الدعم.')}</p>
         <p style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <a className="btn ghost" href="/support" style={{ color: 'var(--ink)' }}>{t('Support', 'الدعم')}</a>
           <form action={signOut}><button className="btn">{t('Sign out', 'تسجيل الخروج')}</button></form>

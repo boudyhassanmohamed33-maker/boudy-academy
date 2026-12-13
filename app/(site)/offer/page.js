@@ -3,21 +3,11 @@ import { getT } from '@/lib/lang';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import Icon from '@/components/Icon';
 import PriceTag from '@/components/PriceTag';
+import CourseCard from '@/components/CourseCard';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'What we offer' };
 
-// a fitting line icon from the course name
-const iconFor = (n) => {
-  const s = String(n || '').toLowerCase();
-  if (/phys|فيزي/.test(s)) return 'atom';
-  if (/chem|كيمي/.test(s)) return 'flask';
-  if (/math|calc|algebra|رياض|جبر|تفاضل/.test(s)) return 'calc';
-  if (/english|arab|french|german|ital|span|lang|لغة|إنجليز|عربي|فرنس|ألمان/.test(s)) return 'globe';
-  if (/bio|أحياء|احياء/.test(s)) return 'flask';
-  if (/circuit|electr|control|signal|program|computer|دوائر|حاسب|برمج/.test(s)) return 'grid';
-  return 'book';
-};
 
 // Public page: what the academy really offers today, and the courses that are open now.
 export default async function Offer() {
@@ -25,7 +15,7 @@ export default async function Offer() {
   const ad = supabaseAdmin();
   const [{ data: unis }, { data: subs }] = await Promise.all([
     ad.from('universities').select('id, name, short, kind').order('name'),
-    ad.from('subjects').select('id, university_id, name, name_en, color, month_price, discount_on, discount_price, lessons(count)').eq('published', true).order('name'),
+    ad.from('subjects').select('id, university_id, name, name_en, code, color, cover_path, month_price, discount_on, discount_price, lessons(count)').eq('published', true).order('name'),
   ]);
   const groups = (unis || [])
     .map((u) => ({ u, list: (subs || []).filter((s) => s.university_id === u.id) }))
@@ -66,15 +56,11 @@ export default async function Offer() {
           {groups.map(({ u, list }) => (
             <div key={u.id} className="ogroup">
               <h3>{u.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : `${u.name}${u.short ? ` (${u.short})` : ''}`}{u.kind === 'school' && lang !== 'ar' && <small lang="ar" className="arinline"> ثانوية عامة</small>}</h3>
-              <div className="ocards">
+              <div className="cgrid">
                 {list.map((s) => (
-                  <div key={s.id} className="ocard">
-                    <span className="oic" style={{ color: s.color || 'var(--or)' }}><Icon n={iconFor(`${s.name} ${s.name_en || ''}`)} /></span>
-                    <b>{s.name}</b>
-                    {s.name_en && s.name_en !== s.name && <span className="small mut">{s.name_en}</span>}
-                    <span className="small mut">{lessons(s)} {t(lessons(s) === 1 ? 'lesson' : 'lessons', 'درس')}</span>
-                    <PriceTag s={s} lang={lang} suffix={t(' / month', ' / شهر')} />
-                  </div>
+                  <CourseCard key={s.id} s={s} badge={<PriceTag s={s} lang={lang} className="cprice" />}>
+                    <span><Icon n="play" /> {lessons(s)} {t(lessons(s) === 1 ? 'lesson' : 'lessons', 'درس')}</span>
+                  </CourseCard>
                 ))}
               </div>
             </div>

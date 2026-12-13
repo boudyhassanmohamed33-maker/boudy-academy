@@ -12,7 +12,7 @@ export const metadata = { title: 'Accounts' };
 
 const TABS = [
   ['students', 'Students'], ['banned', 'Banned'], ['owing', 'Money owed'], ['science', 'Science team'],
-  ['teachers', 'Teachers'], ['admin', 'Admin team'], ['sales', 'Sales'], ['removed', 'Removed'],
+  ['teachers', 'Teachers'], ['admin', 'Admin team'], ['sales', 'Sales'], ['removed', 'Removed'], ['test', 'Test accounts'],
 ];
 const NONE = '00000000-0000-0000-0000-000000000000';
 
@@ -33,9 +33,10 @@ export default async function Accounts({ searchParams }) {
   let q = sb.from('profiles')
     .select('id, full_name, email, phone, guardian_phone, role, blocked, created_at, removed_at, avatar_path, student_code, universities(name, kind)', { count: 'exact' })
     .order(tab === 'removed' ? 'removed_at' : 'created_at', { ascending: false }).range(page * 50, page * 50 + 49);
-  if (tab === 'removed') q = q.not('removed_at', 'is', null);
+  if (tab === 'removed') q = q.not('removed_at', 'is', null).eq('is_test', false);
+  else if (tab === 'test') q = q.eq('is_test', true);
   else {
-    q = q.is('removed_at', null);
+    q = q.is('removed_at', null).eq('is_test', false);
     if (tab === 'students') q = q.eq('role', 'student').eq('blocked', false);
     if (tab === 'banned') q = q.eq('role', 'student').eq('blocked', true);
     if (tab === 'owing') { const ids = Object.keys(owes).filter((k) => owes[k] > 0); q = q.eq('role', 'student').in('id', ids.length ? ids : [NONE]); }

@@ -1,4 +1,3 @@
-import CodeCard from '@/components/CodeCard';
 import Link from 'next/link';
 import { requireStudent } from '@/lib/auth';
 import { fmtEGP, cairoDate } from '@/lib/util';
@@ -28,7 +27,6 @@ export default async function Account() {
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <span className="eyebrow">{t('My profile', 'ملفي الشخصي')}</span>
       <h2>{profile.full_name || t('Profile', 'الملف الشخصي')}</h2>
-      {student && <CodeCard lang={lang} code={profile.student_code} style={{ marginBottom: 18 }} />}
       {missing.length > 0 && <p className="panel todo small" style={{ marginBottom: 18 }}>{t('Please complete: ', 'برجاء استكمال: ')}{missing.join(t(', ', '، '))}.</p>}
       <div className="card" style={{ marginBottom: 20 }}>
         <PhotoPicker lang={lang} userId={user.id} path={profile.avatar_path} name={profile.full_name} />

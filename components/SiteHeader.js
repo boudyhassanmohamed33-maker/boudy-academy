@@ -3,6 +3,7 @@ import { Logo } from './Marks';
 import ThemeToggle from './ThemeToggle';
 import LangToggle from './LangToggle';
 import { pick } from '@/lib/i18n';
+import MobileMenu from './MobileMenu';
 
 // Public header for visitors (signed-in users get the side menu instead).
 export default function SiteHeader({ lang = 'en' }) {
@@ -11,6 +12,7 @@ export default function SiteHeader({ lang = 'en' }) {
     <header>
       <div className="bar">
         <Logo href="/" />
+        <MobileMenu label={t('Menu', 'القائمة')} closeLabel={t('Close menu', 'إغلاق القائمة')} id="pubmenu">
         <nav aria-label={t('Main', 'القائمة')} className="pubnav">
           <Link href="/">{t('Home', 'الرئيسية')}</Link>
           <Link href="/offer">{t('What we offer', 'ماذا نقدم')}</Link>
@@ -22,6 +24,7 @@ export default function SiteHeader({ lang = 'en' }) {
           <Link className="btn sm ghost" href="/login">{t('Sign in', 'تسجيل الدخول')}</Link>
           <Link className="btn sm" href="/signup">{t('Create account', 'إنشاء حساب')}</Link>
         </div>
+        </MobileMenu>
       </div>
     </header>
   );

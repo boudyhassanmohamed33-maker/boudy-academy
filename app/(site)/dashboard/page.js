@@ -6,7 +6,6 @@ import { initials, cairo } from '@/lib/util';
 import { missingDetails } from '@/lib/profile';
 import Icon from '@/components/Icon';
 import Ar from '@/components/Ar';
-import CodeCard from '@/components/CodeCard';
 import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +42,6 @@ export default async function Dashboard() {
         <p>{school ? t('Thanaweya Amma', 'الثانوية العامة') : uni?.name}</p>
         <div className="rule" />
       </section>
-      <CodeCard lang={lang} code={profile.student_code} style={{ margin: '0 0 18px' }} />
       <div className="bigcards">
         <Link className="bigcard c1" href="/subjects">
           <div className="art"><Icon n="book" /></div>

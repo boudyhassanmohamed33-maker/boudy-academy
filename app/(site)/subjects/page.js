@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireStudent } from '@/lib/auth';
-import { fmtEGP, initials } from '@/lib/util';
+import { fmtEGP } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
 import PriceTag from '@/components/PriceTag';
 import { getT } from '@/lib/lang';
+import CourseCard from '@/components/CourseCard';
+import Icon from '@/components/Icon';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Courses' };
@@ -15,7 +17,7 @@ export default async function Subjects() {
   const { lang, t } = await getT();
   const [{ data: uni }, { data: subs }, { data: mine }] = await Promise.all([
     sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
-    sb.from('subjects').select('id, name, name_en, code, color, month_price, term_discount, discount_on, discount_price, lessons(count)').eq('university_id', profile.university_id).eq('published', true).order('name'),
+    sb.from('subjects').select('id, name, name_en, code, color, cover_path, month_price, term_discount, discount_on, discount_price, lessons(count)').eq('university_id', profile.university_id).eq('published', true).order('name'),
     sb.from('subscriptions').select('subject_id, ends_at').eq('student_id', user.id).gte('ends_at', new Date().toISOString()),
   ]);
   const paid = paymentsEnabled();
@@ -28,19 +30,14 @@ export default async function Subjects() {
           <Link className="btn sm ghost" href="/universities">{t('Change track', 'تغيير المسار')}</Link>
         </div>
         {!subs?.length && <p className="panel">{t('No courses have been published yet.', 'لم تُنشر أي كورسات بعد.')}</p>}
-        <div className="grid" style={{ marginTop: 18 }}>
+        <div className="cgrid" style={{ marginTop: 18 }}>
           {(subs || []).map((s) => (
-            <Link key={s.id} href={`/subjects/${s.id}`} className="sub">
-              <i className="wmk mk" aria-hidden="true" />
-              <span className="ic" style={{ background: s.color }}>{initials(s)}</span>
-              <h3 style={{ margin: 0 }}>{s.name}</h3>
-              {s.name_en && <span className="en">{s.name_en}</span>}
-              <span className="meta">
-                <span>{s.lessons?.[0]?.count || 0} {t('lessons', 'درس')}</span>
-                {paid ? (active.has(s.id) ? <span className="tag ok">{t('Subscribed', 'مشترك')}</span> : <span className="tag or">{fmtEGP(s.month_price, lang)} {t('/ month', '/ شهر')}</span>) : <PriceTag s={s} lang={lang} />}
-                {paid && s.term_discount > 0 && !active.has(s.id) && <span className="tag">{t('Term discount', 'خصم الترم')} {s.term_discount}%</span>}
-              </span>
-            </Link>
+            <CourseCard key={s.id} s={s} href={`/subjects/${s.id}`}
+              badge={paid ? (active.has(s.id) ? <span className="cprice ok">{t('Subscribed', 'مشترك')}</span> : <span className="cprice">{fmtEGP(s.month_price, lang)} {t('/ month', '/ شهر')}</span>) : <PriceTag s={s} lang={lang} className="cprice" />}>
+              <span><Icon n="play" /> {s.lessons?.[0]?.count || 0} {t('lessons', 'درس')}</span>
+              {paid && s.term_discount > 0 && !active.has(s.id) && <span className="tag">{t('Term discount', 'خصم الترم')} {s.term_discount}%</span>}
+              <span className="cgo">{t('Open course', 'افتح الكورس')} <Icon n="arrow" className="i flipx" /></span>
+            </CourseCard>
           ))}
         </div>
       </div>

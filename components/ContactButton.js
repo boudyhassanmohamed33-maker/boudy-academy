@@ -22,7 +22,7 @@ export default function ContactButton({ lang = 'en' }) {
   return (
     <>
       <button type="button" className="fab" onClick={() => setOpen(true)} aria-haspopup="dialog">
-        <Icon n="chat" /><span>{t('Ask us', 'اسألنا')}</span>
+        <Icon n="chat" /><span>{t('Have a question?', 'لو عندك استفسار')}</span>
       </button>
       {open && (
         <div className="modalbg" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>

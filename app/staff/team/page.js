@@ -21,7 +21,7 @@ export default async function Team({ searchParams }) {
   const weekAgo = Date.now() - 7 * 864e5;
   const now = new Date(Date.now() + 6e4).toISOString();
   const [{ data: staff }, { data: subs }, { data: links }, { data: replies }, { data: waiting }, { data: ended }, { data: contacts }, { data: perms }, { data: s7 }, { data: s30 }, { data: ledger }] = await Promise.all([
-    sb.from('profiles').select('id, full_name, email, phone, role, staff_track, blocked, avatar_path').in('role', ['teacher', 'assistant', 'admin', 'manager', 'sales']).is('removed_at', null).order('role').order('full_name'),
+    sb.from('profiles').select('id, full_name, email, phone, role, staff_track, blocked, avatar_path, is_test').in('role', ['teacher', 'assistant', 'admin', 'manager', 'sales']).is('removed_at', null).order('role').order('full_name'),
     sb.from('subjects').select('id, name, universities(name, kind)').order('name'),
     sb.from('staff_subjects').select('staff_id, subject_id'),
     sb.from('chat_messages').select('sender_id, created_at').eq('from_staff', true).gte('created_at', monthAgo).order('created_at', { ascending: false }).limit(5000),
@@ -99,7 +99,7 @@ export default async function Team({ searchParams }) {
             return (
               <div className={`staffcard ${t.blocked ? 'off' : ''}`} key={t.id}>
                 <div className="top">
-                  <span><b>{t.full_name || t.email}</b> <span className="tag">{roleLabel(t)}</span> {t.blocked && <span className="tag bad">Suspended</span>}<br /><span className="small mut">{t.email}{t.phone ? <> · <a href={`tel:${t.phone}`}>{t.phone}</a></> : ' · no mobile yet'}</span></span>
+                  <span><b>{t.full_name || t.email}</b> <span className="tag">{roleLabel(t)}</span> {t.is_test && <span className="tag test">TEST</span>} {t.blocked && <span className="tag bad">Suspended</span>}<br /><span className="small mut">{t.email}{t.phone ? <> · <a href={`tel:${t.phone}`}>{t.phone}</a></> : ' · no mobile yet'}</span></span>
                 </div>
                 {t.role !== 'admin' && (
                   <span className="small">{mine.length ? mine.map((id) => nameOf[id]).filter(Boolean).join(', ') : t.role === 'assistant' ? 'All courses' : 'No courses assigned'}</span>

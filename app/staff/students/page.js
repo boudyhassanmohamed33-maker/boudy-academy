@@ -44,7 +44,7 @@ export default async function Students({ searchParams }) {
   mq = await scopeSubjects(mq, sb, user, profile);
   const { data: mySubjects } = await mq;
   const term = String(sp?.q || '').trim().replace(/[%,()]/g, '');
-  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, avatar_path, student_code, universities(name)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(40);
+  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, avatar_path, student_code, is_test, universities(name)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(40);
   if (term) q = q.or(`full_name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%,student_code.ilike.%${term}%`);
   const { data: students } = await q;
 
@@ -83,6 +83,7 @@ export default async function Students({ searchParams }) {
               <div className="top">
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{s.universities?.name || 'No track'}</span>{s.student_code && <> · <code className="small">{s.student_code}</code></>}</span></span>
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {s.is_test && <span className="tag test">TEST</span>}
                   {s.blocked && <span className="tag bad">Banned</span>}
                   <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?s=${s.id}${term ? `&q=${encodeURIComponent(term)}` : ''}`}>Manage</Link>
                 </span>

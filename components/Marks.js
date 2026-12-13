@@ -10,7 +10,7 @@ export function Seal({ style }) {
 export function Logo({ href = '/', kind = 'word', className = '' }) {
   const inner = kind === 'full'
     ? <img src="/logo-avatar.png" alt="BoUdy Academy" />
-    : <><img src="/logo-word-plain.png" alt="BoUdy Academy" /><img className="lav" src="/boudy-avatar.png" alt="" /></>;
+    : <><img className="lw" src="/logo-word-pen.png" alt="BoUdy Academy" /><img className="lav" src="/boudy-avatar.png" alt="" /></>;
   if (!href) return <span className={`logo ${kind} ${className}`}>{inner}</span>;
   return <a className={`logo ${kind} ${className}`} href={href} aria-label="BoUdy Academy home">{inner}</a>;
 }

@@ -20,9 +20,9 @@ export default async function StaffHome() {
     sq,
     // only chats this person may answer are visible (database rule)
     sb.from('chats').select('id', { count: 'exact', head: true }).eq('status', 'open').not('waiting_since', 'is', null),
-    sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student'),
+    sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('is_test', false),
     paid ? sb.from('payments').select('id', { count: 'exact', head: true }).eq('method', 'manual').eq('status', 'pending') : { count: 0 },
-    admin ? sb.from('profiles').select('id', { count: 'exact', head: true }).in('role', ['teacher', 'assistant', 'manager', 'sales']).is('removed_at', null) : { count: 0 },
+    admin ? sb.from('profiles').select('id', { count: 'exact', head: true }).in('role', ['teacher', 'assistant', 'manager', 'sales']).is('removed_at', null).eq('is_test', false) : { count: 0 },
   ]);
   const [{ count: pendingReq }, { data: alerts }] = await Promise.all([
     admin ? sb.from('change_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending') : { count: 0 },
