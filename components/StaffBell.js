@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useT } from '@/components/LangCtx';
 
 // A bell on every team page. It checks every 20 seconds for students waiting for a reply.
 // New question: a short sound and, if allowed, a phone/computer notification.
@@ -29,6 +30,7 @@ function notify(title, body) {
 }
 
 export default function StaffBell() {
+  const tr = useT();
   const [s, setS] = useState({ waiting: 0, late: 0 });
   const [perm, setPerm] = useState('granted');
   const last = useRef(null);
@@ -56,13 +58,13 @@ export default function StaffBell() {
   }, []);
   return (
     <div className={`bell ${s.late ? 'late' : s.waiting ? 'on' : ''}`}>
-      <Link href="/staff/chats?tab=waiting" aria-label={`${s.waiting} students waiting for a reply`}>
+      <Link href="/staff/chats?tab=waiting" aria-label={tr(`${s.waiting} students waiting for a reply`, `${s.waiting} طالب بانتظار الرد`)}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z" /></svg>
         {s.waiting > 0 && <b>{s.waiting}</b>}
       </Link>
-      {s.late > 0 && <span className="small">{s.late} still unanswered</span>}
+      {s.late > 0 && <span className="small">{s.late} {tr('still unanswered', 'بلا رد حتى الآن')}</span>}
       {perm === 'default' && (
-        <button type="button" className="btn sm ghost" onClick={async () => { try { setPerm(await Notification.requestPermission()); } catch {} }}>Turn on alerts</button>
+        <button type="button" className="btn sm ghost" onClick={async () => { try { setPerm(await Notification.requestPermission()); } catch {} }}>{tr('Turn on alerts', 'تفعيل التنبيهات')}</button>
       )}
     </div>
   );

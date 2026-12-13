@@ -6,7 +6,7 @@ const when = (d, lang) => new Date(d).toLocaleString(lang === 'ar' ? 'ar-EG-u-nu
 const dur = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 
 export default function ChatThread({ messages, side, student, staff, lang = 'en' }) {
-  const ar = side === 'student' && lang === 'ar';
+  const ar = lang === 'ar';
   if (!messages?.length) return <div className="msgs"><p className="mut small" style={{ textAlign: 'center', margin: 'auto' }}>{ar ? 'لا توجد رسائل بعد.' : 'No messages yet.'}</p></div>;
   return (
     <div className="msgs">
@@ -18,7 +18,7 @@ export default function ChatThread({ messages, side, student, staff, lang = 'en'
           ? (real ? `${real.full_name || m.sender_name} · ${real.role === 'admin' ? 'Admin' : real.role === 'teacher' ? 'Teacher' : 'Assistant'}`
             : gone ? `${m.sender_name ? m.sender_name + ' · ' : ''}Former team member`
             : m.sender_name ? `${m.sender_name} · ${ar ? 'فريق BoUdy' : 'BoUdy team'}` : (ar ? 'فريق BoUdy' : 'BoUdy team'))
-          : (side === 'team' ? (student?.full_name || 'Student') : (ar ? 'أنت' : 'You'));
+          : (side === 'team' ? (student?.full_name || (ar ? 'طالب' : 'Student')) : (ar ? 'أنت' : 'You'));
         return (
           <div className={`bubrow ${mine ? 'me' : ''}`} key={m.id}>
             {real ? <Avatar id={m.sender_id} path={real.avatar_path} name={real.full_name} size={32} />

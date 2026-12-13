@@ -1,11 +1,13 @@
 'use client';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { saveCover, removeCover } from '@/app/actions/cover';
+import { useT } from '@/components/LangCtx';
 
 const W = 1280, H = 720;
 
 // Pick a picture: it is cropped to the card shape (16:9) from the centre, resized, and saved as a JPEG under 1 MB.
 export default function CoverUpload({ subjectId, current }) {
+  const t = useT();
   const [st, act, pending] = useActionState(saveCover, null);
   const [prev, setPrev] = useState(null);
   const [err, setErr] = useState('');
@@ -46,15 +48,15 @@ export default function CoverUpload({ subjectId, current }) {
   return (
     <div className="coverup">
       <div className="ccover big" style={{ '--cc': '#023344' }}>
-        {shown ? <img src={shown} alt="Course cover preview" /> : <span className="cfb"><span className="small" style={{ color: '#fff' }}>No cover yet: students see a coloured card</span></span>}
+        {shown ? <img src={shown} alt="Course cover preview" /> : <span className="cfb"><span className="small" style={{ color: '#fff' }}>{t('No cover yet: students see a coloured card', 'لا يوجد غلاف بعد: سيرى الطلاب بطاقة ملونة')}</span></span>}
       </div>
       <form ref={form} action={submit} className="acts" style={{ marginTop: 10 }}>
         <input type="hidden" name="subject_id" value={subjectId} />
-        <label className="btn sm ghost" style={{ color: 'var(--ink)' }}>Choose picture<input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick} hidden /></label>
+        <label className="btn sm ghost" style={{ color: 'var(--ink)' }}>{t('Choose picture', 'اختر صورة')}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick} hidden /></label>
         <button className="btn sm" type="submit" disabled={!prev || pending}>{pending ? 'Saving…' : 'Save cover'}</button>
-        {current && !prev && <button className="btn sm del" type="submit" formAction={removeCover}>Remove cover</button>}
+        {current && !prev && <button className="btn sm del" type="submit" formAction={removeCover}>{t('Remove cover', 'إزالة الغلاف')}</button>}
       </form>
-      <p className="small mut" style={{ margin: '6px 0 0' }}>Any picture works: it is cropped to the card shape from the centre and made smaller (under 1 MB).</p>
+      <p className="small mut" style={{ margin: '6px 0 0' }}>{t('Any picture works: it is cropped to the card shape from the centre and made smaller (under 1 MB).', 'أي صورة تصلح: تُقص من المنتصف على شكل البطاقة ويُصغَّر حجمها (أقل من 1 ميجابايت).')}</p>
       {(err || st?.error) && <p className="err" role="alert">{err || st.error}</p>}
       {st?.ok && <p className="okmsg" role="status">{st.ok}</p>}
     </div>

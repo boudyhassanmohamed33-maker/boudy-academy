@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Icon from './Icon';
 
-export default function SideNav({ items }) {
+export default function SideNav({ items, label = 'Main' }) {
   const path = usePathname();
   const best = items.reduce((b, it) => ((path === it.href || path.startsWith(it.href + '/')) && it.href.length > (b?.length || 0) ? it.href : b), null);
   return (
-    <nav className="snav" aria-label="Main">
+    <nav className="snav" aria-label={label}>
       {items.map((it) => (
         <Link key={it.href} href={it.href} className={it.href === best ? 'on' : ''} aria-current={it.href === best ? 'page' : undefined}>
           <Icon n={it.icon} /><span>{it.label}</span>

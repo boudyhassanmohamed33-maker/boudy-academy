@@ -3,11 +3,13 @@ import Ar from '@/components/Ar';
 import { useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { parseVideoUrl, parseDriveFile, thumbUrl, PROVIDER_NAME } from '@/lib/video';
+import { useT } from '@/components/LangCtx';
 
 const gb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB');
 
 // Long HD video -> Bunny Stream in 50MB pieces; a short network drop is retried automatically
 export function VideoUpload({ name, label, title, onMeta, onDone }) {
+  const t = useT();
   const [id, setId] = useState('');
   const [pct, setPct] = useState(null);
   const [info, setInfo] = useState('');
@@ -63,6 +65,7 @@ export function VideoUpload({ name, label, title, onMeta, onDone }) {
 
 // PDFs, books, voice / video answers -> private Supabase bucket
 export function FileUpload({ name, label, bucket = 'content', folder, accept = 'application/pdf', onDone, hasFile }) {
+  const t = useT();
   const [p, setP] = useState('');
   const [msg, setMsg] = useState(hasFile ? 'A file is uploaded ✓' : '');
   async function pick(e) {
@@ -86,6 +89,7 @@ export function FileUpload({ name, label, bucket = 'content', folder, accept = '
 
 // Paste a YouTube or Google Drive link; shows right away whether it is understood
 export function VideoLink({ name, label, defaultValue = '', required, hint, onChange }) {
+  const t = useT();
   const [val, setVal] = useState(defaultValue);
   const v = parseVideoUrl(val);
   const thumb = thumbUrl(v);
@@ -96,7 +100,7 @@ export function VideoLink({ name, label, defaultValue = '', required, hint, onCh
           onChange={(e) => { setVal(e.target.value); onChange?.(e.target.value); }} />
         <Ar>الصق رابط يوتيوب (غير مدرج) أو جوجل درايف</Ar>
       </label>
-      {val && !v && <p className="err" style={{ marginTop: -6 }}>This is not a YouTube or Google Drive link.</p>}
+      {val && !v && <p className="err" style={{ marginTop: -6 }}>{t('This is not a YouTube or Google Drive link.', 'هذا ليس رابط يوتيوب أو Google Drive.')}</p>}
       {v && (
         <div className="linkok">
           {thumb && <img src={thumb} alt="" />}
@@ -109,6 +113,7 @@ export function VideoLink({ name, label, defaultValue = '', required, hint, onCh
 
 // A PDF / book: paste a Google Drive link (free, the default) or, if you want, upload the file
 export function FileField({ urlName, pathName, label, folder, defaultUrl = '', hasFile }) {
+  const t = useT();
   const [val, setVal] = useState(defaultUrl);
   const ok = parseDriveFile(val);
   return (
@@ -117,10 +122,10 @@ export function FileField({ urlName, pathName, label, folder, defaultUrl = '', h
         <input name={urlName} type="url" dir="ltr" value={val} placeholder="https://drive.google.com/file/d/..." onChange={(e) => setVal(e.target.value)} />
         <Ar>الصق رابط الملف على جوجل درايف (متاح لكل من لديه الرابط)</Ar>
       </label>
-      {val && !ok && <p className="err" style={{ marginTop: -6 }}>This is not a Google Drive file link.</p>}
-      {ok && <p className="okmsg small" style={{ marginTop: -6 }}>✓ Google Drive link. Only students with access will see it.</p>}
+      {val && !ok && <p className="err" style={{ marginTop: -6 }}>{t('This is not a Google Drive file link.', 'هذا ليس رابط ملف على Google Drive.')}</p>}
+      {ok && <p className="okmsg small" style={{ marginTop: -6 }}>{t('✓ Google Drive link. Only students with access will see it.', '✓ رابط Google Drive. لن يراه إلا الطلاب المتاح لهم.')}</p>}
       <details className="box"><summary>Or upload the file {hasFile ? '(file uploaded ✓)' : ''}</summary>
-        <FileUpload name={pathName} label="File (PDF, max 50 MB)" folder={folder} hasFile={hasFile} />
+        <FileUpload name={pathName} label={t('File (PDF, max 50 MB)', 'ملف (PDF، 50 ميجابايت كحد أقصى)')} folder={folder} hasFile={hasFile} />
       </details>
     </div>
   );

@@ -20,7 +20,7 @@ export const coverUrl = (p) => (p && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|webp)$
 
 // A big course card: cover picture on top (or a coloured cover with the course icon), then the name and details.
 // badge: shown on the cover (the price); children: the details row under the name.
-export default function CourseCard({ s, href, badge, children }) {
+export default function CourseCard({ s, href, badge, children, external }) {
   const url = coverUrl(s.cover_path);
   const body = (
     <>
@@ -41,5 +41,6 @@ export default function CourseCard({ s, href, badge, children }) {
       </span>
     </>
   );
+  if (href && external) return <a href={href} className="ccard" target="_blank" rel="noopener noreferrer">{body}</a>;
   return href ? <Link href={href} className="ccard">{body}</Link> : <div className="ccard">{body}</div>;
 }
