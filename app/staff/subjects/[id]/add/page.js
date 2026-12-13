@@ -1,0 +1,20 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { requireStaff } from '@/lib/auth';
+import { ReviewForm, MaterialForm } from './Forms';
+
+export default async function AddExtra({ params, searchParams }) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const { sb, user, profile } = await requireStaff();
+  const { data: s } = await sb.from('subjects').select('id, name, teacher_id').eq('id', id).single();
+  if (!s || (profile.role !== 'admin' && s.teacher_id !== user.id)) notFound();
+  const review = sp?.type !== 'material';
+  return (
+    <div className="band"><div className="wrap">
+      <Link className="back" href={`/staff/subjects/${s.id}`} style={{ color: 'var(--mut)' }}>‹ {s.name}</Link>
+      <h2>{review ? 'مراجعة جديدة' : 'كتاب أو بنك أسئلة'}</h2>
+      {review ? <ReviewForm subjectId={s.id} /> : <MaterialForm subjectId={s.id} />}
+    </div></div>
+  );
+}

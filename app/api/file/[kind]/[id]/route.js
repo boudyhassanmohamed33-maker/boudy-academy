@@ -1,0 +1,50 @@
+import { NextResponse } from 'next/server';
+import { getMe } from '@/lib/auth';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { canViewLesson, hasSubjectAccess } from '@/lib/access';
+import { parseDriveFile, driveFileUrl } from '@/lib/video';
+
+// Every PDF / book / photo goes through here. After the access check the student gets either
+// the Google Drive link the teacher saved, or a 10-minute link to the file in the private bucket.
+export async function GET(_req, { params }) {
+  const { kind, id } = await params;
+  const { user, profile } = await getMe();
+  if (!user || !profile || profile.blocked) return new NextResponse('Not found', { status: 404 });
+  const ad = supabaseAdmin();
+  const staff = ['teacher', 'admin'].includes(profile.role);
+  let bucket = 'content', path = null, ok = false, link = null;
+
+  if (kind === 'lesson-pdf' || kind === 'lesson-sol') {
+    const { data: l } = await ad.from('lessons').select('id, pdf_path, solution_path').eq('id', id).single();
+    const { data: lv } = await ad.from('lesson_videos').select('pdf_url, solution_pdf_url').eq('lesson_id', id).maybeSingle();
+    path = kind === 'lesson-pdf' ? l?.pdf_path : l?.solution_path;
+    link = kind === 'lesson-pdf' ? lv?.pdf_url : lv?.solution_pdf_url;
+    ok = !!l && (await canViewLesson(user.id, l.id));
+  } else if (kind === 'review') {
+    const { data: r } = await ad.from('reviews').select('subject_id, pdf_path').eq('id', id).single();
+    const { data: rv } = await ad.from('review_videos').select('pdf_url').eq('review_id', id).maybeSingle();
+    path = r?.pdf_path; link = rv?.pdf_url; ok = !!r && (await hasSubjectAccess(user.id, r.subject_id));
+  } else if (kind === 'material') {
+    const { data: m } = await ad.from('materials').select('subject_id, file_path').eq('id', id).single();
+    const { data: ml } = await ad.from('material_links').select('file_url').eq('material_id', id).maybeSingle();
+    path = m?.file_path; link = ml?.file_url; ok = !!m && (await hasSubjectAccess(user.id, m.subject_id));
+  } else if (kind === 'question') {
+    const { data: q } = await ad.from('questions').select('student_id, image_path').eq('id', id).single();
+    bucket = 'questions'; path = q?.image_path; ok = !!q && (staff || q.student_id === user.id);
+  } else if (kind === 'answer') {
+    const { data: a } = await ad.from('answers').select('media_path, questions(student_id)').eq('id', id).single();
+    bucket = 'answers'; path = a?.media_path; ok = !!a && (staff || a.questions?.student_id === user.id);
+  } else if (kind === 'receipt') {
+    // transfer screenshot: the student who sent it, or the subject's own teacher / the admin
+    const { data: p } = await ad.from('payments').select('student_id, receipt_path, subjects(teacher_id)').eq('id', id).single();
+    bucket = 'receipts'; path = p?.receipt_path;
+    ok = !!p && (p.student_id === user.id || profile.role === 'admin' || (staff && p.subjects?.teacher_id === user.id));
+  }
+  if (!ok) return new NextResponse('Not found', { status: 404 });
+  const driveId = link ? parseDriveFile(link) : null;
+  if (driveId) return NextResponse.redirect(driveFileUrl(driveId), { headers: { 'Cache-Control': 'no-store' } });
+  if (!path) return new NextResponse('Not found', { status: 404 });
+  const { data, error } = await ad.storage.from(bucket).createSignedUrl(path, 600);
+  if (error || !data?.signedUrl) return new NextResponse('Not found', { status: 404 });
+  return NextResponse.redirect(data.signedUrl, { headers: { 'Cache-Control': 'no-store' } });
+}
