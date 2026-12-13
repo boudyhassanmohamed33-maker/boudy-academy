@@ -22,7 +22,7 @@ export default async function Prints({ searchParams }) {
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <h2>{t('Print requests', 'طلبات الطباعة')}</h2>
       <p className="small mut">{t('Printing is closed by default. A student asks for one PDF file, and approving opens printing for that file only. Every printed page carries their student code. You can take it back at any time.',
-        'الطباعة مقفولة افتراضيًا. الطالب يطلب ملف PDF معين، وموافقتك تفتح الطباعة للملف ده بس. كل صفحة مطبوعة عليها كود الطالب، وتقدر تسحب الإذن في أي وقت.')}</p>
+        'الطباعة مغلقة افتراضيًا. موافقتك تتيح طباعة الملف المطلوب فقط، وتحمل كل صفحة كود الطالب. يمكنك سحب الإذن في أي وقت.')}</p>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0 16px', flexWrap: 'wrap' }}>
         {tabs.map(([k, l]) => <Link key={k} className={`btn sm ${show === k ? '' : 'ghost'}`} href={k === 'pending' ? '/staff/prints' : `/staff/prints?show=${k}`}>{l}</Link>)}
       </div>

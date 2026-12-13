@@ -19,7 +19,13 @@ export async function createExam(_p, fd) {
   if (!title) return { error: 'Give the exam a title.' };
   const { data: own } = await sb.rpc('owns_subject', { sid: subject_id });
   if (own !== true) return { error: 'This course is not assigned to you.' };
-  const { data, error } = await sb.from('exams').insert({ subject_id, title }).select('id').single();
+  // optional: the lecture this exam belongs to (school students take it before the next lecture)
+  let lesson_id = id(fd, 'lesson_id');
+  if (lesson_id) {
+    const { data: l } = await sb.from('lessons').select('subject_id').eq('id', lesson_id).maybeSingle();
+    if (l?.subject_id !== subject_id) lesson_id = null;
+  }
+  const { data, error } = await sb.from('exams').insert({ subject_id, title, lesson_id }).select('id').single();
   if (error) return { error: 'Could not create the exam: ' + error.message };
   redirect(`/staff/exams/${data.id}?ok=new`);
 }
@@ -41,8 +47,16 @@ export async function saveExam(_p, fd) {
     const { count } = await sb.from('exam_questions').select('id', { count: 'exact', head: true }).eq('exam_id', exam);
     if (!count) return { error: 'Add at least one question before opening the exam to students.' };
   }
+  let lesson_id = id(fd, 'lesson_id');
+  if (lesson_id) {
+    const [{ data: l }, { data: ex }] = await Promise.all([
+      sb.from('lessons').select('subject_id').eq('id', lesson_id).maybeSingle(),
+      sb.from('exams').select('subject_id').eq('id', exam).maybeSingle(),
+    ]);
+    if (!l || l.subject_id !== ex?.subject_id) lesson_id = null;
+  }
   const { error } = await sb.from('exams').update({
-    title, instructions: s(fd, 'instructions', 2000) || null, opens_at, closes_at, duration_min, published,
+    lesson_id, title, instructions: s(fd, 'instructions', 2000) || null, opens_at, closes_at, duration_min, published,
     anti_cheat: fd.get('anti_cheat') === 'on', show_answers: fd.get('show_answers') === 'on',
   }).eq('id', exam);
   if (error) return { error: 'Could not save: ' + error.message };

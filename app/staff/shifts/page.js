@@ -25,7 +25,7 @@ export default async function Shifts() {
   return (
     <div className="band"><div className="wrap">
       <h2>{t('Working hours', 'مواعيد العمل')}</h2>
-      <p className="small mut">{t('Cairo time. A science assistant sees and answers student messages only during his hours, and only then gets the alert. Outside them his chat list is empty. An assistant with no hours set can answer at any time. Teachers and the admin always can.', 'بتوقيت القاهرة. المساعد العلمي يشوف رسائل الطلاب ويرد عليها في مواعيده بس، وساعتها بس يوصله التنبيه. بره مواعيده قائمة الرسائل بتكون فاضية. المساعد اللي ملوش مواعيد يقدر يرد في أي وقت. المدرسين والمدير دايمًا.')}</p>
+      <p className="small mut">{t('Cairo time. A science assistant sees and answers student messages only during his hours, and only then gets the alert. Outside them his chat list is empty. An assistant with no hours set can answer at any time. Teachers and the admin always can.', 'بتوقيت القاهرة. يرى المساعد العلمي رسائل الطلاب ويتلقى التنبيهات خلال مواعيده فقط. المساعد بلا مواعيد يرد في أي وقت، وكذلك المدرسون والمدير.')}</p>
       {!people?.length && <div className="panel"><p className="mut" style={{ margin: 0 }}>{t('No science assistants yet. Add one from the Team page.', 'لا يوجد مساعدون علميون بعد. أضف مساعدًا من صفحة الفريق.')}</p></div>}
       <div className="stack">
         {(people || []).map((p) => (

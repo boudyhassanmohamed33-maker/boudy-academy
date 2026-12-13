@@ -26,14 +26,14 @@ export default async function Watch({ params, searchParams }) {
   if (kind === 'item') {
     // an extra video or solution video added under a lesson, review or book
     const { data: it } = await ad.from('content_items').select('*').eq('id', id).maybeSingle();
-    if (!it || !['video', 'solution_video'].includes(it.kind) || !(await canViewItem(user.id, it.id))) notFound();
+    if (!it || !['video', 'solution_video', 'homework_video'].includes(it.kind) || !(await canViewItem(user.id, it.id))) notFound();
     let parent = null;
     if (it.lesson_id) parent = (await ad.from('lessons').select('title, subject_id').eq('id', it.lesson_id).maybeSingle()).data;
     else if (it.review_id) parent = (await ad.from('reviews').select('title, subject_id').eq('id', it.review_id).maybeSingle()).data;
     else if (it.material_id) parent = (await ad.from('materials').select('title, subject_id').eq('id', it.material_id).maybeSingle()).data;
     if (!parent) notFound();
     const { data: v } = await ad.from('content_item_links').select('url').eq('item_id', id).maybeSingle();
-    const label = it.title || (it.kind === 'solution_video' ? tr('Solution video', 'فيديو الحل') : tr('Video', 'فيديو'));
+    const label = it.title || (it.kind === 'solution_video' ? tr('Solution video', 'فيديو الحل') : it.kind === 'homework_video' ? tr('Homework solution video', 'فيديو حل الواجب') : tr('Video', 'فيديو'));
     title = `${parent.title}: ${label}`; subjectId = parent.subject_id; link = v?.url;
   } else if (kind === 'review') {
     const { data: r } = await ad.from('reviews').select('*').eq('id', id).single();

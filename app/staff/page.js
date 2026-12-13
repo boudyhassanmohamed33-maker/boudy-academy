@@ -19,6 +19,7 @@ export default async function StaffHome() {
   if (profile.role === 'assistant') { const { t } = await getT(); return <AssistantHome sb={sb} user={user} profile={profile} t={t} />; }
   const admin = profile.role === 'admin' || profile.role === 'manager';
   const realAdmin = profile.role === 'admin';
+  const teacherRole = profile.role === 'teacher';
   // the admin's last mode is kept: in My teaching his home is /staff/teach
   if (realAdmin && (await getMode()) === 'teach') redirect('/staff/teach');
   const paid = paymentsEnabled();
@@ -76,8 +77,8 @@ export default async function StaffHome() {
             </Link>
             <Link className="bigcard c2" href="/staff/activity">
               <div className="art"><Icon n="team" /></div>
-              <h3>{t('Who did what', 'مين عمل إيه')}</h3>
-              <Ar>نشاط الفريق والردود والرفع</Ar>
+              <h3>{t('Team activity', 'نشاط الفريق')}</h3>
+              <Ar>الردود والرفع ووقت العمل</Ar>
               <span className="go">{t('Open', 'فتح')} {arr}</span>
             </Link>
             <Link className="bigcard c3" href="/staff/students">
@@ -128,6 +129,9 @@ export default async function StaffHome() {
               {realAdmin && <Link className="tile" href="/staff/uploads">{uploads ? <span className="badge">{uploads}</span> : null}<Icon n="task" />{t('Assistant uploads', 'رفع المساعدين')}<small>{uploads ? t(`${uploads} to review`, `${uploads} للمراجعة`) : t('Review and write bonuses', 'المراجعة وكتابة المكافآت')}</small></Link>}
               {realAdmin && <Link className="tile" href="/staff/chats">{waiting ? <span className="badge">{waiting}</span> : null}<Icon n="chat" />{t('All chats', 'كل المحادثات')}<small>{waiting ? t(`${waiting} waiting for a reply`, `${waiting} بانتظار الرد`) : t('Everyone has a reply', 'تم الرد على الجميع')}</small></Link>}
               <Link className="tile" href="/staff/subjects"><Icon n="layers" />{admin ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}<small>{subjects} {t(subjects === 1 ? 'course' : 'courses', 'كورس')}</small></Link>
+              {realAdmin && <Link className="tile" href="/staff/finance"><Icon n="money" />{t('Finances', 'المعاملات المالية')}<small>{t('Teachers and assistants', 'المدرسون والمساعدون')}</small></Link>}
+              {teacherRole && <Link className="tile" href="/staff/submissions"><Icon n="task" />{t('Homework hand-ins', 'تسليمات الواجب')}<small>{t('Check and mark', 'المراجعة والتقييم')}</small></Link>}
+              {teacherRole && <Link className="tile" href="/staff/finance"><Icon n="money" />{t('My earnings', 'أرباحي')}<small>{t('Per course and lesson', 'لكل كورس ودرس')}</small></Link>}
               {!realAdmin && <Link className="tile" href="/staff/exams"><Icon n="exam" />{t('Exams', 'الاختبارات')}<small>{t('Create, open and grade', 'إنشاء وفتح وتصحيح')}</small></Link>}
               {paid && <Link className="tile" href="/staff/payments">{pays ? <span className="badge">{pays}</span> : null}<Icon n="money" />{t('Payments', 'المدفوعات')}<small>{pays ? t(`${pays} awaiting confirmation`, `${pays} بانتظار التأكيد`) : t('Transfer details and requests', 'بيانات التحويل والطلبات')}</small></Link>}
               {realAdmin && <Link className="tile" href="/staff/approvals">{pendingReq ? <span className="badge">{pendingReq}</span> : null}<Icon n="check" />{t('Approvals', 'الموافقات')}<small>{pendingReq ? t(`${pendingReq} waiting for you`, `${pendingReq} بانتظارك`) : t('Admin team requests', 'طلبات فريق الإدارة')}</small></Link>}

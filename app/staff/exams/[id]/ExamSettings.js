@@ -5,7 +5,7 @@ import { saveExam } from '@/app/actions/exams';
 import { useT } from '@/components/LangCtx';
 import DateTimePick from '@/components/DateTimePick';
 
-export default function ExamSettings({ e }) {
+export default function ExamSettings({ e, lessons = [] }) {
   const t = useT();
   const [st, act, pending] = useActionState(saveExam, null);
   return (
@@ -13,6 +13,12 @@ export default function ExamSettings({ e }) {
       <h3 style={{ marginTop: 0 }}>{t('Settings', 'الإعدادات')}</h3>
       <input type="hidden" name="id" value={e.id} />
       <label className="f">{t('Title', 'العنوان')}<input name="title" required maxLength={120} defaultValue={e.title} /><Ar>عنوان الامتحان</Ar></label>
+      <label className="f">{t('Lesson', 'الدرس')}{' '}<small>{t('Optional', 'اختياري')}</small>
+        <select name="lesson_id" defaultValue={e.lesson_id || ''}>
+          <option value="">{t('Not linked to a lesson', 'غير مرتبط بدرس')}</option>
+          {lessons.map((l) => <option key={l.id} value={l.id}>{l.position}. {l.title}</option>)}
+        </select>
+        <Ar>طلاب المدارس يؤدون امتحان الدرس قبل فتح الدرس التالي</Ar></label>
       <label className="f">{t('Instructions', 'التعليمات')}{' '}<small>{t('Optional', 'اختياري')}</small><textarea name="instructions" rows={3} maxLength={2000} defaultValue={e.instructions || ''} /><Ar>تعليمات تظهر للطالب قبل البدء</Ar></label>
       <div className="row2">
         <label className="f">{t('Opens', 'يفتح')}{' '}<small>{t('Cairo time', 'بتوقيت القاهرة')}</small><DateTimePick name="opens_at" defaultValue={e.opens_local} /><Ar>موعد فتح الامتحان</Ar></label>

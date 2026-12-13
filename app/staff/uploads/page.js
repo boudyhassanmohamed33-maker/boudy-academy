@@ -25,7 +25,7 @@ export default async function Uploads({ searchParams }) {
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <h2>{t('Assistant uploads', 'رفع المساعدين')}</h2>
       <p className="small mut">{t('When you switch on uploads for a science assistant, each lecture PDF, solution PDF or solution video they add comes here. Open it, check the quality, then write the bonus it deserves (any amount) or press No bonus. A bonus goes straight into their pay, and they see what you wrote.',
-        'لما تفعّل الرفع لمساعد علمي، كل PDF محاضرة أو PDF حل أو فيديو حل يضيفه بيوصل هنا. افتحه وشوف جودته، واكتب المكافأة اللي يستاهلها (أي مبلغ) أو اختار «بدون مكافأة». المكافأة بتتضاف على حسابه علطول، وهو بيشوف اللي كتبته.')}</p>
+        'يظهر هنا كل ملف أو فيديو يرفعه مساعد علمي. راجعه، ثم حدد المكافأة أو اختر «بدون مكافأة». تُضاف المكافأة إلى حسابه فورًا.')}</p>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0 16px', flexWrap: 'wrap' }}>
         <Link className={`btn sm ${done ? 'ghost' : ''}`} href="/staff/uploads">{t('Waiting', 'في الانتظار')}</Link>
         <Link className={`btn sm ${done ? '' : 'ghost'}`} href="/staff/uploads?show=done">{t('Reviewed', 'تمت مراجعتها')}</Link>

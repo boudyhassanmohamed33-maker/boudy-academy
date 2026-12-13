@@ -67,7 +67,7 @@ export default async function StaffSubjects({ searchParams }) {
       {OK[sp?.ok] && <p className="okmsg">{t(...OK[sp.ok])}</p>}
       {!open && (
         !ordered.length ? (
-          <div className="empty" style={{ marginTop: 18 }}><div className="em">📚</div><h3>{mineOnly ? t('No courses of your own yet', 'لا توجد كورسات تشرحها بنفسك بعد') : t('No courses yet', 'لا توجد كورسات بعد')}</h3>{mineOnly ? <p className="mut">{t('A course counts as yours when you are its teacher and no other teacher is linked to it.', 'الكورس يُحسب لك لما تكون أنت مدرسه ومفيش مدرس تاني مربوط بيه.')}</p> : admin ? <Link className="btn big" href="/staff/subjects/new">{t('Add a course', 'إضافة كورس')}</Link> : <p className="mut">{t('Courses are assigned by the admin.', 'المدير هو من يسند الكورسات.')}</p>}</div>
+          <div className="empty" style={{ marginTop: 18 }}><div className="em">📚</div><h3>{mineOnly ? t('No courses of your own yet', 'لا توجد كورسات تشرحها بنفسك بعد') : t('No courses yet', 'لا توجد كورسات بعد')}</h3>{mineOnly ? <p className="mut">{t('A course counts as yours when you are its teacher and no other teacher is linked to it.', 'يُحسب الكورس لك إذا كنت مدرسه ولم يُربط به مدرس آخر.')}</p> : admin ? <Link className="btn big" href="/staff/subjects/new">{t('Add a course', 'إضافة كورس')}</Link> : <p className="mut">{t('Courses are assigned by the admin.', 'المدير هو من يسند الكورسات.')}</p>}</div>
         ) : (
           <div className="tracklist">
             {ordered.map((g) => (

@@ -1198,3 +1198,32 @@ body:has(.btabs) .install .iarrow{display:none}
 .feed{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .feed li{padding:8px 10px;border-radius:10px;background:var(--soft)}
 .teachcards .num{font-size:28px}
+/* round 18: My teaching */
+.teachhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.teachhead .modesw.inpage{margin:0}
+.minicounts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:16px}
+.minicounts a{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink);background:var(--soft)}
+.minicounts a b{font-size:24px;line-height:1.1}
+.minicounts a span{font-size:13px;color:var(--mut)}
+.minicounts a.add{background:var(--or);border-color:var(--or)}
+.minicounts a.add b,.minicounts a.add span{color:#fff}
+.pinlist{display:grid;gap:8px;margin-top:8px}
+.pinrow{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;flex-wrap:wrap}
+.pinrow .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:800;flex:0 0 auto}
+.pinrow .body{flex:1 1 220px;min-width:0;display:flex;flex-direction:column}
+.pinrow .acts{display:flex;gap:6px;flex-wrap:wrap}
+.pinrow .acts form{margin:0}
+.slotrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.slotrow:first-of-type{border-top:0}
+.slotrow .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.slotrow .acts form{margin:0}
+/* round 18: finances */
+.shareform{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
+.shareform input{width:90px;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.finsum{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:14px 0}
+.finsum div{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.finsum b{display:block;font-size:20px}
+.finsum span{font-size:13px;color:var(--mut)}
+.finteacher{margin-top:14px}
+.finteacher .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.finteacher details{margin-top:8px}

@@ -32,7 +32,7 @@ export default async function SubjectPage({ params, searchParams }) {
   const ad = supabaseAdmin();
   const [{ data: teacher }, { data: lessons }, { data: reviews }, { data: mats }, acc] = await Promise.all([
     subjectTeacher(ad, s),
-    sb.from('lessons').select('id, position, title, description, duration_min, bunny_video_id, solution_video_id, pdf_path, solution_path, free_preview, price, discount_on, discount_price').eq('subject_id', id).order('position'),
+    sb.from('lessons').select('id, position, title, description, duration_min, bunny_video_id, solution_video_id, pdf_path, solution_path, free_preview, price, discount_on, discount_price, ask_submit').eq('subject_id', id).order('position'),
     sb.from('reviews').select('id, kind, title, bunny_video_id, pdf_path, free, price, discount_on, discount_price, position').eq('subject_id', id).order('position').order('created_at'),
     sb.from('materials').select('id, kind, title, file_path').eq('subject_id', id).order('created_at'),
     accessState(user.id, id),
@@ -75,6 +75,23 @@ export default async function SubjectPage({ params, searchParams }) {
   const extrasOpen = acc.subjectOpen;
   const showTabs = acc.subjOv !== 'locked' && (acc.subjectOpen || !paid);
   const revOf = (k) => (reviews || []).filter((r) => r.kind === k);
+  // school tracks: each lecture's exam comes before the next lecture; work can be handed in on every lecture
+  const lessonIds = (lessons || []).map((l) => l.id);
+  const [{ data: uniRow }, { data: lexams }] = await Promise.all([
+    ad.from('universities').select('kind').eq('id', s.university_id).maybeSingle(),
+    lessonIds.length ? ad.from('exams').select('id, title, lesson_id, closes_at').eq('published', true).in('lesson_id', lessonIds) : { data: [] },
+  ]);
+  const school = ['school', 'prep'].includes(uniRow?.kind);
+  const { data: myAtt } = lexams?.length ? await ad.from('exam_attempts').select('exam_id, status').eq('student_id', user.id).in('exam_id', lexams.map((e) => e.id)) : { data: [] };
+  const doneEx = new Set((myAtt || []).filter((a) => a.status !== 'in_progress').map((a) => a.exam_id));
+  const examsOf = (lexams || []).reduce((m, e) => { (m[e.lesson_id] ||= []).push(e); return m; }, {});
+  const pos = Object.fromEntries((lessons || []).map((l) => [l.id, l.position]));
+  // the earlier lecture whose exam is still to be taken (school only; a closed exam does not block)
+  const blockOf = (l) => {
+    if (!school || acc.staff) return null;
+    const waiting = (lexams || []).filter((e) => pos[e.lesson_id] < l.position && !doneEx.has(e.id) && !(e.closes_at && new Date(e.closes_at) < new Date()));
+    return waiting.sort((a, b) => pos[b.lesson_id] - pos[a.lesson_id])[0] || null;
+  };
   const openCount = (lessons || []).filter((l) => acc.lessonOpen(l)).length;
 
   return (
@@ -169,7 +186,8 @@ export default async function SubjectPage({ params, searchParams }) {
             <div>
               {!lessons?.length && <p className="mut">{t('No lessons yet.', 'لا توجد شروحات بعد.')}</p>}
               {(lessons || []).map((l, i) => {
-                const open = acc.lessonOpen(l);
+                const block = acc.lessonOpen(l) ? blockOf(l) : null;
+                const open = acc.lessonOpen(l) && !block;
                 return (
                   <div className="lesson" key={l.id}>
                     <div className="n">{i + 1}</div>
@@ -180,13 +198,16 @@ export default async function SubjectPage({ params, searchParams }) {
                       <div className="d">{fmtDur(l.duration_min, lang)}{l.description ? ` · ${l.description}` : ''}</div>
                     </div>
                     <div className="res">
-                      {!open ? <><Lock />{!paid && (acc.subjectOpen || Number(l.price) > 0) && <AskOpen name={`${s.name}: ${l.title}`} kind="lesson" />}</> : (
+                      {block ? <><span className="tag lockred">🔒 {t('Take the previous lesson\'s exam first', 'امتحن الحصة السابقة أولًا')}</span><Link href={`/exams/${block.id}`}>📝 {block.title}</Link></>
+                        : !open ? <><Lock />{!paid && (acc.subjectOpen || Number(l.price) > 0) && <AskOpen name={`${s.name}: ${l.title}`} kind="lesson" />}</> : (
                         <>
                           {(vOf[l.id]?.video_url || l.bunny_video_id) && <Link href={`/watch/lesson/${l.id}`}>▶ {t('Lesson', 'الشرح')}</Link>}
                           {(l.pdf_path || vOf[l.id]?.pdf_url) && <a href={`/read/lesson-pdf/${l.id}`}>{t('Lesson PDF', 'ملف الشرح PDF')}</a>}
                           {(l.solution_path || vOf[l.id]?.solution_pdf_url) && <a href={`/read/lesson-sol/${l.id}`}>{t('Solution', 'الحل')}</a>}
                           {(vOf[l.id]?.solution_url || l.solution_video_id) && <Link href={`/watch/solution/${l.id}`}>▶ {t('Solution video', 'فيديو الحل')}</Link>}
                           <Items of={l.id} />
+                          {(examsOf[l.id] || []).map((e) => <Link key={e.id} href={`/exams/${e.id}`}>📝 {e.title}{doneEx.has(e.id) ? ' ✓' : ''}</Link>)}
+                          {(school || l.ask_submit) && <Link href={`/lesson/${l.id}/submit`}>📤 {t('Hand in', 'التسليم')}</Link>}
                         </>
                       )}
                     </div>

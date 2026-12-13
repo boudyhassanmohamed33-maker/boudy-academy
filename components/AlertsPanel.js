@@ -17,14 +17,14 @@ export default function AlertsPanel() {
       <p className="small mut" style={{ marginTop: 0 }}>
         {push
           ? t('When a student writes, you get a notification on this phone or computer, even when the site is closed. With the site open you also hear a sound.',
-            'لما طالب يكتب، يوصلك إشعار على الموبايل أو الكمبيوتر ده حتى لو الموقع مقفول، ولو الموقع مفتوح هتسمع صوت كمان.')
+            'عند وصول رسالة من طالب يصلك إشعار على هذا الجهاز حتى لو كان الموقع مغلقًا، مع صوت إذا كان مفتوحًا.')
           : t('When a student writes, you hear a sound and get a notification on this phone or computer, as long as the site is open in a tab (it can be in the background).',
-            'لما طالب يكتب، هتسمع صوت ويوصلك إشعار على الموبايل أو الكمبيوتر ده، طول ما الموقع مفتوح في أي تاب (حتى لو في الخلفية).')}
+            'عند وصول رسالة من طالب يصلك صوت وإشعار على هذا الجهاز ما دام الموقع مفتوحًا في أي نافذة.')}
       </p>
       {st === 'granted' && <p className="okmsg" style={{ margin: '0 0 10px' }}>{t('Alerts are on.', 'التنبيهات مفعّلة.')}</p>}
-      {st === 'denied' && <p className="err" style={{ margin: '0 0 10px' }}>{t('Alerts are blocked in this browser. Open the site settings in the browser (the lock next to the address) and allow Notifications.', 'التنبيهات مقفولة في المتصفح. افتح إعدادات الموقع من القفل جنب العنوان واسمح بالإشعارات.')}</p>}
-      {st === 'unsupported' && <p className="small mut" style={{ margin: '0 0 10px' }}>{t('This browser cannot show notifications; you will still hear the sound. On iPhone, add the site to the Home Screen first.', 'المتصفح ده مش بيعرض إشعارات، بس هتسمع الصوت. على الآيفون ضيف الموقع للشاشة الرئيسية الأول.')}</p>}
-      {iosHint && <p className="small mut" style={{ margin: '0 0 10px' }}>{t('iPhone: add the site to your Home Screen first (Safari Share → Add to Home Screen), open it from there, then turn on alerts.', 'آيفون: ضيف الموقع للشاشة الرئيسية الأول (زر المشاركة في Safari ← إضافة إلى الشاشة الرئيسية)، افتحه من هناك، وبعدين فعّل التنبيهات.')}</p>}
+      {st === 'denied' && <p className="err" style={{ margin: '0 0 10px' }}>{t('Alerts are blocked in this browser. Open the site settings in the browser (the lock next to the address) and allow Notifications.', 'التنبيهات محظورة في هذا المتصفح. افتح إعدادات الموقع من رمز القفل بجوار العنوان واسمح بالإشعارات.')}</p>}
+      {st === 'unsupported' && <p className="small mut" style={{ margin: '0 0 10px' }}>{t('This browser cannot show notifications; you will still hear the sound. On iPhone, add the site to the Home Screen first.', 'هذا المتصفح لا يعرض الإشعارات، لكن سيعمل الصوت. على آيفون أضف الموقع إلى الشاشة الرئيسية أولًا.')}</p>}
+      {iosHint && <p className="small mut" style={{ margin: '0 0 10px' }}>{t('iPhone: add the site to your Home Screen first (Safari Share → Add to Home Screen), open it from there, then turn on alerts.', 'آيفون: أضف الموقع إلى الشاشة الرئيسية أولًا (زر المشاركة في Safari ← إضافة إلى الشاشة الرئيسية)، وافتحه من هناك، ثم فعّل التنبيهات.')}</p>}
       <div className="acts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {st === 'default' && <button type="button" className="btn" onClick={async () => setSt(await enablePush())}>{t('Turn on alerts', 'تفعيل التنبيهات')}</button>}
         <button type="button" className="btn ghost" onClick={test}>{t('Try the sound', 'جرّب الصوت')}</button>

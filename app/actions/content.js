@@ -11,11 +11,11 @@ import { priceFields } from '@/lib/price';
 // course's teacher (or the admin) can change them.
 
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
-const VIDEO_KINDS = ['video', 'solution_video'];
-const PDF_KINDS = ['sheet', 'solution_pdf', 'questions', 'answers'];
+const VIDEO_KINDS = ['video', 'solution_video', 'homework_video'];
+const PDF_KINDS = ['sheet', 'solution_pdf', 'questions', 'answers', 'homework', 'homework_solution'];
 const PARENT = { lesson: ['lessons', 'lesson_id'], review: ['reviews', 'review_id'], material: ['materials', 'material_id'] };
 const KIND_FOR = {
-  lesson: ['video', 'sheet', 'solution_pdf', 'solution_video'],
+  lesson: ['video', 'sheet', 'homework', 'homework_solution', 'homework_video', 'solution_pdf', 'solution_video'],
   review: ['video', 'sheet', 'questions', 'answers', 'solution_video', 'solution_pdf'],
   material: ['sheet', 'video', 'solution_pdf', 'solution_video'],
 };

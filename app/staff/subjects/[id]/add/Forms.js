@@ -6,12 +6,13 @@ import { FileField } from '@/components/Uploaders';
 import { useT } from '@/components/LangCtx';
 import { PriceInputs } from '@/app/staff/content/ReviewEditForm';
 
-export function ReviewForm({ subjectId }) {
+export function ReviewForm({ subjectId, lesson }) {
   const t = useT();
   const [st, act, pending] = useActionState(saveReview, null);
   return (
     <form action={act} className="panel wiz">
       <input type="hidden" name="subject_id" value={subjectId} />
+      {lesson && <><input type="hidden" name="lesson_id" value={lesson.id} /><p className="small"><b>{t('Lesson', 'الدرس')}:</b> {lesson.title}</p></>}
       <div className="f" style={{ fontWeight: 700 }}>{t('Review type', 'نوع المراجعة')}
         <div className="opts">
           <label><input type="radio" name="kind" value="quiz" defaultChecked />{' '}{t('Quiz', 'كويز')}</label>

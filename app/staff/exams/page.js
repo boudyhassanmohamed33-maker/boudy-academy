@@ -20,12 +20,14 @@ export default async function StaffExams({ searchParams }) {
   let q = sb.from('exams').select('id, title, subject_id, published, opens_at, closes_at, duration_min, anti_cheat, created_at, exam_questions(count), exam_attempts(status)').order('created_at', { ascending: false });
   if (only) q = q.eq('subject_id', only.id);
   const { data: exams } = await q;
+  const lessonId = /^[0-9a-f-]{36}$/i.test(String(sp?.lesson || '')) ? sp.lesson : null;
+  const { data: lesson } = only && lessonId ? await sb.from('lessons').select('id, title, subject_id').eq('id', lessonId).eq('subject_id', only.id).maybeSingle() : { data: null };
   const subjName = Object.fromEntries((subs || []).map((x) => [x.id, `${x.name} · ${trackName(x.universities, t) || ''}`]));
   const now = Date.now();
   return (
     <div className="band"><div className={edit ? 'wrap two' : 'wrap'}>
       <div>
-        <h2>Exams{only ? `: ${only.name}` : ''}</h2>
+        <h2>{t('Exams', 'الاختبارات')}{only ? `: ${only.name}` : ''}</h2>
         {only && <p><Link href="/staff/exams">{t('‹ All courses', '‹ كل الكورسات')}</Link></p>}
         {!exams?.length ? <div className="empty"><h3>{t('No exams yet', 'لا توجد اختبارات بعد')}</h3><p className="mut">{edit ? t('Create one with the form, then add the questions.', 'أنشئ اختبارًا من النموذج، ثم أضف الأسئلة.') : t('Exams of your courses show here when the teacher adds them.', 'تظهر هنا اختبارات كورساتك عندما يضيفها المدرس.')}</p></div> : (
           <div className="exlist">
@@ -37,14 +39,14 @@ export default async function StaffExams({ searchParams }) {
                 <div className="exrow" key={e.id}>
                   <span>
                     <h3>{e.title}</h3>
-                    <span className="small mut">{subjName[e.subject_id] || ''} · {e.exam_questions?.[0]?.count || 0} questions{e.duration_min ? ` · ${e.duration_min} min` : ''}</span>
+                    <span className="small mut">{subjName[e.subject_id] || ''} · {e.exam_questions?.[0]?.count || 0} {t('questions', 'سؤال')}{e.duration_min ? ` · ${e.duration_min} ${t('min', 'دقيقة')}` : ''}</span>
                   </span>
                   <span className="meta">
                     <span className={`tag ${st.c}`}>{st.t}</span>
                     {e.anti_cheat && <span className="tag">{t('Anti-cheat on', 'منع الغش مفعّل')}</span>}
-                    {toGrade > 0 && <span className="tag or">{toGrade} to grade</span>}
+                    {toGrade > 0 && <span className="tag or">{toGrade} {t('to grade', 'للتصحيح')}</span>}
                     {edit && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/exams/${e.id}`}>{t('Edit', 'تعديل')}</Link>}
-                    <Link className="btn sm dark" href={`/staff/exams/${e.id}/results`}>Results ({done})</Link>
+                    <Link className="btn sm dark" href={`/staff/exams/${e.id}/results`}>{t('Results', 'النتائج')} ({done})</Link>
                   </span>
                 </div>
               );
@@ -53,7 +55,7 @@ export default async function StaffExams({ searchParams }) {
         )}
       </div>
       {edit && <div>
-        <NewExam subjects={(subs || []).map((x) => ({ id: x.id, label: subjName[x.id] }))} pick={only?.id || ''} />
+        <NewExam subjects={(subs || []).map((x) => ({ id: x.id, label: subjName[x.id] }))} pick={only?.id || ''} lesson={lesson || null} />
       </div>}
     </div></div>
   );

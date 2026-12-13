@@ -22,10 +22,11 @@ export default async function EditExam({ params, searchParams }) {
   const sp = await searchParams;
   const { data: e } = await sb.from('exams').select('*, subjects(name, universities(name, kind))').eq('id', id).maybeSingle();
   if (!e) notFound();
-  const [{ data: qs }, { data: keys }, { count: started }] = await Promise.all([
+  const [{ data: qs }, { data: keys }, { count: started }, { data: lessons }] = await Promise.all([
     sb.from('exam_questions').select('*').eq('exam_id', id).order('position').order('id'),
     sb.from('exam_keys').select('question_id, correct, exam_questions!inner(exam_id)').eq('exam_questions.exam_id', id),
     sb.from('exam_attempts').select('id', { count: 'exact', head: true }).eq('exam_id', id),
+    sb.from('lessons').select('id, title, position').eq('subject_id', e.subject_id).order('position'),
   ]);
   const key = Object.fromEntries((keys || []).map((k) => [k.question_id, k.correct]));
   const qids = (qs || []).map((q) => q.id);
@@ -77,7 +78,7 @@ export default async function EditExam({ params, searchParams }) {
           <AddQuestion examId={id} />
         </div>
         <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
-          <ExamSettings e={{ ...e, opens_local: isoToCairo(e.opens_at), closes_local: isoToCairo(e.closes_at) }} />
+          <ExamSettings e={{ ...e, opens_local: isoToCairo(e.opens_at), closes_local: isoToCairo(e.closes_at) }} lessons={lessons || []} />
           <form action={deleteExam} className="panel">
             <input type="hidden" name="id" value={id} />
             <p className="small mut" style={{ marginTop: 0 }}>{t('Deleting the exam also deletes every student answer and grade in it.', 'حذف الاختبار يحذف أيضًا كل إجابات الطلاب ودرجاتهم فيه.')}</p>

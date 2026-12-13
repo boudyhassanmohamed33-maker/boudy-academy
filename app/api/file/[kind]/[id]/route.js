@@ -8,6 +8,7 @@ import { READER_KINDS } from '@/lib/files';
 // Every PDF / book / photo goes through here. After the access check the student gets either
 // the Google Drive link the teacher saved, or a 10-minute link to the file in the private bucket.
 export async function GET(_req, { params }) {
+  if (!/^[0-9a-f-]{36}$/i.test(String((await params).id))) return new NextResponse('Not found', { status: 404 });
   const { kind, id } = await params;
   const { sb, user, profile } = await getMe();
   if (!user || !profile || profile.blocked) return new NextResponse('Not found', { status: 404 });
@@ -48,6 +49,11 @@ export async function GET(_req, { params }) {
     // chat photo / voice note: read with the user's own rights, so the database decides who may see it
     const { data: m } = await sb.from('chat_messages').select('file_path').eq('id', id).maybeSingle();
     bucket = 'chats'; path = m?.file_path; ok = !!m?.file_path;
+  } else if (kind === 'submission') {
+    // a homework hand-in file: read with the user's own rights (the student, the course's teacher or a grader)
+    const { data: s } = await sb.from('lesson_submissions').select('files').eq('id', id).maybeSingle();
+    const i = Number(new URL(_req.url).searchParams.get('i') || 0);
+    bucket = 'submissions'; path = Number.isInteger(i) && i >= 0 ? s?.files?.[i] : null; ok = !!path;
   } else if (kind === 'avatar') {
     // profile photo: read with the user's own rights, so only the person, the admin,
     // and team members who work with that student get it

@@ -115,9 +115,15 @@ export async function saveReview(_p, fd) {
   const kind = ['quiz', 'mid', 'final'].includes(fd.get('kind')) ? fd.get('kind') : 'quiz';
   const title = str(fd, 'title', 200);
   if (!title) return { error: 'Enter a review title.' };
+  // optional: the lecture this review belongs to
+  let lesson_id = /^[0-9a-f-]{36}$/i.test(String(fd.get('lesson_id') || '')) ? String(fd.get('lesson_id')) : null;
+  if (lesson_id) {
+    const { data: l } = await sb.from('lessons').select('subject_id').eq('id', lesson_id).maybeSingle();
+    if (l?.subject_id !== subject_id) lesson_id = null;
+  }
   const { data: last } = await sb.from('reviews').select('position').eq('subject_id', subject_id).order('position', { ascending: false }).limit(1);
   const { data, error } = await sb.from('reviews')
-    .insert({ subject_id, kind, title, free: fd.get('free') === 'on', position: (last?.[0]?.position || 0) + 1, ...priceFields(fd) })
+    .insert({ subject_id, lesson_id, kind, title, free: fd.get('free') === 'on', position: (last?.[0]?.position || 0) + 1, ...priceFields(fd) })
     .select('id').single();
   if (error) return { error: 'Could not save: ' + error.message };
   revalidatePath('/staff', 'layout');

@@ -6,7 +6,7 @@ import { roleLabel } from '@/lib/roles';
 import Avatar from '@/components/Avatar';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Who did what' };
+export const metadata = { title: 'Team activity' };
 
 const DAYS = [7, 30];
 
@@ -45,8 +45,8 @@ export default async function Activity({ searchParams }) {
   ].filter((x) => x.at && name[x.who]).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60);
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 1000 }}>
-      <h2>{t('Who did what', 'مين عمل إيه')}</h2>
-      <p className="small mut">{t('Your team over the last days: time on the site, replies to students, late replies, sessions closed with no reply, uploads and change requests.', 'فريقك في آخر أيام: الوقت على الموقع، الردود على الطلاب، الردود المتأخرة، الجلسات اللي اتقفلت من غير رد، الرفع، وطلبات التعديل.')}</p>
+      <h2>{t('Team activity', 'نشاط الفريق')}</h2>
+      <p className="small mut">{t('Time active, replies, late replies, sessions closed without a reply, uploads and change requests.', 'وقت العمل، الردود، الردود المتأخرة، الجلسات المغلقة دون رد، الرفع، وطلبات التعديل.')}</p>
       <p className="seg" style={{ display: 'inline-flex', margin: '6px 0 14px' }}>
         {DAYS.map((d) => <Link key={d} href={`/staff/activity?d=${d}`} className={d === days ? 'on' : ''} style={{ padding: '6px 12px', textDecoration: 'none' }}>{t(`Last ${d} days`, d === 7 ? 'آخر 7 أيام' : 'آخر 30 يومًا')}</Link>)}
       </p>
