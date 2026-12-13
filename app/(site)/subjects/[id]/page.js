@@ -11,6 +11,7 @@ import { Wm, Seal } from '@/components/Marks';
 import PriceTag, { FeeStatus } from '@/components/PriceTag';
 import { fmtEGP, fmtDur, initials, termPrice, kindName, cairoDate } from '@/lib/util';
 import { getT } from '@/lib/lang';
+import { firstWhatsApp, waLink, openCourseText } from '@/lib/support';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,7 @@ export default async function SubjectPage({ params, searchParams }) {
     sb.from('materials').select('id, kind, title, file_path').eq('subject_id', id).order('created_at'),
     accessState(user.id, id),
   ]);
+  const whats = !paid && !acc.subjectOpen ? await firstWhatsApp(sb) : null;
   // which lessons / reviews have a video (read on the server; the links themselves never reach this page)
   const [{ data: lv }, { data: rv }, { data: ml }, { data: paySet }, { data: myPays }, { data: fee }] = await Promise.all([
     ad.from('lesson_videos').select('lesson_id, video_url, solution_url, pdf_url, solution_pdf_url').in('lesson_id', (lessons || []).map((l) => l.id)),
@@ -61,7 +63,7 @@ export default async function SubjectPage({ params, searchParams }) {
         <Wm kind="tile" style={{ color: '#fff', opacity: 0.05 }} />
         <Seal style={{ color: '#fc7300', opacity: 0.25, width: 150, height: 150, top: -30, left: '4%', transform: 'rotate(-12deg)' }} />
         <div className="wrap">
-          <Link className="back" href="/subjects">{t('‹ All courses', '› كل الكورسات')}</Link>
+          <Link className="back" href="/subjects">{t('‹ All courses', '‹ كل الكورسات')}</Link>
           <div className="row">
             <div className="ic" style={{ background: s.color }}>{initials(s)}</div>
             <div>
@@ -83,10 +85,15 @@ export default async function SubjectPage({ params, searchParams }) {
       <div className="band">
         <div className="wrap">
           {sp?.pay === 'error' && <p className="err">The payment page could not be opened. Please try again later.</p>}
-          {!paid && !acc.subjectOpen && acc.subjOv !== 'locked' && (
+          {!paid && !acc.subjectOpen && (
             <div className="panel">
               <b>🔒 {t('This course is not open to you yet', 'هذا الكورس غير متاح لك بعد')}</b><br />
               <span className="small">{t('Access is granted to your account email:', 'يتم فتح الكورس على البريد الإلكتروني لحسابك:')} <b dir="ltr">{profile?.email}</b></span>
+              <p style={{ margin: '10px 0 0' }}>
+                {whats
+                  ? <a className="btn sm walock" href={waLink(whats, openCourseText(lang, s.name, profile?.student_code))} target="_blank" rel="noopener noreferrer">{t('Ask support on WhatsApp to open it', 'اطلب فتحه من الدعم على واتساب')}</a>
+                  : <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/support">{t('Contact us to open it', 'تواصل معنا لفتحه')}</Link>}
+              </p>
             </div>
           )}
           {acc.subjectOpen && profile?.role === 'student' && (

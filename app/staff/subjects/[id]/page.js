@@ -11,17 +11,19 @@ import { fmtDur, KIND } from '@/lib/util';
 import ConfirmButton from '@/components/Confirm';
 import CoverUpload from '@/components/CoverUpload';
 import { coverUrl } from '@/components/CourseCard';
+import { getT } from '@/lib/lang';
 
-const OK = { lesson: 'Lesson added.', edit: 'Changes saved.', review: 'Review added.', material: 'File added.' };
+const OK = { lesson: ['Lesson added.', 'تمت إضافة الدرس.'], edit: ['Changes saved.', 'تم حفظ التغييرات.'], review: ['Review added.', 'تمت إضافة المراجعة.'], material: ['File added.', 'تمت إضافة الملف.'] };
 const Del = ({ type, id }) => (
-  <form action={deleteItem}><input type="hidden" name="type" value={type} /><input type="hidden" name="id" value={id} /><ConfirmButton>Delete</ConfirmButton></form>
+  <form action={deleteItem}><input type="hidden" name="type" value={type} /><input type="hidden" name="id" value={id} /><ConfirmButton /></form>
 );
-const Move = ({ id, dir }) => (
+const Move = ({ id, dir, t }) => (
   <form action={moveLesson}><input type="hidden" name="id" value={id} /><input type="hidden" name="dir" value={dir} />
-    <button className="btn sm ghost" style={{ color: 'var(--ink)', borderWidth: 1 }} aria-label={dir === 'up' ? 'Move up' : 'Move down'}>{dir === 'up' ? '↑' : '↓'}</button></form>
+    <button className="btn sm ghost" style={{ color: 'var(--ink)', borderWidth: 1 }} aria-label={dir === 'up' ? t('Move up', 'تحريك لأعلى') : t('Move down', 'تحريك لأسفل')}>{dir === 'up' ? '↑' : '↓'}</button></form>
 );
 
 export default async function SubjectContent({ params, searchParams }) {
+  const { lang, t } = await getT();
   const { id } = await params;
   const sp = await searchParams;
   const { sb, user, profile } = await requireViewer();
@@ -43,44 +45,44 @@ export default async function SubjectContent({ params, searchParams }) {
   const yes = (x) => (x ? '✓' : '—');
   return (
     <div className="band"><div className="wrap">
-      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ Courses</Link>
+      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>{t('‹ Courses', '‹ الكورسات')}</Link>
       <h2>{s.name} <span className="small mut">· {s.universities?.name}</span></h2>
-      {OK[sp?.ok] && <p className="okmsg">{OK[sp.ok]}</p>}
-      {looker && <p className="small mut">View only. Changes to access, fees and discounts are sent to the admin for approval from the Students page and here.</p>}
+      {OK[sp?.ok] && <p className="okmsg">{t(...OK[sp.ok])}</p>}
+      {looker && <p className="small mut">{t('View only. Changes to access, fees and discounts are sent to the admin for approval from the Students page and here.', 'للاطلاع فقط. التغييرات في الوصول والرسوم والخصومات تُرسل إلى المدير للموافقة من صفحة الطلاب ومن هنا.')}</p>}
       {!looker && (
         <details className="panel" style={{ marginBottom: 16 }} open={!s.cover_path}>
-          <summary><b>Course cover picture</b> <span className="small mut">{s.cover_path ? '· set' : '· not set yet'}</span></summary>
+          <summary><b>{t('Course cover picture', 'صورة غلاف الكورس')}</b> <span className="small mut">{s.cover_path ? '· set' : '· not set yet'}</span></summary>
           <CoverUpload subjectId={s.id} current={coverUrl(s.cover_path)} />
         </details>
       )}
       {(admin || looker) && Number(s.month_price) > 0 && (
         <details className="panel" style={{ marginBottom: 16 }}>
-          <summary><b>Discount</b> <PriceTag s={s} /></summary>
-          <ActForm action={saveDiscount} submit={looker ? 'Send to the admin' : 'Save discount'}>
+          <summary><b>{t('Discount', 'الخصم')}</b> <PriceTag s={s} /></summary>
+          <ActForm action={saveDiscount} submit={looker ? t('Send to the admin', 'إرسال إلى المدير') : t('Save discount', 'حفظ الخصم')}>
             <input type="hidden" name="subject_id" value={s.id} />
             <div className="row2">
-              <label className="f" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" name="discount_on" defaultChecked={!!s.discount_on} /> Discount on</label>
-              <label className="f">Discounted price (EGP)<input type="number" name="discount_price" min="0" step="1" defaultValue={s.discount_price ?? ''} /></label>
+              <label className="f" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" name="discount_on" defaultChecked={!!s.discount_on} />{' '}{t('Discount on', 'تفعيل الخصم')}</label>
+              <label className="f">{t('Discounted price (EGP)', 'السعر بعد الخصم (جنيه)')}<input type="number" name="discount_price" min="0" step="1" defaultValue={s.discount_price ?? ''} /></label>
             </div>
           </ActForm>
         </details>
       )}
       {!looker && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
-        <Link className="btn big" href={`/staff/lesson/new?subject=${s.id}`}>Add lesson</Link>
-        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=review`}>Add review</Link>
-        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=material`}>Add book or question bank</Link>
+        <Link className="btn big" href={`/staff/lesson/new?subject=${s.id}`}>{t('Add lesson', 'إضافة درس')}</Link>
+        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=review`}>{t('Add review', 'إضافة مراجعة')}</Link>
+        <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=material`}>{t('Add book or question bank', 'إضافة كتاب أو بنك أسئلة')}</Link>
       </div>}
 
       <div className="panel">
         <h3>Lessons ({lessons?.length || 0})</h3>
-        {!lessons?.length && <div className="empty"><div className="em">🎬</div><p>No lessons yet.</p></div>}
+        {!lessons?.length && <div className="empty"><div className="em">🎬</div><p>{t('No lessons yet.', 'لا توجد دروس بعد.')}</p></div>}
         {(lessons || []).map((l, i) => (
           <div className="lcard" key={l.id}>
-            <span><b>{i + 1}. {l.title}</b>{l.free_preview && <span className="tag ok"> Free</span>}<br />
+            <span><b>{i + 1}. {l.title}</b>{l.free_preview && <span className="tag ok">{' '}{t('Free', 'مجاني')}</span>}<br />
               <span className="small mut">{fmtDur(l.duration_min) ? `${fmtDur(l.duration_min)} · ` : ''}Video {yes(v[l.id]?.video_url || l.bunny_video_id)} · PDF {yes(l.pdf_path || v[l.id]?.pdf_url)} · Solution {yes(l.solution_path || v[l.id]?.solution_pdf_url)} · Solution video {yes(v[l.id]?.solution_url || l.solution_video_id)}</span></span>
             {!looker && <span className="acts">
-              <Link className="btn sm" href={`/staff/lesson/${l.id}`}>Edit</Link>
-              <Move id={l.id} dir="up" /><Move id={l.id} dir="down" />
+              <Link className="btn sm" href={`/staff/lesson/${l.id}`}>{t('Edit', 'تعديل')}</Link>
+              <Move id={l.id} dir="up" t={t} /><Move id={l.id} dir="down" t={t} />
               <Del type="lesson" id={l.id} />
             </span>}
           </div>
@@ -88,20 +90,20 @@ export default async function SubjectContent({ params, searchParams }) {
       </div>
 
       <div className="two" style={{ marginTop: 18 }}>
-        {looker ? <div className="panel"><h3>Open by email</h3><p className="small mut">Use the Students page to ask the admin to open or lock courses.</p></div> : <EmailAccess subjectId={s.id} lessons={(lessons || []).map((l) => ({ id: l.id, title: l.title, position: l.position }))} />}
+        {looker ? <div className="panel"><h3>{t('Open by email', 'فتح بالبريد الإلكتروني')}</h3><p className="small mut">{t('Use the Students page to ask the admin to open or lock courses.', 'استخدم صفحة الطلاب لتطلب من المدير فتح الكورسات أو إغلاقها.')}</p></div> : <EmailAccess subjectId={s.id} lessons={(lessons || []).map((l) => ({ id: l.id, title: l.title, position: l.position }))} />}
         <div className="panel">
           <h3>Enrolled ({opened?.length || 0})</h3>
-          {!opened?.length && <p className="mut">No students yet.</p>}
+          {!opened?.length && <p className="mut">{t('No students yet.', 'لا يوجد طلاب بعد.')}</p>}
           {(opened || []).map((o) => (
             <div className="lcard" key={o.student_id}>
-              <span><b>{o.profiles?.full_name || '—'}</b> · {o.state === 'all' ? 'All lectures' : `${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} of ${lessonCount} lectures`}<br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
+              <span><b>{o.profiles?.full_name || '—'}</b> · {o.state === 'all' ? t('All lectures', 'كل المحاضرات') : t(`${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} of ${lessonCount} lectures`, `${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} من ${lessonCount} محاضرة`)}<br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
               <span style={{ display: 'flex', gap: 6 }}>
-                <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?q=${encodeURIComponent(o.profiles?.email || '')}&s=${o.student_id}`}>Lectures</Link>
+                <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?q=${encodeURIComponent(o.profiles?.email || '')}&s=${o.student_id}`}>{t('Lectures', 'المحاضرات')}</Link>
                 {!looker && <form action={setOverride}>
                   <input type="hidden" name="student_id" value={o.student_id} />
                   <input type="hidden" name="subject_id" value={s.id} />
                   <input type="hidden" name="state" value="locked" />
-                  <button className="btn sm del">Lock</button>
+                  <button className="btn sm del">{t('Lock', 'إغلاق')}</button>
                 </form>}
               </span>
             </div>
@@ -111,15 +113,15 @@ export default async function SubjectContent({ params, searchParams }) {
 
       <div className="two" style={{ marginTop: 18 }}>
         <div className="panel">
-          <h3>Reviews</h3>
-          {!reviews?.length && <p className="mut">No reviews yet.</p>}
+          <h3>{t('Reviews', 'المراجعات')}</h3>
+          {!reviews?.length && <p className="mut">{t('No reviews yet.', 'لا توجد مراجعات بعد.')}</p>}
           {(reviews || []).map((r) => (
             <div className="lcard" key={r.id}><span><b>{KIND[r.kind]}:</b> {r.title}<br /><span className="small mut">Video {yes(r.review_videos?.video_url || r.review_videos?.[0]?.video_url || r.bunny_video_id)} · PDF {yes(r.pdf_path || r.review_videos?.pdf_url || r.review_videos?.[0]?.pdf_url)}</span></span>{!looker && <Del type="review" id={r.id} />}</div>
           ))}
         </div>
         <div className="panel">
-          <h3>Books & question banks</h3>
-          {!mats?.length && <p className="mut">No files yet.</p>}
+          <h3>{t('Books & question banks', 'الكتب وبنوك الأسئلة')}</h3>
+          {!mats?.length && <p className="mut">{t('No files yet.', 'لا توجد ملفات بعد.')}</p>}
           {(mats || []).map((m) => (
             <div className="lcard" key={m.id}><span><b>{KIND[m.kind]}:</b> {m.title}</span>{!looker && <Del type="material" id={m.id} />}</div>
           ))}

@@ -23,7 +23,7 @@ export default async function Exam({ params, searchParams }) {
   const st = examState(e, Date.now(), lang);
   const head = (
     <>
-      <p><Link href="/exams">{t('‹ All exams', '› كل الاختبارات')}</Link></p>
+      <p><Link href="/exams">{t('‹ All exams', '‹ كل الاختبارات')}</Link></p>
       <h1 style={{ marginBottom: 4 }}>{e.title}</h1>
       <p className="mut">{e.subjects?.name}{e.duration_min ? ` · ${e.duration_min} ${t('minutes', 'دقيقة')}` : ''}{e.closes_at ? ` · ${t('closes', 'يغلق')} ${cairo(e.closes_at, lang)}` : ''}</p>
     </>
@@ -86,7 +86,7 @@ export default async function Exam({ params, searchParams }) {
               <QuestionText text={q.body} />
               {q.kind === 'mcq' ? (
                 <div className="choices">
-                  {(q.choices || []).map((c, n) => {
+                  {(Array.isArray(q.choices) ? q.choices : []).map((c, n) => {
                     const cls = !showKey ? '' : key[q.id] === n ? 'right' : x?.choice === n ? 'wrong' : '';
                     return <div key={n} className={`choice ${cls}`}>{String.fromCharCode(65 + n)}. {c}{x?.choice === n && <b className="small" style={{ marginInlineStart: 'auto' }}>{t('Your answer', 'إجابتك')}</b>}</div>;
                   })}

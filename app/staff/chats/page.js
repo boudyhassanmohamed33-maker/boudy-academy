@@ -3,14 +3,16 @@ import { requireStaff } from '@/lib/auth';
 import { since, cairo } from '@/lib/util';
 import AutoRefresh from '@/components/AutoRefresh';
 import Avatar from '@/components/Avatar';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = [['waiting', 'Awaiting reply'], ['open', 'Open'], ['ended', 'Closed'], ['all', 'All']];
+const TABS = [['waiting', 'Awaiting reply', 'بانتظار الرد'], ['open', 'Open', 'مفتوحة'], ['ended', 'Closed', 'منتهية'], ['all', 'All', 'الكل']];
 
 // Each team member sees only the chats they may answer (database rule):
 // admin: all; teacher: own subjects; assistant: assigned subjects (or all when none is assigned)
 export default async function StaffChats({ searchParams }) {
+  const { lang, t } = await getT();
   const { sb, profile } = await requireStaff();
   const sp = await searchParams;
   const tab = TABS.some(([v]) => v === sp?.tab) ? sp.tab : 'waiting';
@@ -40,31 +42,31 @@ export default async function StaffChats({ searchParams }) {
   const link = (t) => `/staff/chats?tab=${t}${sp?.by ? `&by=${sp.by}` : ''}`;
   return (
     <div className="band"><div className="wrap inbox">
-      <h2>Student chats</h2>
+      <h2>{t('Student chats', 'محادثات الطلاب')}</h2>
       {assistant && r && (
         <p className="panel payrule small" style={{ margin: '0 0 14px' }}>
-          Each session you answer and then close earns <b>EGP {Number(e?.price ?? 0).toLocaleString('en')}</b>. Please reply within <b>{r.late_minutes} minutes</b>
+          Each session you answer and then close earns <b>EGP {Number(e?.price ?? 0).toLocaleString('en')}</b>{t('. Please reply within', '. يرجى الرد خلال')}{' '}<b>{r.late_minutes} minutes</b>
           {Number(r.late_deduction) > 0 ? <> (a later reply takes off EGP {Number(r.late_deduction).toLocaleString('en')})</> : null}
           {Number(r.noreply_deduction) > 0 ? <>, and don&apos;t close a session before answering (EGP {Number(r.noreply_deduction).toLocaleString('en')} off)</> : null}.
-          {' '}Your balance: <b>EGP {Number(e?.balance ?? 0).toLocaleString('en')}</b> · <Link href="/staff/pay">My earnings</Link>
+          {' '}Your balance: <b>EGP {Number(e?.balance ?? 0).toLocaleString('en')}</b> · <Link href="/staff/pay">{t('My earnings', 'أرباحي')}</Link>
         </p>
       )}
-      {byName && <p className="okmsg">Chats answered by {byName} · <Link href={`/staff/chats?tab=${tab}`}>Clear filter</Link></p>}
+      {byName && <p className="okmsg">Chats answered by {byName} · <Link href={`/staff/chats?tab=${tab}`}>{t('Clear filter', 'إلغاء التصفية')}</Link></p>}
       <p className="seg" style={{ display: 'inline-flex', marginBottom: 14 }}>
-        {TABS.map(([v, t]) => <Link key={v} href={link(v)} className={tab === v ? "on" : ""} style={{ padding: "6px 12px", textDecoration: "none" }}>{t}</Link>)}
+        {TABS.map(([v, en, ar]) => <Link key={v} href={link(v)} className={tab === v ? "on" : ""} style={{ padding: "6px 12px", textDecoration: "none" }}>{lang === 'ar' ? ar : en}</Link>)}
       </p>
       {error && <p className="err">{error.message}</p>}
-      {!chats?.length && <p className="mut">{tab === 'waiting' ? 'No one is waiting for a reply.' : 'No chats here.'}</p>}
+      {!chats?.length && <p className="mut">{tab === 'waiting' ? t('No one is waiting for a reply.', 'لا يوجد أحد بانتظار الرد.') : t('No chats here.', 'لا توجد محادثات هنا.')}</p>}
       <div className="chatlist">
         {(chats || []).map((c) => (
           <Link key={c.id} className={`chatrow ${c.status === 'open' ? '' : 'ended'}`} href={`/staff/chats/${c.id}`}>
             <Avatar id={c.student?.id} path={c.student?.avatar_path} name={c.student?.full_name} size={48} />
             <span className="body"><b>{c.student?.full_name || 'Student'}</b><span className="small mut" style={{ display: 'block' }}>{c.title} · {c.subjects?.name}</span></span>
             <span className="side">
-              <small className="mut">{cairo(c.last_message_at)}</small>
-              {c.status !== 'open' ? <span className="tag">Closed</span>
-                : c.waiting_since ? <span className="tag or">Waiting {since(c.waiting_since)}</span>
-                : <span className="tag ok">Answered</span>}
+              <small className="mut">{cairo(c.last_message_at, lang)}</small>
+              {c.status !== 'open' ? <span className="tag">{t('Closed', 'مغلق')}</span>
+                : c.waiting_since ? <span className="tag or">Waiting {since(c.waiting_since, lang)}</span>
+                : <span className="tag ok">{t('Answered', 'تم الرد')}</span>}
             </span>
           </Link>
         ))}

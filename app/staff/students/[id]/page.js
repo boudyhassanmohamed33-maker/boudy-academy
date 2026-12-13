@@ -4,16 +4,18 @@ import { requireViewer } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import Avatar from '@/components/Avatar';
 import { cairo, cairoDate, fmtEGP } from '@/lib/util';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Student details' };
 
-const GRADE = { 'Grade 1': 'Grade 1 secondary', 'Grade 2': 'Grade 2 secondary', 'Grade 3': 'Grade 3 secondary' };
-const ST = { in_progress: 'In progress', submitted: 'Waiting for marking', graded: 'Marked' };
+const GRADE = { 'Grade 1': ['Grade 1 secondary', 'الصف الأول الثانوي'], 'Grade 2': ['Grade 2 secondary', 'الصف الثاني الثانوي'], 'Grade 3': ['Grade 3 secondary', 'الصف الثالث الثانوي'] };
+const ST = { in_progress: ['In progress', 'جارٍ'], submitted: ['Waiting for marking', 'بانتظار التصحيح'], graded: ['Marked', 'تم التصحيح'] };
 
 // Everything about one student on one page: opened by clicking the student's email.
 // The admin and the admin team see it all; a teacher sees what belongs to their own courses.
 export default async function StudentDetail({ params }) {
+  const { lang, t } = await getT();
   const { sb, profile } = await requireViewer();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -47,44 +49,44 @@ export default async function StudentDetail({ params }) {
   const Row = ({ k, v, ltr }) => (v ? <div><span className="mut">{k}</span><b dir={ltr ? 'ltr' : undefined}>{v}</b></div> : null);
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 1100 }}>
-      <p className="small"><Link href="/staff/students">← Students</Link>{profile.role === 'admin' && <> · <Link href="/staff/accounts">Accounts</Link></>}</p>
+      <p className="small"><Link href="/staff/students">{t('← Students', '→ الطلاب')}</Link>{profile.role === 'admin' && <> · <Link href="/staff/accounts">{t('Accounts', 'الحسابات')}</Link></>}</p>
       <div className="panel sdhead">
         <Avatar id={st.id} path={st.avatar_path} name={st.full_name} size={72} />
         <div style={{ flex: 1, minWidth: 220 }}>
           <h2 style={{ margin: 0 }}>{st.full_name}</h2>
           <div className="small mut" dir="ltr" style={{ textAlign: 'start' }}>{st.email}</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-            <span className="tag">Code <code>{st.student_code}</code></span>
-            {st.blocked && <span className="tag bad">Banned</span>}
-            {st.removed_at && <span className="tag bad">Removed {cairoDate(st.removed_at)}</span>}
-            <span className="tag">{st.lang === 'ar' ? 'Uses Arabic' : 'Uses English'}</span>
+            <span className="tag">{t('Code', 'الكود')}{' '}<code>{st.student_code}</code></span>
+            {st.blocked && <span className="tag bad">{t('Banned', 'محظور')}</span>}
+            {st.removed_at && <span className="tag bad">{t('Removed', 'محذوف')} {cairoDate(st.removed_at, lang)}</span>}
+            <span className="tag">{st.lang === 'ar' ? t('Uses Arabic', 'يستخدم العربية') : t('Uses English', 'يستخدم الإنجليزية')}</span>
           </div>
         </div>
-        {!st.removed_at && <Link className="btn sm" href={`/staff/students?s=${st.id}`}>Manage access</Link>}
+        {!st.removed_at && <Link className="btn sm" href={`/staff/students?s=${st.id}`}>{t('Manage access', 'إدارة الوصول')}</Link>}
       </div>
 
       <div className="two">
         <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Profile</h3>
+          <h3 style={{ marginTop: 0 }}>{t('Profile', 'الملف الشخصي')}</h3>
           <div className="kv">
-            <Row k="Mobile" v={st.phone} ltr />
-            <Row k="Track" v={school ? 'Thanaweya Amma (ثانوية عامة)' : st.universities ? `${st.universities.name}${st.universities.short ? ` (${st.universities.short})` : ''}` : 'Not set'} />
-            <Row k={school ? 'Grade' : null} v={school ? (GRADE[st.grade] || st.grade) : null} />
-            <Row k={school ? 'School' : 'Faculty'} v={st.school_name} />
-            <Row k="City" v={st.city} />
-            {school && <Row k="Parent or guardian" v={st.guardian_name} />}
-            {school && <Row k="Guardian mobile" v={st.guardian_phone} ltr />}
-            <Row k="Joined" v={cairo(st.created_at)} />
-            {profile.role === 'admin' && <Row k="Last sign-in" v={lastSignIn ? cairo(lastSignIn) : 'Never'} />}
-            {boss && <Row k="Device limit" v={String(st.max_devices ?? '')} />}
+            <Row k={t('Mobile', 'الهاتف')} v={st.phone} ltr />
+            <Row k={t('Track', 'المسار')} v={school ? t('Thanaweya Amma', 'الثانوية العامة') : st.universities ? `${st.universities.name}${st.universities.short ? ` (${st.universities.short})` : ''}` : t('Not set', 'غير محدد')} />
+            <Row k={school ? t('Grade', 'الصف') : null} v={school ? (GRADE[st.grade] ? t(...GRADE[st.grade]) : st.grade) : null} />
+            <Row k={school ? t('School', 'المدرسة') : t('Faculty', 'الكلية')} v={st.school_name} />
+            <Row k={t('City', 'المحافظة')} v={st.city} />
+            {school && <Row k={t('Parent or guardian', 'ولي الأمر')} v={st.guardian_name} />}
+            {school && <Row k={t('Guardian mobile', 'هاتف ولي الأمر')} v={st.guardian_phone} ltr />}
+            <Row k={t('Joined', 'تاريخ التسجيل')} v={cairo(st.created_at, lang)} />
+            {profile.role === 'admin' && <Row k={t('Last sign-in', 'آخر تسجيل دخول')} v={lastSignIn ? cairo(lastSignIn, lang) : t('Never', 'لم يسجل بعد')} />}
+            {boss && <Row k={t('Device limit', 'حد الأجهزة')} v={String(st.max_devices ?? '')} />}
           </div>
         </div>
         {boss && (
           <div className="panel">
-            <h3 style={{ marginTop: 0 }}>Devices</h3>
-            {!(devices || []).length ? <p className="mut small">No devices yet.</p> : (
-              <table className="acct"><thead><tr><th>Device</th><th>First seen</th><th>Last seen</th><th></th></tr></thead><tbody>
-                {devices.map((d) => <tr key={d.id}><td>{d.label || 'Device'}</td><td>{cairoDate(d.first_seen)}</td><td>{cairo(d.last_seen)}</td><td>{d.revoked ? <span className="tag bad">Removed</span> : <span className="tag ok">Active</span>}</td></tr>)}
+            <h3 style={{ marginTop: 0 }}>{t('Devices', 'الأجهزة')}</h3>
+            {!(devices || []).length ? <p className="mut small">{t('No devices yet.', 'لا توجد أجهزة بعد.')}</p> : (
+              <table className="acct"><thead><tr><th>{t('Device', 'الجهاز')}</th><th>{t('First seen', 'أول ظهور')}</th><th>{t('Last seen', 'آخر ظهور')}</th><th></th></tr></thead><tbody>
+                {devices.map((d) => <tr key={d.id}><td>{d.label || t('Device', 'جهاز')}</td><td>{cairoDate(d.first_seen, lang)}</td><td>{cairo(d.last_seen, lang)}</td><td>{d.revoked ? <span className="tag bad">{t('Removed', 'محذوف')}</span> : <span className="tag ok">{t('Active', 'نشط')}</span>}</td></tr>)}
               </tbody></table>
             )}
           </div>
@@ -92,14 +94,14 @@ export default async function StudentDetail({ params }) {
       </div>
 
       <div className="panel" style={{ marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Courses, access and fees</h3>
-        {!courseRows.length ? <p className="mut small">No course has been opened for this student yet.</p> : (
-          <table className="acct"><thead><tr><th>Course</th><th>Access</th>{boss && <th>Fees</th>}</tr></thead><tbody>
+        <h3 style={{ marginTop: 0 }}>{t('Courses, access and fees', 'الكورسات والوصول والرسوم')}</h3>
+        {!courseRows.length ? <p className="mut small">{t('No course has been opened for this student yet.', 'لم يُفتح أي كورس لهذا الطالب بعد.')}</p> : (
+          <table className="acct"><thead><tr><th>{t('Course', 'الكورس')}</th><th>{t('Access', 'الوصول')}</th>{boss && <th>{t('Fees', 'الرسوم')}</th>}</tr></thead><tbody>
             {courseRows.map(({ s, sOv, opened, fee }) => (
               <tr key={s.id}>
                 <td>{s.name}</td>
-                <td>{sOv === 'all' ? <span className="tag ok">All lessons</span> : sOv === 'open' ? <span className="tag ok">Open · {opened} lessons</span> : sOv === 'locked' ? <span className="tag bad">Locked</span> : <span className="tag">Locked</span>}</td>
-                {boss && <td>{fee ? <>Paid <b>{fmtEGP(fee.paid)}</b> of {fmtEGP(fee.total)}{Number(fee.total) - Number(fee.paid) > 0 ? <> · <span className="tag or">Remaining {fmtEGP(Number(fee.total) - Number(fee.paid))}</span></> : <> · <span className="tag ok">Paid in full</span></>}{fee.note ? <div className="small mut">{fee.note}</div> : null}</> : <span className="mut">—</span>}</td>}
+                <td>{sOv === 'all' ? <span className="tag ok">{t('All lessons', 'كل الدروس')}</span> : sOv === 'open' ? <span className="tag ok">{t('Open', 'مفتوح')} · {opened} {t('lessons', 'درس')}</span> : sOv === 'locked' ? <span className="tag bad">{t('Locked', 'مغلق')}</span> : <span className="tag">{t('Locked', 'مغلق')}</span>}</td>
+                {boss && <td>{fee ? <>{t('Paid', 'مدفوع')}{' '}<b>{fmtEGP(fee.paid, lang)}</b> {t('of', 'من')} {fmtEGP(fee.total, lang)}{Number(fee.total) - Number(fee.paid) > 0 ? <> · <span className="tag or">{t('Remaining', 'المتبقي')} {fmtEGP(Number(fee.total) - Number(fee.paid), lang)}</span></> : <> · <span className="tag ok">{t('Paid in full', 'تم السداد بالكامل')}</span></>}{fee.note ? <div className="small mut">{fee.note}</div> : null}</> : <span className="mut">—</span>}</td>}
               </tr>
             ))}
           </tbody></table>
@@ -108,22 +110,22 @@ export default async function StudentDetail({ params }) {
 
       <div className="two" style={{ marginTop: 16 }}>
         <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Watch history</h3>
-          {!(views || []).length ? <p className="mut small">No lessons watched yet.</p> : (
-            <table className="acct"><thead><tr><th>Lesson</th><th>Opened</th><th>Played</th><th>Last</th></tr></thead><tbody>
-              {views.map((v) => <tr key={v.lesson_id}><td>{v.lessons?.title}<div className="small mut">{subName[v.lessons?.subject_id] || ''}</div></td><td>{v.opens}</td><td>{v.plays}</td><td>{cairo(v.last_at)}</td></tr>)}
+          <h3 style={{ marginTop: 0 }}>{t('Watch history', 'سجل المشاهدة')}</h3>
+          {!(views || []).length ? <p className="mut small">{t('No lessons watched yet.', 'لم يشاهد أي درس بعد.')}</p> : (
+            <table className="acct"><thead><tr><th>{t('Lesson', 'الدرس')}</th><th>{t('Opened', 'مرات الفتح')}</th><th>{t('Played', 'مرات التشغيل')}</th><th>{t('Last', 'آخر مرة')}</th></tr></thead><tbody>
+              {views.map((v) => <tr key={v.lesson_id}><td>{v.lessons?.title}<div className="small mut">{subName[v.lessons?.subject_id] || ''}</div></td><td>{v.opens}</td><td>{v.plays}</td><td>{cairo(v.last_at, lang)}</td></tr>)}
             </tbody></table>
           )}
         </div>
         <div className="panel">
-          <h3 style={{ marginTop: 0 }}>Exam results</h3>
-          {!(attempts || []).length ? <p className="mut small">No exams taken yet.</p> : (
-            <table className="acct"><thead><tr><th>Exam</th><th>Result</th><th>Date</th></tr></thead><tbody>
+          <h3 style={{ marginTop: 0 }}>{t('Exam results', 'نتائج الاختبارات')}</h3>
+          {!(attempts || []).length ? <p className="mut small">{t('No exams taken yet.', 'لم يدخل أي اختبار بعد.')}</p> : (
+            <table className="acct"><thead><tr><th>{t('Exam', 'الاختبار')}</th><th>{t('Result', 'النتيجة')}</th><th>{t('Date', 'التاريخ')}</th></tr></thead><tbody>
               {attempts.map((a) => (
                 <tr key={a.id}>
                   <td>{a.exams?.title}<div className="small mut">{a.exams?.subjects?.name}</div></td>
-                  <td>{a.status === 'graded' ? <b>{a.total ?? a.auto_score} / {a.max_score}</b> : <span className="tag">{ST[a.status] || a.status}</span>}{a.late && <span className="tag or">Late</span>}{a.status !== 'in_progress' && <> <Link className="small" href={`/staff/exams/attempt/${a.id}`}>Open</Link></>}</td>
-                  <td>{a.submitted_at ? cairo(a.submitted_at) : '—'}</td>
+                  <td>{a.status === 'graded' ? <b>{a.total ?? a.auto_score} / {a.max_score}</b> : <span className="tag">{ST[a.status] ? t(...ST[a.status]) : a.status}</span>}{a.late && <span className="tag or">{t('Late', 'متأخر')}</span>}{a.status !== 'in_progress' && <> <Link className="small" href={`/staff/exams/attempt/${a.id}`}>{t('Open', 'فتح')}</Link></>}</td>
+                  <td>{a.submitted_at ? cairo(a.submitted_at, lang) : '—'}</td>
                 </tr>
               ))}
             </tbody></table>
@@ -132,10 +134,10 @@ export default async function StudentDetail({ params }) {
       </div>
 
       <div className="panel" style={{ marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Chats</h3>
-        {!(chats || []).length ? <p className="mut small">No chats yet.</p> : (
-          <table className="acct"><thead><tr><th>Title</th><th>Course</th><th>Status</th><th>Last message</th></tr></thead><tbody>
-            {chats.map((c) => <tr key={c.id}><td><Link href={`/staff/chats/${c.id}`}>{c.title}</Link></td><td>{subName[c.subject_id] || ''}</td><td>{c.status === 'open' ? <span className="tag ok">Open</span> : <span className="tag">Ended</span>}</td><td>{cairo(c.last_message_at)}</td></tr>)}
+        <h3 style={{ marginTop: 0 }}>{t('Chats', 'المحادثات')}</h3>
+        {!(chats || []).length ? <p className="mut small">{t('No chats yet.', 'لا توجد محادثات بعد.')}</p> : (
+          <table className="acct"><thead><tr><th>{t('Title', 'العنوان')}</th><th>{t('Course', 'الكورس')}</th><th>{t('Status', 'الحالة')}</th><th>{t('Last message', 'آخر رسالة')}</th></tr></thead><tbody>
+            {chats.map((c) => <tr key={c.id}><td><Link href={`/staff/chats/${c.id}`}>{c.title}</Link></td><td>{subName[c.subject_id] || ''}</td><td>{c.status === 'open' ? <span className="tag ok">{t('Open', 'مفتوح')}</span> : <span className="tag">{t('Ended', 'منتهية')}</span>}</td><td>{cairo(c.last_message_at, lang)}</td></tr>)}
           </tbody></table>
         )}
       </div>

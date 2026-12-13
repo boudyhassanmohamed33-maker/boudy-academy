@@ -8,10 +8,12 @@ import ConfirmButton from '@/components/Confirm';
 import QuestionText from '@/components/QuestionText';
 import ExamSettings from './ExamSettings';
 import AddQuestion from './AddQuestion';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EditExam({ params, searchParams }) {
+  const { lang, t } = await getT();
   const { sb } = await requireTeacher();
   const { id } = await params;
   const sp = await searchParams;
@@ -25,10 +27,10 @@ export default async function EditExam({ params, searchParams }) {
   const key = Object.fromEntries((keys || []).map((k) => [k.question_id, k.correct]));
   const total = (qs || []).reduce((a, q) => a + Number(q.points), 0);
   const st = examState(e);
-  const uni = e.subjects?.universities?.kind === 'school' ? 'Thanaweya Amma' : e.subjects?.universities?.name;
+  const uni = e.subjects?.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : e.subjects?.universities?.name;
   return (
     <div className="band"><div className="wrap">
-      <p><Link href="/staff/exams">‹ All exams</Link></p>
+      <p><Link href="/staff/exams">{t('‹ All exams', '‹ كل الاختبارات')}</Link></p>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <div>
           <h2 style={{ margin: 0 }}>{e.title}</h2>
@@ -36,29 +38,29 @@ export default async function EditExam({ params, searchParams }) {
         </div>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span className={`tag ${st.c}`}>{st.t}</span>
-          <Link className="btn sm dark" href={`/staff/exams/${id}/results`}>Results</Link>
+          <Link className="btn sm dark" href={`/staff/exams/${id}/results`}>{t('Results', 'النتائج')}</Link>
         </span>
       </div>
-      {sp?.ok === 'new' && <p className="okmsg">Exam created. Add the questions, then set the times and open it to students.</p>}
+      {sp?.ok === 'new' && <p className="okmsg">{t('Exam created. Add the questions, then set the times and open it to students.', 'تم إنشاء الاختبار. أضف الأسئلة، ثم حدد المواعيد وافتحه للطلاب.')}</p>}
       {started > 0 && <p className="panel small" style={{ marginTop: 12 }}>{started} student(s) have already started this exam. Changing or removing questions now changes the exam for them too.</p>}
       <div className="two" style={{ marginTop: 16 }}>
         <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
-          <h3 style={{ margin: 0 }}>Questions</h3>
-          {!qs?.length && <p className="mut">No questions yet. Add the first one with the form.</p>}
+          <h3 style={{ margin: 0 }}>{t('Questions', 'الأسئلة')}</h3>
+          {!qs?.length && <p className="mut">{t('No questions yet. Add the first one with the form.', 'لا توجد أسئلة بعد. أضف أول سؤال من النموذج.')}</p>}
           {(qs || []).map((q, i) => (
             <div className="qcard" key={q.id}>
               <div className="qtop">
-                <span className="qnum">Question {i + 1} · {q.kind === 'mcq' ? 'Multiple choice' : 'Written answer'} · {Number(q.points)} {Number(q.points) === 1 ? 'mark' : 'marks'}</span>
+                <span className="qnum">{t('Question', 'السؤال')} {i + 1} · {q.kind === 'mcq' ? t('Multiple choice', 'اختيار من متعدد') : t('Written answer', 'إجابة مكتوبة')} · {Number(q.points)} {Number(q.points) === 1 ? t('mark', 'درجة') : t('marks', 'درجات')}</span>
                 <span style={{ display: 'flex', gap: 4 }}>
-                  <form action={moveQuestion}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="id" value={q.id} /><input type="hidden" name="dir" value="up" /><button className="btn sm ghost" style={{ color: 'var(--ink)' }} disabled={i === 0} aria-label="Move up">↑</button></form>
-                  <form action={moveQuestion}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="id" value={q.id} /><input type="hidden" name="dir" value="down" /><button className="btn sm ghost" style={{ color: 'var(--ink)' }} disabled={i === qs.length - 1} aria-label="Move down">↓</button></form>
-                  <form action={deleteQuestion}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="id" value={q.id} /><ConfirmButton msg="Remove this question?">Remove</ConfirmButton></form>
+                  <form action={moveQuestion}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="id" value={q.id} /><input type="hidden" name="dir" value="up" /><button className="btn sm ghost" style={{ color: 'var(--ink)' }} disabled={i === 0} aria-label={t('Move up', 'تحريك لأعلى')}>↑</button></form>
+                  <form action={moveQuestion}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="id" value={q.id} /><input type="hidden" name="dir" value="down" /><button className="btn sm ghost" style={{ color: 'var(--ink)' }} disabled={i === qs.length - 1} aria-label={t('Move down', 'تحريك لأسفل')}>↓</button></form>
+                  <form action={deleteQuestion}><input type="hidden" name="exam_id" value={id} /><input type="hidden" name="id" value={q.id} /><ConfirmButton msg={t('Remove this question?', 'إزالة هذا السؤال؟')}>{t('Remove', 'إزالة')}</ConfirmButton></form>
                 </span>
               </div>
               <QuestionText text={q.body} />
               {q.kind === 'mcq' && (
                 <div className="choices">
-                  {(q.choices || []).map((c, n) => <div key={n} className={`choice ${key[q.id] === n ? 'right' : ''}`}>{String.fromCharCode(65 + n)}. {c}{key[q.id] === n && <b className="small" style={{ marginInlineStart: 'auto', color: 'var(--ok)' }}>Right answer</b>}</div>)}
+                  {(Array.isArray(q.choices) ? q.choices : []).map((c, n) => <div key={n} className={`choice ${key[q.id] === n ? 'right' : ''}`}>{String.fromCharCode(65 + n)}. {c}{key[q.id] === n && <b className="small" style={{ marginInlineStart: 'auto', color: 'var(--ok)' }}>{t('Right answer', 'الإجابة الصحيحة')}</b>}</div>)}
                 </div>
               )}
             </div>
@@ -69,8 +71,8 @@ export default async function EditExam({ params, searchParams }) {
           <ExamSettings e={{ ...e, opens_local: isoToCairo(e.opens_at), closes_local: isoToCairo(e.closes_at) }} />
           <form action={deleteExam} className="panel">
             <input type="hidden" name="id" value={id} />
-            <p className="small mut" style={{ marginTop: 0 }}>Deleting the exam also deletes every student answer and grade in it.</p>
-            <ConfirmButton msg="Delete this exam and all its answers and grades?">Delete exam</ConfirmButton>
+            <p className="small mut" style={{ marginTop: 0 }}>{t('Deleting the exam also deletes every student answer and grade in it.', 'حذف الاختبار يحذف أيضًا كل إجابات الطلاب ودرجاتهم فيه.')}</p>
+            <ConfirmButton msg={t('Delete this exam and all its answers and grades?', 'حذف هذا الاختبار وكل إجاباته ودرجاته؟')}>{t('Delete exam', 'حذف الاختبار')}</ConfirmButton>
           </form>
         </div>
       </div>

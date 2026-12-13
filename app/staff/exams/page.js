@@ -4,11 +4,13 @@ import { isTeacher } from '@/lib/roles';
 import { scopeSubjects } from '@/lib/staff';
 import { examState } from '@/lib/exams';
 import NewExam from './NewExam';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 
 // Team: exams of the courses this person manages (the admin: every course)
 export default async function StaffExams({ searchParams }) {
+  const { lang, t } = await getT();
   const { sb, user, profile } = await requireGrader();
   const edit = isTeacher(profile);
   const sp = await searchParams;
@@ -17,14 +19,14 @@ export default async function StaffExams({ searchParams }) {
   let q = sb.from('exams').select('id, title, subject_id, published, opens_at, closes_at, duration_min, anti_cheat, created_at, exam_questions(count), exam_attempts(status)').order('created_at', { ascending: false });
   if (only) q = q.eq('subject_id', only.id);
   const { data: exams } = await q;
-  const subjName = Object.fromEntries((subs || []).map((x) => [x.id, `${x.name} · ${x.universities?.kind === 'school' ? 'Thanaweya Amma' : x.universities?.name || ''}`]));
+  const subjName = Object.fromEntries((subs || []).map((x) => [x.id, `${x.name} · ${x.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : x.universities?.name || ''}`]));
   const now = Date.now();
   return (
     <div className="band"><div className={edit ? 'wrap two' : 'wrap'}>
       <div>
         <h2>Exams{only ? `: ${only.name}` : ''}</h2>
-        {only && <p><Link href="/staff/exams">‹ All courses</Link></p>}
-        {!exams?.length ? <div className="empty"><h3>No exams yet</h3><p className="mut">{edit ? 'Create one on the right, then add the questions.' : 'Exams of your courses show here when the teacher adds them.'}</p></div> : (
+        {only && <p><Link href="/staff/exams">{t('‹ All courses', '‹ كل الكورسات')}</Link></p>}
+        {!exams?.length ? <div className="empty"><h3>{t('No exams yet', 'لا توجد اختبارات بعد')}</h3><p className="mut">{edit ? t('Create one with the form, then add the questions.', 'أنشئ اختبارًا من النموذج، ثم أضف الأسئلة.') : t('Exams of your courses show here when the teacher adds them.', 'تظهر هنا اختبارات كورساتك عندما يضيفها المدرس.')}</p></div> : (
           <div className="exlist">
             {exams.map((e) => {
               const st = examState(e, now);
@@ -38,9 +40,9 @@ export default async function StaffExams({ searchParams }) {
                   </span>
                   <span className="meta">
                     <span className={`tag ${st.c}`}>{st.t}</span>
-                    {e.anti_cheat && <span className="tag">Anti-cheat on</span>}
+                    {e.anti_cheat && <span className="tag">{t('Anti-cheat on', 'منع الغش مفعّل')}</span>}
                     {toGrade > 0 && <span className="tag or">{toGrade} to grade</span>}
-                    {edit && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/exams/${e.id}`}>Edit</Link>}
+                    {edit && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/exams/${e.id}`}>{t('Edit', 'تعديل')}</Link>}
                     <Link className="btn sm dark" href={`/staff/exams/${e.id}/results`}>Results ({done})</Link>
                   </span>
                 </div>

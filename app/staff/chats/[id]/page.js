@@ -8,10 +8,12 @@ import AutoRefresh from '@/components/AutoRefresh';
 import ConfirmButton from '@/components/Confirm';
 import { cairo } from '@/lib/util';
 import Avatar from '@/components/Avatar';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 
 export default async function StaffChat({ params }) {
+  const { lang, t } = await getT();
   const { id } = await params;
   const { sb, profile } = await requireStaff();
   const boss = profile.role === 'admin' || profile.role === 'manager';
@@ -37,7 +39,7 @@ export default async function StaffChat({ params }) {
   const secs = (s) => (s == null ? '' : s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
   return (
     <div className="band">
-      <Link className="back" href="/staff/chats" style={{ color: 'var(--mut)', display: 'block', maxWidth: 760, margin: '0 auto 8px' }}>‹ Student chats</Link>
+      <Link className="back" href="/staff/chats" style={{ color: 'var(--mut)', display: 'block', maxWidth: 760, margin: '0 auto 8px' }}>{t('‹ Student chats', '‹ محادثات الطلاب')}</Link>
       <div className="chatwin">
         <div className="chathead">
           <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -50,24 +52,24 @@ export default async function StaffChat({ params }) {
           {c.status === 'open' && !viewOnly ? (
             <form action={endChat}>
               <input type="hidden" name="chat_id" value={c.id} />
-              <ConfirmButton className="btn sm" msg="Close this session? The student will keep the history but cannot write here again.">Close session</ConfirmButton>
+              <ConfirmButton className="btn sm" msg={t('Close this session? The student will keep the history but cannot write here again.', 'إنهاء هذه الجلسة؟ سيحتفظ الطالب بالسجل لكنه لن يستطيع الكتابة هنا مرة أخرى.')}>{t('Close session', 'إنهاء الجلسة')}</ConfirmButton>
             </form>
-          ) : c.status === 'open' ? <span className="tag ok">Open</span> : <span className="tag">Closed</span>}
+          ) : c.status === 'open' ? <span className="tag ok">{t('Open', 'مفتوح')}</span> : <span className="tag">{t('Closed', 'مغلق')}</span>}
         </div>
         {boss && waits.length > 0 && (
           <div className="waits small">
             {waits.map((w, i) => (
               <span key={i} className={`tag ${w.unanswered ? 'bad' : w.late ? 'or' : w.response_sec != null ? 'ok' : ''}`}>
-                Question {i + 1}: {w.unanswered ? 'no reply' : w.response_sec != null ? `answered in ${secs(w.response_sec)}${w.late ? ' (late)' : ''}` : `waiting since ${cairo(w.asked_at)}`}
+                Question {i + 1}: {w.unanswered ? 'no reply' : w.response_sec != null ? `answered in ${secs(w.response_sec)}${w.late ? ' (late)' : ''}` : `waiting since ${cairo(w.asked_at, lang)}`}
               </span>
             ))}
           </div>
         )}
-        <ChatThread messages={msgs || []} side="team" student={c.student} staff={staff} />
+        <ChatThread lang={lang} messages={msgs || []} side="team" student={c.student} staff={staff} />
         {c.status !== 'open' ? (
-          <div className="endnote">Session closed{c.ender?.full_name ? ` by ${c.ender.full_name}` : ''}{c.ended_at ? ` · ${cairo(c.ended_at)}` : ''}.</div>
-        ) : canPost === true ? <ChatComposer chatId={c.id} /> : (
-          <div className="endnote">{viewOnly ? 'View only. Replies come from the science team.' : 'You cannot reply in this chat.'}</div>
+          <div className="endnote">Session closed{c.ender?.full_name ? ` by ${c.ender.full_name}` : ''}{c.ended_at ? ` · ${cairo(c.ended_at, lang)}` : ''}.</div>
+        ) : canPost === true ? <ChatComposer chatId={c.id} lang={lang} /> : (
+          <div className="endnote">{viewOnly ? t('View only. Replies come from the science team.', 'للاطلاع فقط. الرد من الفريق العلمي.') : t('You cannot reply in this chat.', 'لا يمكنك الرد في هذه المحادثة.')}</div>
         )}
       </div>
       {c.status === 'open' && <AutoRefresh seconds={10} />}

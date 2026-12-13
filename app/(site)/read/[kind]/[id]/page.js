@@ -19,7 +19,7 @@ export default async function Read({ params }) {
   return (
     <div className="band" style={{ paddingTop: 12 }}>
       <div className="wrap" style={{ maxWidth: 980 }}>
-        <Link className="back" href={f.subjectId ? `/subjects/${f.subjectId}` : '/dashboard'} style={{ color: 'var(--mut)' }}>{t('‹ Back to course', '› العودة إلى الكورس')}</Link>
+        <Link className="back" href={f.subjectId ? `/subjects/${f.subjectId}` : '/dashboard'} style={{ color: 'var(--mut)' }}>{t('‹ Back to course', '‹ العودة إلى الكورس')}</Link>
         <PdfReader src={`/api/pdf/${kind}/${id}`} mark={readerMark(profile)} lang={lang} title={f.title || t('Course file', 'ملف الكورس')} driveId={f.driveId || null} />
         <p className="small mut" style={{ marginTop: 10 }}>{t('This file is for your own study. Your student code is printed on every page.', 'هذا الملف لمذاكرتك الشخصية فقط، وكود الطالب الخاص بك مطبوع على كل صفحة.')}</p>
       </div>

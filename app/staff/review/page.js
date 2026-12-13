@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireAdminOrManager } from '@/lib/auth';
 import Avatar from '@/components/Avatar';
 import { cairo } from '@/lib/util';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Chat review' };
@@ -11,6 +12,7 @@ const secs = (s) => (s == null ? '—' : s >= 60 ? `${Math.floor(s / 60)} min ${
 // The admin (and the admin team, read only) reviews each assistant's chats:
 // the assistant's photo and the student's photo side by side, with reply times.
 export default async function Review({ searchParams }) {
+  const { lang, t } = await getT();
   const { sb } = await requireAdminOrManager();
   const sp = await searchParams;
   const { data: team } = await sb.from('profiles').select('id, full_name, email, avatar_path, role').in('role', ['assistant', 'teacher']).is('removed_at', null).eq('is_test', false).order('role').order('full_name');
@@ -35,21 +37,21 @@ export default async function Review({ searchParams }) {
   return (
     <div className="band"><div className="wrap two">
       <div>
-        <h2>Chat review</h2>
+        <h2>{t('Chat review', 'مراجعة المحادثات')}</h2>
         <div className="chatlist">
-          {(team || []).map((t) => (
-            <Link key={t.id} className={`chatrow ${who?.id === t.id ? 'on' : ''}`} href={`/staff/review?who=${t.id}`}>
-              <Avatar id={t.id} path={t.avatar_path} name={t.full_name} size={40} />
-              <span className="body"><b>{t.full_name || t.email}</b><span className="small mut" style={{ display: 'block' }}>{t.role === 'assistant' ? 'Science assistant' : 'Teacher'}</span></span>
+          {(team || []).map((m) => (
+            <Link key={m.id} className={`chatrow ${who?.id === m.id ? 'on' : ''}`} href={`/staff/review?who=${m.id}`}>
+              <Avatar id={m.id} path={m.avatar_path} name={m.full_name} size={40} />
+              <span className="body"><b>{m.full_name || m.email}</b><span className="small mut" style={{ display: 'block' }}>{m.role === 'assistant' ? t('Science assistant', 'مساعد علمي') : t('Teacher', 'مدرس')}</span></span>
             </Link>
           ))}
-          {!team?.length && <p className="mut">No science team yet.</p>}
+          {!team?.length && <p className="mut">{t('No science team yet.', 'لا يوجد فريق علمي بعد.')}</p>}
         </div>
       </div>
       <div>
-        {!who ? <p className="panel mut">Select a team member.</p> : (
+        {!who ? <p className="panel mut">{t('Select a team member.', 'اختر عضوًا من الفريق.')}</p> : (
           <>
-            <p className="small mut">{rows.length ? `Latest ${rows.length} chats ${who.full_name} replied in.` : `${who.full_name} has not replied in any chat yet.`}</p>
+            <p className="small mut">{rows.length ? t(`Latest ${rows.length} chats ${who.full_name} replied in.`, `آخر ${rows.length} محادثة رد فيها ${who.full_name}.`) : t(`${who.full_name} has not replied in any chat yet.`, `لم يرد ${who.full_name} في أي محادثة بعد.`)}</p>
             <div className="chatlist">
               {rows.map((c) => (
                 <Link key={c.id} className="chatrow review" href={`/staff/chats/${c.id}`}>
@@ -63,9 +65,9 @@ export default async function Review({ searchParams }) {
                     <span className="small" style={{ display: 'block' }}>Answers {c.answers} · average {secs(c.avg)}{c.late ? ` · ${c.late} late` : ''}{c.missed ? ` · ${c.missed} without reply` : ''}</span>
                   </span>
                   <span className="side">
-                    <small className="mut">{cairo(c.last_message_at)}</small>
-                    {c.status === 'open' ? <span className="tag ok">Open</span> : <span className="tag">Closed</span>}
-                    {c.late || c.missed ? <span className="tag bad">Late</span> : null}
+                    <small className="mut">{cairo(c.last_message_at, lang)}</small>
+                    {c.status === 'open' ? <span className="tag ok">{t('Open', 'مفتوح')}</span> : <span className="tag">{t('Closed', 'مغلق')}</span>}
+                    {c.late || c.missed ? <span className="tag bad">{t('Late', 'متأخر')}</span> : null}
                   </span>
                 </Link>
               ))}

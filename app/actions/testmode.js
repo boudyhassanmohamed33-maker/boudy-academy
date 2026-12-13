@@ -11,6 +11,7 @@ import { supabaseServer } from '@/lib/supabase/server';
 // Test accounts never count in stats, pay, alerts or lists, and their passwords are random and never shown.
 const TEST_KINDS = {
   student: { role: 'student', name: 'Test Student' },
+  teacher: { role: 'teacher', name: 'Test Teacher' },
   assistant: { role: 'assistant', name: 'Test Assistant' },
   manager: { role: 'manager', name: 'Test Admin Team' },
   sales: { role: 'sales', name: 'Test Sales' },
@@ -37,6 +38,38 @@ async function signInAs(email) {
   return !r.error;
 }
 
+// The track (Thanaweya Amma or one university) and, for a teacher or an assistant, the courses.
+// A teacher may only have courses of the chosen track; an assistant may have any. No course ticked = every course of the track.
+async function applyScope(ad, id, kind, fd) {
+  if (!['student', 'teacher', 'assistant'].includes(kind)) return;
+  const uniId = String(fd.get('university_id') || '');
+  const { data: uni } = uniId ? await ad.from('universities').select('id, kind').eq('id', uniId).maybeSingle() : { data: null };
+  if (kind === 'student') {
+    if (uni) await ad.from('profiles').update({ university_id: uni.id }).eq('id', id).eq('is_test', true);
+    return;
+  }
+  const { data: subs } = await ad.from('subjects').select('id, university_id');
+  const inTrack = (subs || []).filter((s) => !uni || s.university_id === uni.id).map((s) => s.id);
+  const ticked = fd.getAll('subjects').map(String).filter((x) => inTrack.includes(x));
+  const chosen = ticked.length ? ticked : inTrack;
+  if (kind === 'teacher') {
+    await ad.from('profiles').update({ staff_track: uni?.kind === 'school' ? 'school' : 'uni', university_id: uni?.id || null }).eq('id', id).eq('is_test', true);
+  }
+  await ad.from('staff_subjects').delete().eq('staff_id', id);
+  if (chosen.length) await ad.from('staff_subjects').insert(chosen.map((s) => ({ staff_id: id, subject_id: s })));
+}
+
+// Changes the track and courses of an existing test account
+export async function setTestScope(fd) {
+  const { user } = await requireAdmin();
+  const kind = kindOf(fd);
+  if (!kind) return;
+  const ad = supabaseAdmin();
+  const t = await findTest(ad, user.id, kind);
+  if (t) await applyScope(ad, t.id, kind, fd);
+  revalidatePath('/staff/test');
+}
+
 export async function createTestAccount(fd) {
   const { user } = await requireAdmin();
   const kind = kindOf(fd);
@@ -50,11 +83,10 @@ export async function createTestAccount(fd) {
   const id = data.user.id;
   await ad.from('profiles').update({ role: TEST_KINDS[kind].role, is_test: true, test_owner: user.id, full_name: TEST_KINDS[kind].name, max_devices: 10 }).eq('id', id);
   if (kind === 'assistant') {
-    // the test assistant can do every assistant job, on every course, so the admin sees all of it
-    const { data: subs } = await ad.from('subjects').select('id');
-    if (subs?.length) await ad.from('staff_subjects').insert(subs.map((s) => ({ staff_id: id, subject_id: s.id })));
+    // the test assistant can do every assistant job, so the admin sees all of it
     await ad.from('staff_permissions').upsert({ staff_id: id, can_upload_pdf: true, can_grade: true, can_upload_video: true });
   }
+  await applyScope(ad, id, kind, fd);
   revalidatePath('/staff/test');
 }
 

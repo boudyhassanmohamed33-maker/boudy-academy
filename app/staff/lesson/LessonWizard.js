@@ -5,11 +5,13 @@ import { saveLesson } from '@/app/actions/staff';
 import { FileField, VideoLink, VideoUpload } from '@/components/Uploaders';
 import { parseVideoUrl, PROVIDER_NAME } from '@/lib/video';
 import { fmtT } from '@/lib/util';
+import { useT } from '@/components/LangCtx';
 
-const STEPS = ['Course', 'Title', 'Video', 'Files', 'Save'];
+const STEPS = [['Course', 'الكورس'], ['Title', 'العنوان'], ['Video', 'الفيديو'], ['Files', 'الملفات'], ['Save', 'الحفظ']];
 
 // Add / edit a lesson in 5 short steps. Every field stays in the form, only one step shows at a time.
 export default function LessonWizard({ subjects, presetSubject, lesson, links, bunny }) {
+  const t = useT();
   const [st, act, pending] = useActionState(saveLesson, null);
   const editing = !!lesson;
   const [step, setStep] = useState(editing ? 1 : presetSubject ? 1 : 0);
@@ -28,12 +30,12 @@ export default function LessonWizard({ subjects, presetSubject, lesson, links, b
     <form action={act} className="wiz">
       {editing && <input type="hidden" name="id" value={lesson.id} />}
       <input type="hidden" name="subject_id" value={subject} />
-      <div className="dots" aria-label="Steps">
-        {STEPS.map((t, i) => <span key={t} className={i === step ? 'on' : i < step ? 'done' : ''}>{i + 1}. {t}</span>)}
+      <div className="dots" aria-label={t('Steps', 'الخطوات')}>
+        {STEPS.map((x, i) => <span key={x[0]} className={i === step ? 'on' : i < step ? 'done' : ''}>{i + 1}. {t(x[0], x[1])}</span>)}
       </div>
 
       <div className="panel" hidden={step !== 0}>
-        <h3>Course</h3>
+        <h3>{t('Course', 'الكورس')}</h3>
         <div className="pick">
           {subjects.map((s) => (
             <button type="button" key={s.id} className={subject === s.id ? 'on' : ''} onClick={() => { setSubject(s.id); setStep(1); }}>
@@ -45,52 +47,52 @@ export default function LessonWizard({ subjects, presetSubject, lesson, links, b
       </div>
 
       <div className="panel" hidden={step !== 1}>
-        <h3>Lesson title</h3>
-        <label className="f">Title<input name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Gauss's law" /><Ar>عنوان المحاضرة</Ar></label>
-        <label className="f">Short description <small>optional</small><input name="description" defaultValue={lesson?.description || ''} /><Ar>وصف قصير (اختياري)</Ar></label>
+        <h3>{t('Lesson title', 'عنوان الدرس')}</h3>
+        <label className="f">{t('Title', 'العنوان')}<input name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Gauss\'s law', 'مثال: قانون جاوس')} /><Ar>عنوان المحاضرة</Ar></label>
+        <label className="f">{t('Short description', 'وصف مختصر')}{' '}<small>{t('optional', 'اختياري')}</small><input name="description" defaultValue={lesson?.description || ''} /><Ar>وصف قصير (اختياري)</Ar></label>
       </div>
 
       <div className="panel" hidden={step !== 2}>
-        <h3>Lesson video</h3>
-        <VideoLink name="video_url" label="Video link" defaultValue={links?.video_url || ''} onChange={setVideo}
+        <h3>{t('Lesson video', 'فيديو الدرس')}</h3>
+        <VideoLink name="video_url" label={t('Video link', 'رابط الفيديو')} defaultValue={links?.video_url || ''} onChange={setVideo}
           hint="YouTube (unlisted) or Google Drive." />
         {bunny && !v && (
-          <details className="box"><summary>Or upload to Bunny</summary>
-            <VideoUpload name="bunny_video_id" label="Video file" title={title} onMeta={(m) => setMin(String(m.minutes))} onDone={setBunnyId} />
+          <details className="box"><summary>{t('Or upload to Bunny', 'أو ارفع إلى Bunny')}</summary>
+            <VideoUpload name="bunny_video_id" label={t('Video file', 'ملف الفيديو')} title={title} onMeta={(m) => setMin(String(m.minutes))} onDone={setBunnyId} />
           </details>
         )}
-        {editing && !video && lesson?.bunny_video_id && <p className="small mut">This lesson already has a Bunny video.</p>}
+        {editing && !video && lesson?.bunny_video_id && <p className="small mut">{t('This lesson already has a Bunny video.', 'هذا الدرس له فيديو على Bunny بالفعل.')}</p>}
       </div>
 
       <div className="panel" hidden={step !== 3}>
-        <h3>Files <span className="small mut">(optional)</span></h3>
-        <FileField urlName="pdf_url" pathName="pdf_path" label="Lesson PDF link" folder={subject || 'misc'} defaultUrl={links?.pdf_url || ''} hasFile={!!lesson?.pdf_path} />
-        <FileField urlName="solution_pdf_url" pathName="solution_path" label="Solution PDF link" folder={subject || 'misc'} defaultUrl={links?.solution_pdf_url || ''} hasFile={!!lesson?.solution_path} />
-        <VideoLink name="solution_url" label="Solution video link" defaultValue={links?.solution_url || ''} />
+        <h3>{t('Files', 'الملفات')}{' '}<span className="small mut">{t('(optional)', '(اختياري)')}</span></h3>
+        <FileField urlName="pdf_url" pathName="pdf_path" label={t('Lesson PDF link', 'رابط PDF الدرس')} folder={subject || 'misc'} defaultUrl={links?.pdf_url || ''} hasFile={!!lesson?.pdf_path} />
+        <FileField urlName="solution_pdf_url" pathName="solution_path" label={t('Solution PDF link', 'رابط PDF الحل')} folder={subject || 'misc'} defaultUrl={links?.solution_pdf_url || ''} hasFile={!!lesson?.solution_path} />
+        <VideoLink name="solution_url" label={t('Solution video link', 'رابط فيديو الحل')} defaultValue={links?.solution_url || ''} />
       </div>
 
       <div className="panel" hidden={step !== 4}>
-        <h3>Review & save</h3>
+        <h3>{t('Review & save', 'مراجعة وحفظ')}</h3>
         <div className="sumry">
           <span>📚 {subj?.name || '—'}</span>
           <span>🎬 {title || '—'}</span>
-          <span>▶ {v ? `${PROVIDER_NAME[v.provider]} link` : bunnyId || lesson?.bunny_video_id ? 'Bunny video' : '—'}</span>
+          <span>▶ {v ? `${t('Link:', 'رابط:')} ${PROVIDER_NAME[v.provider]}` : bunnyId || lesson?.bunny_video_id ? t('Bunny video', 'فيديو Bunny') : '—'}</span>
         </div>
         <details className="box">
-          <summary>Extras</summary>
-          <label className="f">Duration (minutes)<input type="number" name="duration_min" min="0" value={min} onChange={(e) => setMin(e.target.value)} /></label>
-          <label className="f">Chapters <small>one per line: time then title (YouTube only)</small>
+          <summary>{t('Extras', 'إضافات')}</summary>
+          <label className="f">{t('Duration (minutes)', 'المدة (بالدقائق)')}<input type="number" name="duration_min" min="0" value={min} onChange={(e) => setMin(e.target.value)} /></label>
+          <label className="f">{t('Chapters', 'الفصول')}{' '}<small>{t('one per line: time then title (YouTube only)', 'واحد في كل سطر: الوقت ثم العنوان (يوتيوب فقط)')}</small>
             <textarea name="chapters" dir="auto" defaultValue={chaptersText} placeholder={'0:00 Introduction\n0:35 Examples\n1:50 Problems'} />
           </label>
-          <label className="opts"><label><input type="checkbox" name="free_preview" defaultChecked={lesson?.free_preview} /> Free preview for everyone</label></label>
+          <label className="opts"><label><input type="checkbox" name="free_preview" defaultChecked={lesson?.free_preview} />{' '}{t('Free preview for everyone', 'معاينة مجانية للجميع')}</label></label>
         </details>
         {st?.error && <p className="err">{st.error}</p>}
-        <button className="btn big" disabled={pending || !subject || !title || !videoOk} style={{ width: '100%' }}>{pending ? 'Saving…' : editing ? 'Save changes' : 'Save lesson'}</button>
+        <button className="btn big" disabled={pending || !subject || !title || !videoOk} style={{ width: '100%' }}>{pending ? t('Saving…', 'جارٍ الحفظ…') : editing ? t('Save changes', 'حفظ التغييرات') : t('Save lesson', 'حفظ الدرس')}</button>
       </div>
 
       <div className="wnav">
-        {step > 0 ? <button type="button" className="btn ghost" style={{ color: 'var(--ink)' }} onClick={() => setStep(step - 1)}>‹ Back</button> : <span />}
-        {step < 4 && <button type="button" className="btn" disabled={!canNext} onClick={() => setStep(step + 1)}>Next ›</button>}
+        {step > 0 ? <button type="button" className="btn ghost" style={{ color: 'var(--ink)' }} onClick={() => setStep(step - 1)}>{t('‹ Back', '‹ رجوع')}</button> : <span />}
+        {step < 4 && <button type="button" className="btn" disabled={!canNext} onClick={() => setStep(step + 1)}>{t('Next ›', 'التالي ›')}</button>}
       </div>
     </form>
   );

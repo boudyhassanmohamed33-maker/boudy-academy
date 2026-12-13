@@ -6,6 +6,7 @@ import Ar from '@/components/Ar';
 import ActForm from '@/components/ActForm';
 import { cairoDate, fmtEGP } from '@/lib/util';
 import PwForm from './PwForm';
+import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Accounts' };
@@ -19,6 +20,7 @@ const NONE = '00000000-0000-0000-0000-000000000000';
 // Admin only: every account, in separate lists, with its sign-in email.
 // Passwords are kept only as hashes by Supabase, so they can't be shown; the admin sets a new one instead.
 export default async function Accounts({ searchParams }) {
+  const { lang, t } = await getT();
   const { sb, user } = await requireAdmin();
   const sp = await searchParams;
   const tab = TABS.some(([v]) => v === sp?.tab) ? sp.tab : 'students';
@@ -54,17 +56,17 @@ export default async function Accounts({ searchParams }) {
   return (
     <div className="band" style={{ paddingTop: 12 }}>
       <div className="wrap" style={{ maxWidth: 'none' }}>
-        <h2>Accounts</h2>
+        <h2>{t('Accounts', 'الحسابات')}</h2>
         <p className="seg tabsrow" style={{ display: 'inline-flex', flexWrap: 'wrap', marginBottom: 12 }}>
           {TABS.map(([v, t]) => <Link key={v} href={`/staff/accounts?tab=${v}`} className={tab === v ? 'on' : ''} style={{ padding: '6px 12px', textDecoration: 'none' }}>{t}</Link>)}
         </p>
         <form className="row" style={{ display: 'flex', gap: 8, margin: '6px 0 18px', maxWidth: 560 }}>
           <input type="hidden" name="tab" value={tab} />
           <label className="f" style={{ flex: 1, margin: 0 }}>
-            <input name="q" defaultValue={term} placeholder="Name, email, phone or student code" aria-label="Search" />
+            <input name="q" defaultValue={term} placeholder={t('Name, email, phone or student code', 'الاسم أو البريد أو الهاتف أو كود الطالب')} aria-label={t('Search', 'بحث')} />
             <Ar>ابحث بالاسم أو البريد أو الهاتف أو كود الطالب</Ar>
           </label>
-          <button className="btn">Search</button>
+          <button className="btn">{t('Search', 'بحث')}</button>
         </form>
         <p className="small mut" style={{ marginTop: -6 }}>
           {tab === 'removed' ? 'Removed accounts cannot sign in and are hidden everywhere. Their data is kept: Restore brings an account back exactly as it was. Delete permanently cannot be undone.'
@@ -73,14 +75,14 @@ export default async function Accounts({ searchParams }) {
         <div className="tablewrap card" style={{ padding: 0 }}>
           <table className="acct">
             <thead><tr>
-              <th>Name</th><th>Sign-in email</th><th>Code</th><th>Mobile</th>
-              <th>{studentTab ? 'Track' : 'Job'}</th>
-              <th>{tab === 'owing' ? 'Owes' : tab === 'removed' ? 'Removed' : 'Joined'}</th>
-              {tab !== 'removed' && <th>New password<Ar>أدخل كلمة مرور جديدة ثم أبلغ بها صاحب الحساب</Ar></th>}
+              <th>{t('Name', 'الاسم')}</th><th>{t('Sign-in email', 'بريد تسجيل الدخول')}</th><th>{t('Code', 'الكود')}</th><th>{t('Mobile', 'الهاتف')}</th>
+              <th>{studentTab ? t('Track', 'المسار') : t('Job', 'الوظيفة')}</th>
+              <th>{tab === 'owing' ? t('Owes', 'المتبقي عليه') : tab === 'removed' ? t('Removed', 'تاريخ الإزالة') : t('Joined', 'تاريخ التسجيل')}</th>
+              {tab !== 'removed' && <th>{t('New password', 'كلمة مرور جديدة')}<Ar>أدخل كلمة مرور جديدة ثم أبلغ بها صاحب الحساب</Ar></th>}
               <th></th>
             </tr></thead>
             <tbody>
-              {!rows?.length && <tr><td colSpan={8} className="mut">No accounts here.</td></tr>}
+              {!rows?.length && <tr><td colSpan={8} className="mut">{t('No accounts here.', 'لا توجد حسابات هنا.')}</td></tr>}
               {(rows || []).map((r) => (
                 <tr key={r.id}>
                   <td><span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={r.id} path={r.avatar_path} name={r.full_name} size={36} />
@@ -90,27 +92,27 @@ export default async function Accounts({ searchParams }) {
                   <td dir="ltr">{r.phone || '—'}{r.guardian_phone && <div className="small mut">Guardian {r.guardian_phone}</div>}</td>
                   <td>{r.role === 'student' ? (r.universities?.kind === 'school' ? 'Thanaweya Amma' : r.universities?.name || '—') : ROLE[r.role] || r.role}
                     {r.blocked && !r.removed_at && <> <span className="tag bad">{r.role === 'student' ? 'Banned' : 'Suspended'}</span></>}</td>
-                  <td className="small">{tab === 'owing' ? <b>{fmtEGP(owes[r.id] || 0)}</b> : cairoDate(tab === 'removed' ? r.removed_at : r.created_at)}</td>
+                  <td className="small">{tab === 'owing' ? <b>{fmtEGP(owes[r.id] || 0, lang)}</b> : cairoDate(tab === 'removed' ? r.removed_at : r.created_at, lang)}</td>
                   {tab !== 'removed' && <td><PwForm id={r.id} /></td>}
                   <td>
                     {r.role === 'admin' || r.id === user.id ? null : tab !== 'removed' ? (
-                      <ActForm action={removeAccount} submit="Remove" btn="btn sm del" className="pw"
+                      <ActForm action={removeAccount} submit={t('Remove', 'إزالة')} btn="btn sm del" className="pw"
                         confirm={`Remove ${r.full_name || r.email}? They are signed out and hidden. Their data is kept and you can restore them later.`}>
                         <input type="hidden" name="id" value={r.id} />
                       </ActForm>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 230 }}>
-                        <ActForm action={restoreAccount} submit="Restore" btn="btn sm" className="pw" confirm={`Bring back ${r.full_name || r.email} as before?`}>
+                        <ActForm action={restoreAccount} submit={t('Restore', 'استعادة')} btn="btn sm" className="pw" confirm={`Bring back ${r.full_name || r.email} as before?`}>
                           <input type="hidden" name="id" value={r.id} />
                         </ActForm>
                         <details>
-                          <summary className="small" style={{ color: 'var(--bad)', cursor: 'pointer' }}>Delete permanently</summary>
-                          <ActForm action={deleteForever} submit="Delete forever" btn="btn sm del"
+                          <summary className="small" style={{ color: 'var(--bad)', cursor: 'pointer' }}>{t('Delete permanently', 'حذف نهائي')}</summary>
+                          <ActForm action={deleteForever} submit={t('Delete forever', 'حذف نهائي')} btn="btn sm del"
                             confirm={r.role === 'student'
                               ? 'Delete this student and ALL their data (courses, chats, exams, payments, devices, photos)? This cannot be undone.'
                               : 'Delete this team login? Their past chat replies stay, shown as a former team member. This cannot be undone.'}>
                             <input type="hidden" name="id" value={r.id} />
-                            <label className="f small" style={{ margin: '6px 0' }}>Type the email to confirm<input name="confirm" autoComplete="off" dir="ltr" placeholder={r.email} required /></label>
+                            <label className="f small" style={{ margin: '6px 0' }}>{t('Type the email to confirm', 'اكتب البريد للتأكيد')}<input name="confirm" autoComplete="off" dir="ltr" placeholder={r.email} required /></label>
                           </ActForm>
                         </details>
                       </div>
@@ -123,8 +125,8 @@ export default async function Accounts({ searchParams }) {
         </div>
         {(count || 0) > 50 && (
           <p style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-            {page > 0 && <Link className="btn sm ghost" href={link({ p: page - 1 })}>‹ Previous</Link>}
-            {(page + 1) * 50 < count && <Link className="btn sm ghost" href={link({ p: page + 1 })}>Next ›</Link>}
+            {page > 0 && <Link className="btn sm ghost" href={link({ p: page - 1 })}>{t('‹ Previous', '‹ السابق')}</Link>}
+            {(page + 1) * 50 < count && <Link className="btn sm ghost" href={link({ p: page + 1 })}>{t('Next ›', 'التالي ›')}</Link>}
           </p>
         )}
       </div>

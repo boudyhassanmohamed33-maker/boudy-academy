@@ -52,7 +52,7 @@ export default async function Watch({ params, searchParams }) {
   return (
     <div className="band">
       <div className="wrap">
-        <Link className="back" href={`/subjects/${subjectId}`} style={{ color: 'var(--mut)' }}>{tr('‹ Back to course', '› العودة إلى الكورس')}</Link>
+        <Link className="back" href={`/subjects/${subjectId}`} style={{ color: 'var(--mut)' }}>{tr('‹ Back to course', '‹ العودة إلى الكورس')}</Link>
         <h2>{title}</h2>
         <Player key={t} src={src} title={title} mark={mark} lessonId={kind === 'lesson' ? id : null} />
         {chapters.length > 0 && canJump && (

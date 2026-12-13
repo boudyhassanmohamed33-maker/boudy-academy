@@ -830,7 +830,7 @@ a.ccard:focus-visible{outline:3px solid var(--or);outline-offset:3px}
   .side .pmenu .out{font-size:15px;padding:8px 14px;width:100%}
   .side .mpill{display:flex;padding:8px 14px 8px 8px}
   [dir=rtl] .side .mpill{padding:8px 8px 8px 14px}
-  .shell.stu .side .mtool{display:inline-flex}
+  .side .mtool{display:inline-flex}
   .shell.stu .side .pmenu .snav a:is([href="/dashboard"],[href="/subjects"],[href="/exams"],[href="/ask"],[href="/account"]){display:none}
 
   /* students: tab bar at the bottom */
@@ -854,3 +854,33 @@ a.ccard:focus-visible{outline:3px solid var(--or);outline-offset:3px}
   header .logo img.lw{height:40px}
   .side .logo img.lw{height:38px}
 }
+
+/* ===== Round 9: side menu logo (word goes home, photo hides the menu) ===== */
+.sidelogo{display:flex;align-items:center;gap:8px}
+.sidelogo a{display:flex;text-decoration:none}
+.lavbtn{border:0;padding:0;background:transparent;border-radius:50%;cursor:pointer;display:grid;place-items:center;flex:none}
+.lavbtn:focus-visible,.sideshow:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.lavbtn img.lav{display:block}
+.topbar{align-items:center;gap:10px}
+.tbgap{flex:1}
+.sideshow{display:none;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:4px 12px 4px 4px;min-height:44px;cursor:pointer}
+[dir=rtl] .sideshow{padding:4px 4px 4px 12px}
+.sideshow img{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 0 0 2px var(--navy)}
+@media(min-width:901px){
+  .shell.sidehid{grid-template-columns:minmax(0,1fr)}
+  .shell.sidehid .side{display:none}
+  .shell.sidehid .sideshow{display:inline-flex}
+}
+@media(max-width:900px){.lavbtn{pointer-events:none}}
+/* Round 9: students page grouped by track */
+.trackbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0 10px}
+.trackgroup{margin-bottom:8px}
+.tghead{display:flex;align-items:center;gap:8px;margin:14px 0 6px;font-size:15px}
+.walock{display:inline-flex;align-items:center;gap:6px}
+/* Round 9: test mode track and courses */
+.tscope{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.tscope .f{margin:0}
+.tsubs{border:1px solid var(--line,#d9e3e8);border-radius:10px;padding:8px 10px;max-height:180px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.tsubs legend{padding:0 4px}
+.tchange{margin-top:10px}
+.tchange summary{cursor:pointer}

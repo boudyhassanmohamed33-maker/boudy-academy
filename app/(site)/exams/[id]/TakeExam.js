@@ -56,7 +56,7 @@ export default function TakeExam({ examId, attemptId, deadline, questions, guard
           <QuestionText text={q.body} guard={guard} />
           {q.kind === 'mcq' ? (
             <div className="choices" role="radiogroup">
-              {(q.choices || []).map((c, n) => (
+              {(Array.isArray(q.choices) ? q.choices : []).map((c, n) => (
                 <label className="choice" key={n}>
                   <input type="radio" name={`c_${q.id}`} value={n} defaultChecked={saved[`c_${q.id}`] === String(n)} key={`${n}-${saved[`c_${q.id}`] || ''}`} />
                   <span>{String.fromCharCode(65 + n)}. {c}</span>

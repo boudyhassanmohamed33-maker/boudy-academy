@@ -9,25 +9,26 @@ import { paymentsEnabled } from '@/lib/site';
 import EmailAccess from './EmailAccess';
 import ConfirmButton from '@/components/Confirm';
 import Avatar from '@/components/Avatar';
+import { getT } from '@/lib/lang';
 
 // subject: locked (default) / may enter (lectures one by one) / every lecture
-const SEG_SUBJECT = [['', 'Locked', 'l'], ['open', 'Open', 'o'], ['all', 'All lessons', 'o']];
-const SEG_LESSON = [['open', 'Open', 'o'], ['locked', 'Locked', 'l']];
+const SEG_SUBJECT = [['', 'Locked', 'l', 'مغلق'], ['open', 'Open', 'o', 'مفتوح'], ['all', 'All lessons', 'o', 'كل الدروس']];
+const SEG_LESSON = [['open', 'Open', 'o', 'مفتوح'], ['locked', 'Locked', 'l', 'مغلق']];
 // with payments on: normal = by subscription
-const SEG_PAID = [['', 'Default', ''], ['all', 'Open', 'o'], ['locked', 'Locked', 'l']];
-const SEG_LESSON_PAID = [['', 'Default', ''], ['open', 'Open', 'o'], ['locked', 'Locked', 'l']];
+const SEG_PAID = [['', 'Default', '', 'افتراضي'], ['all', 'Open', 'o', 'مفتوح'], ['locked', 'Locked', 'l', 'مغلق']];
+const SEG_LESSON_PAID = [['', 'Default', '', 'افتراضي'], ['open', 'Open', 'o', 'مفتوح'], ['locked', 'Locked', 'l', 'مغلق']];
 
-const Seg = ({ student, subject, lesson, cur, opts }) => {
+const Seg = ({ student, subject, lesson, cur, opts, lang }) => {
   const now = opts === SEG_SUBJECT && cur === 'locked' ? '' : (cur || '');
   return (
   <span className="seg">
-    {opts.map(([v, t, c]) => (
+    {opts.map(([v, en, c, ar]) => (
       <form action={setOverride} key={v} style={{ display: 'contents' }}>
         <input type="hidden" name="student_id" value={student} />
         <input type="hidden" name="subject_id" value={subject} />
         {lesson && <input type="hidden" name="lesson_id" value={lesson} />}
         <input type="hidden" name="state" value={v} />
-        <button className={now === v ? `on ${c}` : ''} aria-pressed={now === v}>{t}</button>
+        <button className={now === v ? `on ${c}` : ''} aria-pressed={now === v}>{lang === 'ar' ? ar : en}</button>
       </form>
     ))}
   </span>
@@ -39,8 +40,10 @@ export default async function Students({ searchParams }) {
   const boss = profile.role === 'admin' || profile.role === 'manager';
   const mgr = profile.role === 'manager';
   const sp = await searchParams;
+  const { lang, t } = await getT();
+  const showAll = sp?.all === '1';
   const paid = paymentsEnabled();
-  let mq = sb.from('subjects').select('id, name, lessons(id, title, position)').order('name');
+  let mq = sb.from('subjects').select('id, name, university_id, universities(name, kind), lessons(id, title, position)').order('name');
   mq = await scopeSubjects(mq, sb, user, profile);
   const { data: mySubjects } = await mq;
   const term = String(sp?.q || '').trim().replace(/[%,()]/g, '');
@@ -52,7 +55,7 @@ export default async function Students({ searchParams }) {
   if (sp?.s) {
     const { data: st } = await sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, max_devices, universities(name, kind)').eq('id', sp.s).eq('role', 'student').is('removed_at', null).maybeSingle();
     if (st) {
-      let sq = sb.from('subjects').select('id, name, lessons(id, title, position, free_preview)').order('name');
+      let sq = sb.from('subjects').select('id, name, university_id, universities(name, kind), lessons(id, title, position, free_preview)').order('name');
       sq = await scopeSubjects(sq, sb, user, profile);
       const [{ data: subjects }, { data: ovs }, { data: subsc }, { data: devices }, { data: fees }, { data: views }, { data: reqs }] = await Promise.all([
         sq,
@@ -63,57 +66,83 @@ export default async function Students({ searchParams }) {
         sb.from('lesson_views').select('lesson_id, opens, plays, last_at, lessons(title, subject_id)').eq('student_id', st.id).order('last_at', { ascending: false }).limit(40),
         boss ? sb.from('change_requests').select('id, summary, created_at').eq('status', 'pending').contains('payload', { student_id: [st.id] }).order('created_at') : { data: [] },
       ]);
-      detail = { st, subjects: subjects || [], ovs: ovs || [], subsc: subsc || [], devices: devices || [], fees: fees || [], views: views || [], reqs: reqs || [] };
+      // by default only the courses of the student's own track (Thanaweya Amma, or their university)
+      const all = subjects || [];
+      const own = st.university_id ? all.filter((s) => s.university_id === st.university_id) : all;
+      const shown = showAll || !st.university_id ? all : own;
+      // grouped by university, the student's own track first
+      const groups = [];
+      for (const s of shown) {
+        let g = groups.find((x) => x.id === s.university_id);
+        if (!g) groups.push(g = { id: s.university_id, name: s.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : s.universities?.name || t('Other', 'أخرى'), items: [] });
+        g.items.push(s);
+      }
+      groups.sort((a, b) => (b.id === st.university_id) - (a.id === st.university_id) || a.name.localeCompare(b.name));
+      detail = { st, subjects: all, groups, ownCount: own.length, otherCount: all.length - own.length, ovs: ovs || [], subsc: subsc || [], devices: devices || [], fees: fees || [], views: views || [], reqs: reqs || [] };
     }
   }
 
   return (
     <div className="band"><div className="wrap two">
       <div>
-        <h2>Students</h2>
-        {mgr && <p className="okmsg small">You can look at everything. Any change you make is sent to the admin for approval.</p>}
+        <h2>{t('Students', 'الطلاب')}</h2>
+        {mgr && <p className="okmsg small">{t('You can look at everything. Any change you make is sent to the admin for approval.', 'يمكنك الاطلاع على كل شيء، وأي تغيير تجريه يُرسل إلى المدير للموافقة.')}</p>}
         <EmailAccess subjects={mySubjects || []} />
         <form className="row2" style={{ marginBottom: 14 }}>
-          <input type="text" name="q" defaultValue={term} placeholder="Search by name, email, mobile or code" />
-          <button className="btn sm dark">Search</button>
+          <input type="text" name="q" defaultValue={term} placeholder={t('Search by name, email, mobile or code', 'ابحث بالاسم أو البريد أو الهاتف أو الكود')} />
+          <button className="btn sm dark">{t('Search', 'بحث')}</button>
         </form>
         <div className="cards">
           {(students || []).map((s) => (
             <div className={`stu ${s.blocked ? 'off' : ''}`} key={s.id}>
               <div className="top">
-                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{s.universities?.name || 'No track'}</span>{s.student_code && <> · <code className="small">{s.student_code}</code></>}</span></span>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{s.universities?.name || t('No track', 'بلا مسار')}</span>{s.student_code && <> · <code className="small">{s.student_code}</code></>}</span></span>
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {s.is_test && <span className="tag test">TEST</span>}
-                  {s.blocked && <span className="tag bad">Banned</span>}
-                  <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?s=${s.id}${term ? `&q=${encodeURIComponent(term)}` : ''}`}>Manage</Link>
+                  {s.blocked && <span className="tag bad">{t('Banned', 'محظور')}</span>}
+                  <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?s=${s.id}${term ? `&q=${encodeURIComponent(term)}` : ''}`}>{t('Manage', 'إدارة')}</Link>
                 </span>
               </div>
             </div>
           ))}
-          {!students?.length && <p className="mut">No students found.</p>}
+          {!students?.length && <p className="mut">{t('No students found.', 'لا يوجد طلاب.')}</p>}
         </div>
       </div>
       <div>
-        {!detail ? <p className="panel mut">Select a student.</p> : (
+        {!detail ? <p className="panel mut">{t('Select a student.', 'اختر طالبًا.')}</p> : (
           <div className="panel">
             <div className="top" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Avatar id={detail.st.id} path={detail.st.avatar_path} name={detail.st.full_name} size={56} /><span><h3 style={{ margin: 0 }}>{detail.st.full_name}</h3><span className="small mut"><Link href={`/staff/students/${detail.st.id}`} dir="ltr">{detail.st.email}</Link> · {detail.st.phone}</span><br /><span className="small">Student code <code>{detail.st.student_code}</code></span></span></span>
+              <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Avatar id={detail.st.id} path={detail.st.avatar_path} name={detail.st.full_name} size={56} /><span><h3 style={{ margin: 0 }}>{detail.st.full_name}</h3><span className="small mut"><Link href={`/staff/students/${detail.st.id}`} dir="ltr">{detail.st.email}</Link> · {detail.st.phone}</span><br /><span className="small">{t('Student code', 'كود الطالب')} <code dir="ltr">{detail.st.student_code}</code></span></span></span>
               {boss ? (
                 <form action={setBlocked}>
                   <input type="hidden" name="student_id" value={detail.st.id} />
                   <input type="hidden" name="blocked" value={detail.st.blocked ? 'false' : 'true'} />
-                  {detail.st.blocked ? <button className="btn sm">Lift ban</button>
-                    : <ConfirmButton msg="Ban this student? They will not be able to use the site until the ban is lifted.">Ban from site</ConfirmButton>}
+                  {detail.st.blocked ? <button className="btn sm">{t('Lift ban', 'رفع الحظر')}</button>
+                    : <ConfirmButton msg={t('Ban this student? They will not be able to use the site until the ban is lifted.', 'حظر هذا الطالب؟ لن يتمكن من استخدام الموقع حتى يُرفع الحظر.')}>{t('Ban from site', 'حظر من الموقع')}</ConfirmButton>}
                 </form>
-              ) : detail.st.blocked ? <span className="tag bad">Banned</span> : null}
+              ) : detail.st.blocked ? <span className="tag bad">{t('Banned', 'محظور')}</span> : null}
             </div>
             <div className="sumry small" style={{ marginTop: 12 }}>
-              <span>Track: <b>{detail.st.universities?.kind === 'school' ? 'Thanaweya Amma' : detail.st.universities?.name || '—'}</b></span>
-              {(detail.st.school_name || detail.st.grade) && <span>{detail.st.universities?.kind === 'school' ? 'School' : 'Faculty'}: <b>{[detail.st.school_name, detail.st.grade].filter(Boolean).join(' · ')}</b></span>}
-              {detail.st.guardian_phone && <span>Parent or guardian: <b>{[detail.st.guardian_name, detail.st.guardian_phone].filter(Boolean).join(' · ')}</b></span>}
-              {detail.st.city && <span>City: <b>{detail.st.city}</b></span>}
+              <span>{t('Track:', 'المسار:')} <b>{detail.st.universities?.kind === 'school' ? t('Thanaweya Amma', 'الثانوية العامة') : detail.st.universities?.name || '—'}</b></span>
+              {(detail.st.school_name || detail.st.grade) && <span>{detail.st.universities?.kind === 'school' ? t('School', 'المدرسة') : t('Faculty', 'الكلية')}{t(':', ':')} <b>{[detail.st.school_name, detail.st.grade].filter(Boolean).join(' · ')}</b></span>}
+              {detail.st.guardian_phone && <span>{t('Parent or guardian:', 'ولي الأمر:')} <b>{[detail.st.guardian_name, detail.st.guardian_phone].filter(Boolean).join(' · ')}</b></span>}
+              {detail.st.city && <span>{t('City:', 'المحافظة:')} <b>{detail.st.city}</b></span>}
             </div>
-            {detail.subjects.map((s) => {
+            <div className="trackbar">
+              <span className="small">{showAll || !detail.st.university_id
+                ? t('Showing every course.', 'يتم عرض كل الكورسات.')
+                : t(`Showing only the ${detail.ownCount} courses of this student's track.`, `يتم عرض ${detail.ownCount} كورس من مسار هذا الطالب فقط.`)}</span>
+              {detail.st.university_id && detail.otherCount > 0 && (
+                <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?s=${detail.st.id}${term ? `&q=${encodeURIComponent(term)}` : ''}${showAll ? '' : '&all=1'}`}>
+                  {showAll ? t('Only this track', 'مسار الطالب فقط') : t(`Show all courses (+${detail.otherCount})`, `عرض كل الكورسات (+${detail.otherCount})`)}
+                </Link>
+              )}
+            </div>
+            {!detail.groups.length && <p className="small mut">{t('No courses in this track yet.', 'لا توجد كورسات في هذا المسار بعد.')}</p>}
+            {detail.groups.map((g) => (
+            <div className="trackgroup" key={g.id || 'x'}>
+            {(detail.groups.length > 1 || showAll) && <h4 className="tghead">{g.name}{g.id === detail.st.university_id && <span className="tag ok">{t('Student’s track', 'مسار الطالب')}</span>}</h4>}
+            {g.items.map((s) => {
               const sOv = detail.ovs.find((o) => o.subject_id === s.id && !o.lesson_id)?.state;
               const subd = detail.subsc.find((x) => x.subject_id === s.id);
               const entered = sOv === 'open' || sOv === 'all' || (paid && subd && sOv !== 'locked');
@@ -126,88 +155,90 @@ export default async function Students({ searchParams }) {
               const nOpen = lessonsSorted.filter((l) => lCur(l) === 'open').length;
               return (
                 <details className="box" key={s.id} open={detail.subjects.length === 1}>
-                  <summary>{s.name} {paid && subd ? <span className="tag ok">Subscribed</span> : null}{' '}
-                    {sOv === 'all' ? <span className="tag ok">All lessons</span>
-                      : sOv === 'open' ? <span className="tag ok">Open · {nOpen} of {lessonsSorted.length} lessons</span>
-                      : sOv === 'locked' ? <span className="tag bad">Locked</span> : null}</summary>
+                  <summary>{s.name} {paid && subd ? <span className="tag ok">{t('Subscribed', 'مشترك')}</span> : null}{' '}
+                    {sOv === 'all' ? <span className="tag ok">{t('All lessons', 'كل الدروس')}</span>
+                      : sOv === 'open' ? <span className="tag ok">{t(`Open · ${nOpen} of ${lessonsSorted.length} lessons`, `مفتوح · ${nOpen} من ${lessonsSorted.length} درس`)}</span>
+                      : sOv === 'locked' ? <span className="tag bad">{t('Locked', 'مغلق')}</span> : null}</summary>
                   <div className="acc">
-                    <div className="lrow"><b>Course</b><Seg student={detail.st.id} subject={s.id} cur={sOv} opts={paid ? SEG_PAID : SEG_SUBJECT} /></div>
-                    {!entered ? <p className="small mut">Open the course first.</p>
+                    <div className="lrow"><b>{t('Course', 'الكورس')}</b><Seg lang={lang} student={detail.st.id} subject={s.id} cur={sOv} opts={paid ? SEG_PAID : SEG_SUBJECT} /></div>
+                    {!entered ? <p className="small mut">{t('Open the course first.', 'افتح الكورس أولًا.')}</p>
                       : lessonsSorted.map((l, i) => (
                       <div className="lrow" key={l.id}><span>{i + 1}. {l.title}</span>
-                        <Seg student={detail.st.id} subject={s.id} lesson={l.id} cur={lCur(l)} opts={paid ? SEG_LESSON_PAID : SEG_LESSON} /></div>
+                        <Seg lang={lang} student={detail.st.id} subject={s.id} lesson={l.id} cur={lCur(l)} opts={paid ? SEG_LESSON_PAID : SEG_LESSON} /></div>
                     ))}
                   </div>
                 </details>
               );
             })}
+            </div>
+            ))}
             {detail.reqs.length > 0 && (
               <div className="box" style={{ marginTop: 14 }}>
-                <b>Waiting for the admin&apos;s approval</b>
+                <b>{t('Waiting for the admin’s approval', 'بانتظار موافقة المدير')}</b>
                 <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{detail.reqs.map((r) => <li key={r.id}>{r.summary}</li>)}</ul>
               </div>
             )}
             {boss && (
               <details className="box" style={{ marginTop: 14 }}>
-                <summary>Fees {detail.fees.length ? <span className="tag">{detail.fees.filter((f) => f.status === 'paid').length} of {detail.fees.length} paid in full</span> : null}</summary>
+                <summary>{t('Fees', 'الرسوم')} {detail.fees.length ? <span className="tag">{t(`${detail.fees.filter((f) => f.status === 'paid').length} of ${detail.fees.length} paid in full`, `${detail.fees.filter((f) => f.status === 'paid').length} من ${detail.fees.length} مدفوع بالكامل`)}</span> : null}</summary>
                 <div className="acc">
-                  <p className="small mut" style={{ marginTop: 0 }}>Amounts are only a record for you. The site takes no money. The student sees &quot;Paid in full&quot; or the amount left.</p>
+                  <p className="small mut" style={{ marginTop: 0 }}>{t('Amounts are only a record for you. The site takes no money. The student sees “Paid in full” or the amount left.', 'المبالغ سجل لك فقط، والموقع لا يحصّل أي أموال. يرى الطالب «تم السداد بالكامل» أو المبلغ المتبقي.')}</p>
                   {detail.fees.map((f) => {
                     const s = detail.subjects.find((x) => x.id === f.subject_id);
                     return (
-                      <div className="lrow" key={f.subject_id}><span>{s?.name || 'Course'}</span>
+                      <div className="lrow" key={f.subject_id}><span>{s?.name || t('Course', 'الكورس')}</span>
                         <span className={`tag ${f.status === 'paid' ? 'ok' : f.status === 'partial' ? 'or' : 'bad'}`}>
-                          {f.status === 'paid' ? 'Paid in full' : `Paid ${fmtEGP(f.paid)} of ${fmtEGP(f.total)} · ${fmtEGP(Math.max(0, f.total - f.paid))} left`}</span></div>
+                          {f.status === 'paid' ? t('Paid in full', 'تم السداد بالكامل') : t(`Paid ${fmtEGP(f.paid, lang)} of ${fmtEGP(f.total, lang)} · ${fmtEGP(Math.max(0, f.total - f.paid), lang)} left`, `مدفوع ${fmtEGP(f.paid, lang)} من ${fmtEGP(f.total, lang)} · المتبقي ${fmtEGP(Math.max(0, f.total - f.paid), lang)}`)}</span></div>
                     );
                   })}
-                  <ActForm action={saveFees} submit={mgr ? 'Ask the admin' : 'Save fees'}>
+                  <ActForm action={saveFees} submit={mgr ? t('Ask the admin', 'إرسال إلى المدير') : t('Save fees', 'حفظ الرسوم')}>
                     <input type="hidden" name="student_id" value={detail.st.id} />
-                    <label className="f">Course<select name="subject_id" required defaultValue="">
-                      <option value="" disabled>Choose a course</option>
+                    <label className="f">{t('Course', 'الكورس')}<select name="subject_id" required defaultValue="">
+                      <option value="" disabled>{t('Choose a course', 'اختر كورسًا')}</option>
                       {detail.subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select></label>
                     <div className="row2">
-                      <label className="f">Course fee (EGP)<input name="total" inputMode="decimal" required /></label>
-                      <label className="f">Paid so far (EGP)<input name="paid" inputMode="decimal" required /></label>
+                      <label className="f">{t('Course fee (EGP)', 'رسوم الكورس (جنيه)')}<input name="total" inputMode="decimal" required /></label>
+                      <label className="f">{t('Paid so far (EGP)', 'المدفوع حتى الآن (جنيه)')}<input name="paid" inputMode="decimal" required /></label>
                     </div>
-                    <label className="f">Note <small>Optional</small><input name="note" maxLength={200} /></label>
+                    <label className="f">{t('Note', 'ملاحظة')} <small>{t('Optional', 'اختياري')}</small><input name="note" maxLength={200} /></label>
                   </ActForm>
                 </div>
               </details>
             )}
             {boss && (
               <details className="box" style={{ marginTop: 14 }}>
-                <summary>Devices <span className="tag">{detail.devices.filter((d) => !d.revoked).length} of {detail.st.max_devices}</span></summary>
+                <summary>{t('Devices', 'الأجهزة')} <span className="tag">{detail.devices.filter((d) => !d.revoked).length} {t('of', 'من')} {detail.st.max_devices}</span></summary>
                 <div className="acc">
-                  {!detail.devices.length && <p className="small mut">No device yet. A device is added the first time the student opens a course page.</p>}
+                  {!detail.devices.length && <p className="small mut">{t('No device yet. A device is added the first time the student opens a course page.', 'لا يوجد جهاز بعد. يُضاف الجهاز أول مرة يفتح فيها الطالب صفحة كورس.')}</p>}
                   {detail.devices.map((d) => (
                     <div className="lrow" key={d.id}>
-                      <span>{d.label || 'Device'} <span className="small mut">· first {cairo(d.first_seen)} · last {cairo(d.last_seen)}</span> {d.revoked && <span className="tag bad">Removed</span>}</span>
+                      <span>{d.label || t('Device', 'جهاز')} <span className="small mut">· {t('first', 'أول مرة')} {cairo(d.first_seen, lang)} · {t('last', 'آخر مرة')} {cairo(d.last_seen, lang)}</span> {d.revoked && <span className="tag bad">{t('Removed', 'محذوف')}</span>}</span>
                       <span style={{ display: 'flex', gap: 6 }}>
                         {!d.revoked && (
                           <form action={removeDevice}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="student_id" value={detail.st.id} />
-                            <ConfirmButton msg="Sign this device out and keep it out?">Remove</ConfirmButton></form>
+                            <ConfirmButton msg={t('Sign this device out and keep it out?', 'تسجيل خروج هذا الجهاز ومنعه من الدخول؟')}>{t('Remove', 'إزالة')}</ConfirmButton></form>
                         )}
                         <form action={removeDevice}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="student_id" value={detail.st.id} /><input type="hidden" name="mode" value="forget" />
-                          <ConfirmButton className="btn sm ghost" msg="Delete this device from the list? It may sign in again if there is room.">Forget</ConfirmButton></form>
+                          <ConfirmButton className="btn sm ghost" msg={t('Delete this device from the list? It may sign in again if there is room.', 'حذف هذا الجهاز من القائمة؟ قد يسجّل الدخول مرة أخرى إذا كان هناك مكان.')}>{t('Forget', 'نسيان')}</ConfirmButton></form>
                       </span>
                     </div>
                   ))}
                   <form action={setDeviceLimit} className="inline-f" style={{ marginTop: 10 }}>
                     <input type="hidden" name="student_id" value={detail.st.id} />
-                    <label className="f" style={{ margin: 0 }}>Devices allowed<input name="max_devices" type="number" min={1} max={10} defaultValue={detail.st.max_devices} style={{ width: 90 }} /></label>
-                    <button className="btn sm">{mgr ? 'Ask the admin' : 'Save'}</button>
+                    <label className="f" style={{ margin: 0 }}>{t('Devices allowed', 'عدد الأجهزة المسموح')}<input name="max_devices" type="number" min={1} max={10} defaultValue={detail.st.max_devices} style={{ width: 90 }} /></label>
+                    <button className="btn sm">{mgr ? t('Ask the admin', 'إرسال إلى المدير') : t('Save', 'حفظ')}</button>
                   </form>
                 </div>
               </details>
             )}
             <details className="box" style={{ marginTop: 14 }}>
-              <summary>Lessons watched <span className="tag">{detail.views.length}</span></summary>
+              <summary>{t('Lessons watched', 'الدروس التي شاهدها')} <span className="tag">{detail.views.length}</span></summary>
               <div className="acc">
-                {!detail.views.length && <p className="small mut">No lesson opened yet.</p>}
+                {!detail.views.length && <p className="small mut">{t('No lesson opened yet.', 'لم يفتح أي درس بعد.')}</p>}
                 {detail.views.map((v) => (
-                  <div className="lrow" key={v.lesson_id}><span>{v.lessons?.title || 'Lesson'}</span>
-                    <span className="small mut">opened {v.opens}× · played {v.plays}× · last {cairo(v.last_at)}</span></div>
+                  <div className="lrow" key={v.lesson_id}><span>{v.lessons?.title || t('Lesson', 'درس')}</span>
+                    <span className="small mut">{t(`opened ${v.opens}× · played ${v.plays}× · last`, `فُتح ${v.opens} مرة · شُغّل ${v.plays} مرة · آخر مرة`)} {cairo(v.last_at, lang)}</span></div>
                 ))}
               </div>
             </details>

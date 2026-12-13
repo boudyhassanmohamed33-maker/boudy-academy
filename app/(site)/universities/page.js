@@ -39,7 +39,7 @@ export default async function Universities({ searchParams }) {
           </>
         ) : (
           <>
-            <Link className="back" href="/universities" style={{ color: 'var(--mut)' }}>{t('‹ Back', '› رجوع')}</Link>
+            <Link className="back" href="/universities" style={{ color: 'var(--mut)' }}>{t('‹ Back', '‹ رجوع')}</Link>
             <h2>{t('Choose your university', 'اختر جامعتك')}</h2>
             <form action={setUniversity} className="unis" style={{ marginTop: 14 }}>
               {unis.map((u) => (

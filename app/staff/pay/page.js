@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { getT } from '@/lib/lang';
 import { notFound } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
 import { savePayRules, saveStaffPrice, addAdjustment, deleteAdjustment, payOut } from '@/app/actions/accounts';
@@ -12,6 +13,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Assistant pay' };
 
 const LABEL = { session: 'Session', late: 'Late reply', noreply: 'No reply', bonus: 'Bonus', deduction: 'Deduction', payout: 'Paid out' };
+const LABEL_AR = { session: 'جلسة', late: 'رد متأخر', noreply: 'بلا رد', bonus: 'مكافأة', deduction: 'خصم', payout: 'تم الصرف' };
 const PLUS = { session: true, bonus: true };
 const day = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s : null);
 const cairoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
@@ -21,6 +23,7 @@ const secs = (s) => (s == null ? '—' : s >= 60 ? `${Math.floor(s / 60)} min ${
 // Pay for the science assistants: one price per finished chat session, set by the admin.
 // The admin and the admin team (read only) see everyone; an assistant sees only their own page.
 export default async function Pay({ searchParams }) {
+  const { lang, t } = await getT();
   const { sb, user, profile } = await requireStaff();
   const sp = await searchParams;
   const admin = profile.role === 'admin';
@@ -49,15 +52,15 @@ export default async function Pay({ searchParams }) {
 
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 'none' }}>
-      <h2>{boss ? 'Assistant pay' : 'My earnings'}</h2>
+      <h2>{boss ? t('Assistant pay', 'مستحقات المساعدين') : t('My earnings', 'أرباحي')}</h2>
 
       <div className="panel payrule">
-        <b>How pay works</b>
+        <b>{t('How pay works', 'كيف يُحسب الأجر')}</b>
         <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
-          <li>Each chat session you answer and then close earns <b>{fmtEGP(boss ? (rules?.session_price ?? 0) : (e.price ?? rules?.session_price ?? 0))}</b>{boss ? ' (general price; each assistant can have their own)' : ''}. A session is usually one or two questions.</li>
-          <li>Reply within <b>{rules?.late_minutes ?? 2} minutes</b> of the student&apos;s message.{Number(rules?.late_deduction) > 0 && <> A later reply takes off <b>{fmtEGP(rules.late_deduction)}</b>.</>}</li>
-          {Number(rules?.noreply_deduction) > 0 && <li>Closing a session while a question has no reply takes off <b>{fmtEGP(rules.noreply_deduction)}</b>.</li>}
-          <li>A new price counts only for sessions after the change. Earlier sessions keep their price.</li>
+          <li>{t('Each chat session you answer and then close earns', 'كل جلسة محادثة ترد عليها ثم تنهيها تكسب')}{' '}<b>{fmtEGP(boss ? (rules?.session_price ?? 0) : (e.price ?? rules?.session_price ?? 0), lang)}</b>{boss ? ' (general price; each assistant can have their own)' : ''}. A session is usually one or two questions.</li>
+          <li>{t('Reply within', 'الرد خلال')}{' '}<b>{rules?.late_minutes ?? 2} minutes</b> of the student&apos;s message.{Number(rules?.late_deduction) > 0 && <>{' '}{t('A later reply takes off', 'الرد المتأخر يخصم')}{' '}<b>{fmtEGP(rules.late_deduction, lang)}</b>.</>}</li>
+          {Number(rules?.noreply_deduction) > 0 && <li>{t('Closing a session while a question has no reply takes off', 'إنهاء جلسة بها سؤال بلا رد يخصم')}{' '}<b>{fmtEGP(rules.noreply_deduction, lang)}</b>.</li>}
+          <li>{t('A new price counts only for sessions after the change. Earlier sessions keep their price.', 'السعر الجديد يُحسب فقط للجلسات بعد التغيير، والجلسات السابقة تحتفظ بسعرها.')}</li>
         </ul>
         <Ar>كل جلسة تُغلقها بعد الرد عليها تُحسب لك بالسعر المحدد. الرد المتأخر أو إغلاق الجلسة بدون رد قد يُخصم.</Ar>
       </div>
@@ -66,13 +69,13 @@ export default async function Pay({ searchParams }) {
         <div>
           {boss && (
             <div className="panel">
-              <b>Assistants</b>
-              {!assistants?.length ? <p className="mut">No assistants yet. Add one on the Team page.</p> : (
+              <b>{t('Assistants', 'المساعدون')}</b>
+              {!assistants?.length ? <p className="mut">{t('No assistants yet. Add one on the Team page.', 'لا يوجد مساعدون بعد. أضف مساعدًا من صفحة الفريق.')}</p> : (
                 <div className="chatlist" style={{ marginTop: 8 }}>
                   {assistants.map((a) => (
                     <Link key={a.id} className={`chatrow ${who?.id === a.id ? 'on' : ''}`} href={`/staff/pay?who=${a.id}&from=${from}&to=${to}`}>
                       <Avatar id={a.id} path={a.avatar_path} name={a.full_name} size={36} />
-                      <span className="body"><b>{a.full_name || a.email}</b>{a.blocked && <span className="tag bad" style={{ marginInlineStart: 6 }}>Suspended</span>}</span>
+                      <span className="body"><b>{a.full_name || a.email}</b>{a.blocked && <span className="tag bad" style={{ marginInlineStart: 6 }}>{t('Suspended', 'موقوف')}</span>}</span>
                     </Link>
                   ))}
                 </div>
@@ -81,15 +84,15 @@ export default async function Pay({ searchParams }) {
           )}
           {admin && (
             <div className="panel" style={{ marginTop: 16 }}>
-              <b>General rules</b>
+              <b>{t('General rules', 'القواعد العامة')}</b>
               <ActForm action={savePayRules}>
                 <div className="row2">
-                  <label className="f">Price per session (EGP)<input name="session_price" inputMode="decimal" defaultValue={rules?.session_price ?? 10} /><Ar>سعر الجلسة الافتراضي</Ar></label>
-                  <label className="f">Late after (minutes)<input name="late_minutes" inputMode="numeric" defaultValue={rules?.late_minutes ?? 2} /><Ar>يُعتبر الرد متأخرًا بعد</Ar></label>
+                  <label className="f">{t('Price per session (EGP)', 'سعر الجلسة (جنيه)')}<input name="session_price" inputMode="decimal" defaultValue={rules?.session_price ?? 10} /><Ar>سعر الجلسة الافتراضي</Ar></label>
+                  <label className="f">{t('Late after (minutes)', 'يُعد متأخرًا بعد (دقائق)')}<input name="late_minutes" inputMode="numeric" defaultValue={rules?.late_minutes ?? 2} /><Ar>يُعتبر الرد متأخرًا بعد</Ar></label>
                 </div>
                 <div className="row2">
-                  <label className="f">Deduction for a late reply (EGP)<input name="late_deduction" inputMode="decimal" defaultValue={rules?.late_deduction ?? 0} /><Ar>0 = بدون خصم</Ar></label>
-                  <label className="f">Deduction for no reply (EGP)<input name="noreply_deduction" inputMode="decimal" defaultValue={rules?.noreply_deduction ?? 0} /><Ar>عند إغلاق الجلسة بدون رد</Ar></label>
+                  <label className="f">{t('Deduction for a late reply (EGP)', 'خصم الرد المتأخر (جنيه)')}<input name="late_deduction" inputMode="decimal" defaultValue={rules?.late_deduction ?? 0} /><Ar>0 = بدون خصم</Ar></label>
+                  <label className="f">{t('Deduction for no reply (EGP)', 'خصم عدم الرد (جنيه)')}<input name="noreply_deduction" inputMode="decimal" defaultValue={rules?.noreply_deduction ?? 0} /><Ar>عند إغلاق الجلسة بدون رد</Ar></label>
                 </div>
               </ActForm>
             </div>
@@ -97,31 +100,31 @@ export default async function Pay({ searchParams }) {
         </div>
 
         <div>
-          {!who ? <p className="panel mut">No assistant selected.</p> : (
+          {!who ? <p className="panel mut">{t('No assistant selected.', 'لم يتم اختيار مساعد.')}</p> : (
             <>
               <div className="panel">
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
                   <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={who.id} path={who.avatar_path} name={who.full_name} size={48} /><b>{who.full_name}</b></span>
-                  {boss && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/review?who=${who.id}`}>Review chats</Link>}
+                  {boss && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/review?who=${who.id}`}>{t('Review chats', 'مراجعة المحادثات')}</Link>}
                 </div>
                 <div className="paynums">
-                  <div><small>Balance now</small><b>{fmtEGP(e.balance ?? 0)}</b></div>
-                  <div><small>Earned in total</small><b>{fmtEGP(e.total_earned ?? 0)}</b></div>
-                  <div><small>Paid in total</small><b>{fmtEGP(e.total_paid ?? 0)}</b></div>
-                  <div><small>Payouts</small><b>{e.payouts ?? 0}</b></div>
+                  <div><small>{t('Balance now', 'الرصيد الحالي')}</small><b>{fmtEGP(e.balance ?? 0, lang)}</b></div>
+                  <div><small>{t('Earned in total', 'إجمالي المكتسب')}</small><b>{fmtEGP(e.total_earned ?? 0, lang)}</b></div>
+                  <div><small>{t('Paid in total', 'إجمالي المدفوع')}</small><b>{fmtEGP(e.total_paid ?? 0, lang)}</b></div>
+                  <div><small>{t('Payouts', 'المدفوعات')}</small><b>{e.payouts ?? 0}</b></div>
                 </div>
-                <p className="small mut" style={{ margin: 0 }}>Price per session now: <b>{fmtEGP(e.price ?? 0)}</b>{boss && own?.data?.session_price == null ? ' (general price)' : ''}</p>
+                <p className="small mut" style={{ margin: 0 }}>{t('Price per session now:', 'سعر الجلسة الآن:')}{' '}<b>{fmtEGP(e.price ?? 0, lang)}</b>{boss && own?.data?.session_price == null ? ' (general price)' : ''}</p>
                 {admin && (
                   <div className="row2" style={{ marginTop: 10, alignItems: 'end' }}>
                     <form action={saveStaffPrice} className="inline-f">
                       <input type="hidden" name="staff_id" value={who.id} />
-                      <label className="f" style={{ margin: 0 }}>This assistant&apos;s price (EGP)<input name="session_price" inputMode="decimal" defaultValue={own?.data?.session_price ?? ''} placeholder={`General: ${rules?.session_price ?? 10}`} /></label>
-                      <button className="btn sm">Save price</button>
+                      <label className="f" style={{ margin: 0 }}>{t('This assistant’s price (EGP)', 'سعر هذا المساعد (جنيه)')}<input name="session_price" inputMode="decimal" defaultValue={own?.data?.session_price ?? ''} placeholder={`${t('General:', 'العام:')} ${rules?.session_price ?? 10}`} /></label>
+                      <button className="btn sm">{t('Save price', 'حفظ السعر')}</button>
                     </form>
-                    <ActForm action={payOut} submit={`Pay out ${fmtEGP(e.balance ?? 0)}`} btn="btn sm dark"
-                      confirm={`Record that you paid ${who.full_name} ${fmtEGP(e.balance ?? 0)}? The balance goes back to 0.`}>
+                    <ActForm action={payOut} submit={`${t('Pay out', 'صرف')} ${fmtEGP(e.balance ?? 0, lang)}`} btn="btn sm dark"
+                      confirm={t(`Record that you paid ${who.full_name} ${fmtEGP(e.balance ?? 0, lang)}? The balance goes back to 0.`, `تسجيل أنك دفعت إلى ${who.full_name} مبلغ ${fmtEGP(e.balance ?? 0, lang)}؟ سيعود الرصيد إلى 0.`)}>
                       <input type="hidden" name="staff_id" value={who.id} />
-                      <label className="f" style={{ margin: 0 }}>Note <small>Optional</small><input name="note" maxLength={300} placeholder="Cash, Vodafone Cash…" /></label>
+                      <label className="f" style={{ margin: 0 }}>{t('Note', 'ملاحظة')}{' '}<small>{t('Optional', 'اختياري')}</small><input name="note" maxLength={300} placeholder={t('Cash, Vodafone Cash…', 'نقدًا، فودافون كاش…')} /></label>
                     </ActForm>
                   </div>
                 )}
@@ -130,67 +133,67 @@ export default async function Pay({ searchParams }) {
               <div className="panel" style={{ marginTop: 16 }}>
                 <form className="row2" style={{ alignItems: 'end' }}>
                   {boss && <input type="hidden" name="who" value={who.id} />}
-                  <label className="f" style={{ margin: 0 }}>From<input type="date" name="from" defaultValue={from} /></label>
-                  <label className="f" style={{ margin: 0 }}>To<input type="date" name="to" defaultValue={to} /></label>
-                  <button className="btn sm dark">Calculate</button>
+                  <label className="f" style={{ margin: 0 }}>{t('From', 'من')}<input type="date" name="from" defaultValue={from} /></label>
+                  <label className="f" style={{ margin: 0 }}>{t('To', 'إلى')}<input type="date" name="to" defaultValue={to} /></label>
+                  <button className="btn sm dark">{t('Calculate', 'احسب')}</button>
                 </form>
                 <table className="calc">
                   <tbody>
-                    <tr><td>Sessions finished</td><td>{e.sessions ?? 0}</td><td>+ {fmtEGP(e.sessions_total ?? 0)}</td></tr>
-                    <tr><td>Late replies</td><td>{e.late ?? 0}</td><td>− {fmtEGP(e.late_total ?? 0)}</td></tr>
-                    <tr><td>Closed without a reply</td><td>{e.noreply ?? 0}</td><td>− {fmtEGP(e.noreply_total ?? 0)}</td></tr>
-                    <tr><td>Bonuses</td><td></td><td>+ {fmtEGP(e.bonuses ?? 0)}</td></tr>
-                    <tr><td>Other deductions</td><td></td><td>− {fmtEGP(e.deductions ?? 0)}</td></tr>
-                    <tr className="tot"><td>Earned in this period</td><td></td><td>{fmtEGP(e.net ?? 0)}</td></tr>
+                    <tr><td>{t('Sessions finished', 'الجلسات المنتهية')}</td><td>{e.sessions ?? 0}</td><td>+ {fmtEGP(e.sessions_total ?? 0, lang)}</td></tr>
+                    <tr><td>{t('Late replies', 'الردود المتأخرة')}</td><td>{e.late ?? 0}</td><td>− {fmtEGP(e.late_total ?? 0, lang)}</td></tr>
+                    <tr><td>{t('Closed without a reply', 'أُنهيت بلا رد')}</td><td>{e.noreply ?? 0}</td><td>− {fmtEGP(e.noreply_total ?? 0, lang)}</td></tr>
+                    <tr><td>{t('Bonuses', 'المكافآت')}</td><td></td><td>+ {fmtEGP(e.bonuses ?? 0, lang)}</td></tr>
+                    <tr><td>{t('Other deductions', 'خصومات أخرى')}</td><td></td><td>− {fmtEGP(e.deductions ?? 0, lang)}</td></tr>
+                    <tr className="tot"><td>{t('Earned in this period', 'المكتسب في هذه الفترة')}</td><td></td><td>{fmtEGP(e.net ?? 0, lang)}</td></tr>
                   </tbody>
                 </table>
                 <p className="small mut" style={{ marginBottom: 0 }}>
-                  Time active on the site: <b>{mins(e.minutes)}</b> · Questions answered: <b>{e.answered ?? 0}</b> · Average reply time: <b>{secs(e.avg_response_sec)}</b> · Late replies: <b>{e.late_replies ?? 0}</b>
+                  Time active on the site: <b>{mins(e.minutes)}</b>{' '}{t('· Questions answered:', '· الأسئلة التي تم الرد عليها:')}{' '}<b>{e.answered ?? 0}</b>{' '}{t('· Average reply time:', '· متوسط وقت الرد:')}{' '}<b>{secs(e.avg_response_sec)}</b>{' '}{t('· Late replies:', '· الردود المتأخرة:')}{' '}<b>{e.late_replies ?? 0}</b>
                 </p>
                 <p className="small" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 0 }}>
-                  <Link href={q({ from: today, to: today })}>Today</Link>
-                  <Link href={q({ from: new Date(Date.now() - 6 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), to: today })}>Last 7 days</Link>
-                  <Link href={q({ from: today.slice(0, 8) + '01', to: today })}>This month</Link>
+                  <Link href={q({ from: today, to: today })}>{t('Today', 'اليوم')}</Link>
+                  <Link href={q({ from: new Date(Date.now() - 6 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), to: today })}>{t('Last 7 days', 'آخر 7 أيام')}</Link>
+                  <Link href={q({ from: today.slice(0, 8) + '01', to: today })}>{t('This month', 'هذا الشهر')}</Link>
                 </p>
               </div>
 
               {admin && (
                 <div className="panel" style={{ marginTop: 16 }}>
-                  <b>Add a bonus or a deduction</b>
-                  <ActForm action={addAdjustment} submit="Add">
+                  <b>{t('Add a bonus or a deduction', 'إضافة مكافأة أو خصم')}</b>
+                  <ActForm action={addAdjustment} submit={t('Add', 'إضافة')}>
                     <input type="hidden" name="staff_id" value={who.id} />
                     <div className="row2">
-                      <label className="f">Type<select name="kind" defaultValue="bonus"><option value="bonus">Bonus (+)</option><option value="deduction">Deduction (−)</option></select></label>
-                      <label className="f">Amount (EGP)<input name="amount" inputMode="decimal" required /></label>
+                      <label className="f">{t('Type', 'النوع')}<select name="kind" defaultValue="bonus"><option value="bonus">{t('Bonus (+)', 'مكافأة (+)')}</option><option value="deduction">{t('Deduction (−)', 'خصم (−)')}</option></select></label>
+                      <label className="f">{t('Amount (EGP)', 'المبلغ (جنيه)')}<input name="amount" inputMode="decimal" required /></label>
                     </div>
-                    <label className="f">Reason <small>The assistant sees it</small><input name="note" maxLength={300} /><Ar>السبب يظهر للمساعد</Ar></label>
+                    <label className="f">{t('Reason', 'السبب')}{' '}<small>{t('The assistant sees it', 'يراه المساعد')}</small><input name="note" maxLength={300} /><Ar>السبب يظهر للمساعد</Ar></label>
                   </ActForm>
                 </div>
               )}
 
               <div className="panel" style={{ marginTop: 16 }}>
-                <b>Payouts</b>
-                {!payouts.length ? <p className="mut small">No payouts yet.</p> : (
+                <b>{t('Payouts', 'المدفوعات')}</b>
+                {!payouts.length ? <p className="mut small">{t('No payouts yet.', 'لا توجد مدفوعات بعد.')}</p> : (
                   <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
-                    {payouts.map((p) => <li key={p.id}><b>{fmtEGP(p.amount)}</b> · {cairoDate(p.created_at)}{p.note ? ` · ${p.note}` : ''}</li>)}
+                    {payouts.map((p) => <li key={p.id}><b>{fmtEGP(p.amount, lang)}</b> · {cairoDate(p.created_at, lang)}{p.note ? ` · ${p.note}` : ''}</li>)}
                   </ul>
                 )}
               </div>
 
               <div className="panel" style={{ marginTop: 16 }}>
-                <b>All entries</b>
-                {!lines?.data?.length ? <p className="mut small">Nothing yet.</p> : (
+                <b>{t('All entries', 'كل القيود')}</b>
+                {!lines?.data?.length ? <p className="mut small">{t('Nothing yet.', 'لا يوجد شيء بعد.')}</p> : (
                   <div className="tablewrap"><table className="acct">
-                    <thead><tr><th>When</th><th>What</th><th>Amount</th><th>Details</th>{admin && <th></th>}</tr></thead>
+                    <thead><tr><th>{t('When', 'التاريخ')}</th><th>{t('What', 'البيان')}</th><th>{t('Amount', 'المبلغ')}</th><th>{t('Details', 'التفاصيل')}</th>{admin && <th></th>}</tr></thead>
                     <tbody>
                       {lines.data.map((l) => (
                         <tr key={l.id}>
-                          <td className="small">{cairo(l.created_at)}</td>
-                          <td><span className={`tag ${PLUS[l.kind] ? 'ok' : l.kind === 'payout' ? '' : 'bad'}`}>{LABEL[l.kind]}</span></td>
-                          <td dir="ltr">{PLUS[l.kind] ? '+' : '−'} {fmtEGP(l.amount)}</td>
-                          <td className="small">{l.chat_id && boss ? <Link href={`/staff/chats/${l.chat_id}`}>{l.note || 'Open chat'}</Link> : l.note || ''}</td>
+                          <td className="small">{cairo(l.created_at, lang)}</td>
+                          <td><span className={`tag ${PLUS[l.kind] ? 'ok' : l.kind === 'payout' ? '' : 'bad'}`}>{(lang === 'ar' ? LABEL_AR : LABEL)[l.kind]}</span></td>
+                          <td dir="ltr">{PLUS[l.kind] ? '+' : '−'} {fmtEGP(l.amount, lang)}</td>
+                          <td className="small">{l.chat_id && boss ? <Link href={`/staff/chats/${l.chat_id}`}>{l.note || t('Open chat', 'فتح المحادثة')}</Link> : l.note || ''}</td>
                           {admin && <td>{['bonus', 'deduction'].includes(l.kind) && (
-                            <form action={deleteAdjustment}><input type="hidden" name="id" value={l.id} /><ConfirmButton msg="Delete this entry?">Delete</ConfirmButton></form>
+                            <form action={deleteAdjustment}><input type="hidden" name="id" value={l.id} /><ConfirmButton msg={t('Delete this entry?', 'حذف هذا القيد؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>
                           )}</td>}
                         </tr>
                       ))}

@@ -21,7 +21,7 @@ export default async function StudentChat({ params }) {
   ]);
   return (
     <div className="band">
-      <Link className="back" href="/ask" style={{ color: 'var(--mut)', display: 'block', maxWidth: 760, margin: '0 auto 8px' }}>{t('‹ My questions', '› أسئلتي')}</Link>
+      <Link className="back" href="/ask" style={{ color: 'var(--mut)', display: 'block', maxWidth: 760, margin: '0 auto 8px' }}>{t('‹ My questions', '‹ أسئلتي')}</Link>
       <div className="chatwin">
         <div className="chathead">
           <span><h2>{c.title}</h2><span className="small" style={{ opacity: 0.8 }}>{c.subjects?.name}</span></span>

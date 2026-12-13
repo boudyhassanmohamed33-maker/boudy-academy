@@ -6,8 +6,10 @@ import { paymentsEnabled } from '@/lib/site';
 import { deleteSubject } from '@/app/actions/staff';
 import ConfirmButton from '@/components/Confirm';
 import SubjectForm from '../../SubjectForm';
+import { getT } from '@/lib/lang';
 
 export default async function EditSubject({ params }) {
+  const { lang, t } = await getT();
   const { id } = await params;
   const { sb, user, profile } = await requireAdmin();
   const { data: s } = await sb.from('subjects').select('*').eq('id', id).single();
@@ -18,12 +20,12 @@ export default async function EditSubject({ params }) {
   ]);
   return (
     <div className="band"><div className="wrap">
-      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>‹ Courses</Link>
-      <h2>{s.name}: {paymentsEnabled() ? 'Price & details' : 'Details'}</h2>
+      <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>{t('‹ Courses', '‹ الكورسات')}</Link>
+      <h2>{s.name}: {paymentsEnabled() ? t('Price & details', 'السعر والتفاصيل') : t('Details', 'التفاصيل')}</h2>
       <SubjectForm unis={unis || []} teachers={teachers} s={s} paid={paymentsEnabled()} />
       <form action={deleteSubject} className="wiz" style={{ marginTop: 24 }}>
         <input type="hidden" name="id" value={s.id} />
-        <ConfirmButton msg="Deleting this course removes all its lessons and files. Continue?">Delete course</ConfirmButton>
+        <ConfirmButton msg={t('Deleting this course removes all its lessons and files. Continue?', 'حذف هذا الكورس يحذف كل دروسه وملفاته. هل تريد المتابعة؟')}>{t('Delete course', 'حذف الكورس')}</ConfirmButton>
       </form>
     </div></div>
   );
