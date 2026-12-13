@@ -6,6 +6,7 @@ import Avatar from '@/components/Avatar';
 import { getT } from '@/lib/lang';
 import { maskStudent } from '@/lib/mask';
 import { dayName, clock, onDuty, nextShift } from '@/lib/shifts';
+import { myTeachingIds } from '@/lib/staff';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,9 @@ export default async function StaffChats({ searchParams }) {
   else if (tab === 'open') q = q.eq('status', 'open').order('last_message_at', { ascending: false });
   else if (tab === 'ended') q = q.eq('status', 'ended').order('ended_at', { ascending: false });
   else q = q.order('last_message_at', { ascending: false });
+  // the admin's "My teaching" view: only chats about the courses he explains himself
+  const mineOnly = profile.role === 'admin' && sp?.mine === '1';
+  if (mineOnly) { const ids = await myTeachingIds(sb, profile); q = q.in('subject_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']); }
   let byName = '';
   if (admin && sp?.by) {
     const [{ data: mine }, { data: who }] = await Promise.all([
@@ -49,10 +53,11 @@ export default async function StaffChats({ searchParams }) {
   const next = off ? nextShift(hours?.data) : null;
   for (const c of chats || []) c.student = maskStudent(c.student, profile, lang);
   const r = rules?.data, e = earn?.data?.[0];
-  const link = (t) => `/staff/chats?tab=${t}${sp?.by ? `&by=${sp.by}` : ''}`;
+  const link = (t) => `/staff/chats?tab=${t}${sp?.by ? `&by=${sp.by}` : ''}${mineOnly ? '&mine=1' : ''}`;
   return (
     <div className="band"><div className="wrap inbox">
-      <h2>{assistant ? t('Student messages', 'رسائل الطلاب') : t('Student chats', 'محادثات الطلاب')}</h2>
+      <h2>{assistant ? t('Student messages', 'رسائل الطلاب') : mineOnly ? t('My students\' messages', 'رسائل طلابي') : t('Student chats', 'محادثات الطلاب')}</h2>
+      {mineOnly && <p className="small mut" style={{ marginTop: -6 }}>{t('Only chats about the courses you teach.', 'المحادثات الخاصة بالكورسات التي تشرحها فقط.')}{' '}<Link href="/staff/chats">{t('See all chats', 'عرض كل المحادثات')}</Link></p>}
       {assistant && r && (
         <p className="panel payrule small" style={{ margin: '0 0 14px' }}>
           {t('Each session you answer and then close earns', 'كل جلسة ترد عليها ثم تنهيها تكسبك')} <b>EGP {Number(e?.price ?? 0).toLocaleString('en')}</b>{t('. Please reply within', '. يرجى الرد خلال')}{' '}<b>{r.late_minutes} {t('minutes', 'دقيقة')}</b>
@@ -66,7 +71,7 @@ export default async function StaffChats({ searchParams }) {
           {next ? <> {t('Your next hours:', 'مواعيدك القادمة:')} <b>{dayName(next.dow, t)}</b> <b dir="ltr">{clock(next.start_min)} – {clock(next.end_min)}</b>.</> : null}
         </p>
       )}
-      {byName && <p className="okmsg">{t('Chats answered by', 'محادثات رد عليها')} {byName} · <Link href={`/staff/chats?tab=${tab}`}>{t('Clear filter', 'إلغاء التصفية')}</Link></p>}
+      {byName && <p className="okmsg">{t('Chats answered by', 'محادثات رد عليها')} {byName} · <Link href={`/staff/chats?tab=${tab}${mineOnly ? '&mine=1' : ''}`}>{t('Clear filter', 'إلغاء التصفية')}</Link></p>}
       <p className="seg" style={{ display: 'inline-flex', marginBottom: 14 }}>
         {tabs.map(([v, en, ar]) => <Link key={v} href={link(v)} className={tab === v ? "on" : ""} style={{ padding: "6px 12px", textDecoration: "none" }}>{lang === 'ar' ? ar : en}</Link>)}
       </p>

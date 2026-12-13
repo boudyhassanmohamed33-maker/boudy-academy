@@ -5,6 +5,8 @@ import AppShell from '@/components/AppShell';
 import { getLang } from '@/lib/lang';
 import Heartbeat from '@/components/Heartbeat';
 import StaffBell from '@/components/StaffBell';
+import ModeSwitch from '@/components/ModeSwitch';
+import { getMode } from '@/lib/mode';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Team area', robots: { index: false, follow: false } };
@@ -17,9 +19,12 @@ export default async function StaffLayout({ children }) {
   const { data: perms } = profile.role === 'assistant'
     ? await sb.from('staff_permissions').select('can_upload_pdf, can_grade, can_upload_video').eq('staff_id', user.id).maybeSingle()
     : { data: null };
+  // the admin has two modes, Management and My teaching, with a switch at the top of the menu
+  const mode = profile.role === 'admin' ? await getMode() : null;
   return (
     <div className={lang === 'ar' ? 'arzone' : 'ltrzone'}>
-    <AppShell profile={profile} items={staffNav(profile, perms, lang)} home="/staff" sub={roleLabel(profile, lang)} lang={lang}>
+    <AppShell profile={profile} items={staffNav(profile, perms, lang, mode || 'manage')} home={mode === 'teach' ? '/staff/teach' : '/staff'} sub={roleLabel(profile, lang)} lang={lang}
+      top={mode ? <ModeSwitch mode={mode} lang={lang} /> : null}>
       <Heartbeat />
       {['admin', 'teacher', 'assistant'].includes(profile.role) && <StaffBell />}
       {children}

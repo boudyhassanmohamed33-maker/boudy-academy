@@ -4,8 +4,6 @@ import { requestPrint } from '@/app/actions/print';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
 const PIECE = 1024 * 1024;
-// files up to this size come down whole (in parallel pieces) so every page then opens at once
-const WHOLE = 16 * 1024 * 1024;
 
 // Ask the site for one piece of the file (the site never hands out the whole file at once)
 async function getPiece(src, begin, end) {
@@ -52,7 +50,7 @@ async function getRange(src, from, to, onPiece, parallel = 4) {
 
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 
-export default function PdfReader({ src, mark, title, driveId, lang = 'en', print = null }) {
+export default function PdfReader({ src, mark, title, driveId, lang = 'en', print = null, back = '' }) {
   const ar = lang === 'ar';
   const t = (en, a) => (ar ? a : en);
   const canvas = useRef(null);
@@ -67,9 +65,9 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
   const [err, setErr] = useState('');
   const [pages, setPages] = useState(0);
   const [page, setPage] = useState(1);
-  const [fit, setFit] = useState('page'); // page = the whole page fits the screen; width = as wide as the screen
+  const [fit, setFit] = useState('width'); // page = the whole page fits the screen; width = as wide as the screen
   const [zoom, setZoom] = useState(1);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState(true); // opens covering the whole screen
   const [drawn, setDrawn] = useState(false);
   const [pageInput, setPageInput] = useState('1');
   const [pstatus, setPstatus] = useState(print?.can ? 'approved' : print?.status || null);
@@ -94,28 +92,24 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
           isEvalSupported: false,
         };
         let doc;
-        if (total <= WHOLE) {
-          // a normal lecture file: bring the rest down now, with a real progress bar
-          const all = new Uint8Array(total);
-          all.set(first.data.subarray(0, Math.min(first.data.length, total)), 0);
+        if (total <= first.data.length) {
+          // a small file came whole in the first answer
+          if (!dead) { setStage('page'); setPct(100); }
+          doc = await lib.getDocument({ ...opts, data: first.data.subarray(0, total) }).promise;
+        } else {
+          // bigger files: the reader asks only for the parts the first page needs, shows it at once,
+          // and quietly brings the rest down in the background
+          const tr = new lib.PDFDataRangeTransport(total, first.data);
           let got = first.data.length;
-          if (!dead) setPct(Math.round((got / total) * 100));
-          if (got < total) {
-            await getRange(src, got, total, (b, d) => {
-              all.set(d.subarray(0, Math.min(d.length, total - b)), b);
+          tr.requestDataRange = (begin, end) => {
+            getRange(src, begin, end, (b, d) => {
+              tr.onDataRange(b, d);
               got += d.length;
               if (!dead) setPct(Math.min(99, Math.round((got / total) * 100)));
-            });
-          }
-          if (dead) return;
-          setStage('page'); setPct(100);
-          doc = await lib.getDocument({ ...opts, data: all }).promise;
-        } else {
-          // a very big file: only the parts each page needs, as it is read
-          const tr = new lib.PDFDataRangeTransport(total, first.data);
-          tr.requestDataRange = (begin, end) => { getRange(src, begin, end, (b, d) => tr.onDataRange(b, d)).catch(() => {}); };
-          if (!dead) setStage('page');
-          doc = await lib.getDocument({ ...opts, range: tr, length: total, rangeChunkSize: PIECE, disableAutoFetch: true, disableStream: true }).promise;
+            }).catch(() => {});
+          };
+          if (!dead) { setStage('page'); setPct(Math.round((got / total) * 100)); }
+          doc = await lib.getDocument({ ...opts, range: tr, length: total, rangeChunkSize: PIECE, disableStream: true, disableAutoFetch: false }).promise;
         }
         if (dead) { doc.destroy?.(); return; }
         docRef.current = doc;
@@ -142,7 +136,9 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
     const byWidth = w / base.width;
     const fitScale = Math.max(0.2, fit === 'width' || h < 120 ? byWidth : Math.min(byWidth, h / base.height));
     const scale = fitScale * zoom;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    // sharp on phones, but never a giant canvas that makes the phone stall (about 8 million pixels at most)
+    const cssW = base.width * scale, cssH = base.height * scale;
+    const ratio = Math.max(0.75, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(8e6 / Math.max(1, cssW * cssH))));
     const vp = pg.getViewport({ scale: scale * ratio });
     cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
     cv.style.width = `${Math.floor(vp.width / ratio)}px`; cv.style.height = `${Math.floor(vp.height / ratio)}px`;
@@ -226,8 +222,8 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
     } finally { setPrinting(0); }
   };
   const askPrint = () => startAsk(async () => {
-    const r = await requestPrint(print?.subjectId);
-    if (r?.status) { setPstatus(r.status); setPmsg(r.status === 'pending' ? t('Request sent. You will be able to print once it is approved.', 'تم إرسال الطلب، هتقدر تطبع بعد الموافقة.') : ''); }
+    const r = await requestPrint(print?.kind, print?.id);
+    if (r?.status) { setPstatus(r.status); setPmsg(r.status === 'pending' ? t('Request sent. You will be able to print once it is approved.', 'تم إرسال الطلب، ويمكنك الطباعة بعد الموافقة.') : ''); }
     else setPmsg(t('The request was not sent. Please try again.', 'لم يُرسل الطلب، برجاء المحاولة مرة أخرى.'));
   });
 
@@ -255,7 +251,7 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
   const onTouchStart = (e) => { if (e.touches.length === 1) touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; };
   const onTouchEnd = (e) => {
     const s = touch.current; touch.current = null;
-    if (!s || zoom > 1 || fit === 'width') return;
+    if (!s || zoom > 1) return;
     const p = e.changedTouches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go((n) => n + (dx < 0 ? 1 : -1));
   };
@@ -267,6 +263,7 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
   return (
     <div ref={shell} className={`reader${full ? ' rfull' : ''}`} dir="ltr" onContextMenu={block} onDragStart={block} onCopy={block}>
       <div className="rbar">
+        {full && back && <a className="btn sm ghost rback" href={back} aria-label={t('Back to course', 'العودة إلى الكورس')}>{ar ? '›' : '‹'}</a>}
         <b className="rtitle" dir="auto">{title}</b>
         {state === 'ready' && (
           <span className="rtools">
@@ -294,7 +291,7 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
               <span className="rpstate">{t('Print request pending', 'طلب الطباعة قيد المراجعة')}</span>
             ) : (
               <button type="button" className="btn sm ghost rprint" onClick={askPrint} disabled={asking}>
-                {pstatus === 'rejected' ? t('Declined · ask again', 'مرفوض · اطلب مرة أخرى') : t('Request print access', 'طلب إذن الطباعة')}
+                {pstatus === 'rejected' ? t('Declined · ask again', 'مرفوض · اطلب مرة أخرى') : t('Ask to print this file', 'طلب طباعة هذا الملف')}
               </button>
             ))}
           </span>

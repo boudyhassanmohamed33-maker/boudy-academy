@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireAdminOrManager } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { decidePrint } from '@/app/actions/print';
 import { getT } from '@/lib/lang';
 import { cairo } from '@/lib/util';
@@ -8,21 +8,21 @@ import Avatar from '@/components/Avatar';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Print requests' };
 
-// Students ask to print a course's PDFs. The admin and the admin assistant approve or decline (per student, per course).
+// Students ask to print one PDF file at a time. Only the admin approves or declines (per student, per file).
 export default async function Prints({ searchParams }) {
-  const { sb } = await requireAdminOrManager();
+  const { sb } = await requireAdmin();
   const { lang, t } = await getT();
   const sp = await searchParams;
   const show = ['approved', 'rejected'].includes(sp?.show) ? sp.show : 'pending';
   const { data: rows } = await sb.from('print_requests')
-    .select('id, status, created_at, decided_at, subjects(name), student:profiles!print_requests_student_id_fkey(id, full_name, student_code, avatar_path)')
+    .select('id, status, created_at, decided_at, file_kind, file_id, file_title, subjects(name), student:profiles!print_requests_student_id_fkey(id, full_name, student_code, avatar_path)')
     .eq('status', show).order('created_at', { ascending: show === 'pending' }).limit(300);
   const tabs = [['pending', t('Waiting', 'في الانتظار')], ['approved', t('Can print', 'مسموح لهم')], ['rejected', t('Declined', 'المرفوضة')]];
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <h2>{t('Print requests', 'طلبات الطباعة')}</h2>
-      <p className="small mut">{t('Printing course PDFs is closed by default. Approving lets this student print the PDFs of that course; every printed page carries their student code. You can take it back at any time.',
-        'طباعة ملفات الكورس مقفولة افتراضيًا. الموافقة تسمح للطالب يطبع ملفات الكورس ده، وكل صفحة مطبوعة عليها كود الطالب. وتقدر تسحب الإذن في أي وقت.')}</p>
+      <p className="small mut">{t('Printing is closed by default. A student asks for one PDF file, and approving opens printing for that file only. Every printed page carries their student code. You can take it back at any time.',
+        'الطباعة مقفولة افتراضيًا. الطالب يطلب ملف PDF معين، وموافقتك تفتح الطباعة للملف ده بس. كل صفحة مطبوعة عليها كود الطالب، وتقدر تسحب الإذن في أي وقت.')}</p>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0 16px', flexWrap: 'wrap' }}>
         {tabs.map(([k, l]) => <Link key={k} className={`btn sm ${show === k ? '' : 'ghost'}`} href={k === 'pending' ? '/staff/prints' : `/staff/prints?show=${k}`}>{l}</Link>)}
       </div>
@@ -33,7 +33,8 @@ export default async function Prints({ searchParams }) {
             <Avatar id={r.student?.id} path={r.student?.avatar_path} name={r.student?.full_name} size={44} />
             <div style={{ flex: '1 1 240px', minWidth: 0 }}>
               <b>{r.student?.full_name || t('Student', 'طالب')}</b> <code className="small" dir="ltr">{r.student?.student_code}</code>
-              <div className="small">{r.subjects?.name}</div>
+              <div className="small"><b>{r.file_id ? (r.file_title || t('PDF file', 'ملف PDF')) : t('All files of the course (older request)', 'كل ملفات الكورس (طلب قديم)')}</b></div>
+              <div className="small mut">{r.subjects?.name}</div>
               <div className="small mut">{t('Asked', 'طلب')} {cairo(r.created_at, lang)}{r.decided_at ? ` · ${t('Decided', 'تم القرار')} ${cairo(r.decided_at, lang)}` : ''}</div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>

@@ -16,7 +16,7 @@ const TABS = ['/dashboard', '/subjects', '/exams', '/ask', '/account'];
 // Signed-in layout: side menu, account bar on top. Everyone can switch English / العربية.
 // The BoUdy word goes to the home page; Boudy's photo beside it hides or shows the side menu.
 // Phones: a slim top bar with a menu button; students also get a tab bar at the bottom.
-export default async function AppShell({ profile, items, home, sub, me = '/account', lang = 'en', student = false, children }) {
+export default async function AppShell({ profile, items, home, sub, me = '/account', lang = 'en', student = false, top = null, children }) {
   const ar = lang === 'ar';
   const t = (en, a) => (ar ? a : en);
   const hidden = (await cookies()).get('ba-side')?.value === 'hidden';
@@ -34,6 +34,7 @@ export default async function AppShell({ profile, items, home, sub, me = '/accou
             <Avatar id={profile.id} path={profile.avatar_path} name={profile.full_name} size={36} />
             <span><b>{profile.full_name}</b><small>{sub}</small></span>
           </Link>
+          {top}
           <SideNav items={items} label={t('Main', 'القائمة الرئيسية')} />
           <div className="sfoot">
             <ThemeToggle lang={lang} />

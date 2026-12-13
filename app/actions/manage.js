@@ -3,6 +3,9 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin, requireStaff } from '@/lib/auth';
 import { managerRequest } from '@/lib/requests';
 import { parseVideoUrl, parseDriveFile, driveFileUrl } from '@/lib/video';
+import { after } from 'next/server';
+import { pushTo } from '@/lib/push';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 const money = (fd, k) => { const n = Number(String(fd.get(k) ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0; };
@@ -86,9 +89,10 @@ export async function savePermissions(fd) {
 
 // ---------- an assistant with the switch on: lesson PDF (Google Drive) or homework solution video (YouTube) ----------
 export async function setLessonLink(_p, fd) {
-  const { sb } = await requireStaff();
+  const { sb, profile } = await requireStaff();
   const lesson = str(fd, 'lesson_id', 60);
-  const field = fd.get('field') === 'video' ? 'video' : 'pdf';
+  const f0 = fd.get('field');
+  const field = f0 === 'video' ? 'video' : f0 === 'solpdf' ? 'solpdf' : 'pdf';
   const raw = str(fd, 'url', 500);
   let url = null;
   if (raw) {
@@ -105,7 +109,39 @@ export async function setLessonLink(_p, fd) {
   const { error } = await sb.rpc('set_lesson_link', { p_lesson: lesson, p_field: field, p_url: url });
   if (error) return { error: 'Not saved: this is not switched on for you in this course.' };
   revalidatePath('/staff/tasks');
-  return { ok: url ? 'Saved. Students with access see it now.' : 'Removed.' };
+  revalidatePath('/staff/uploads');
+  if (url && profile.role === 'assistant') {
+    after(async () => {
+      const ad = supabaseAdmin();
+      const { data: boss } = await ad.from('profiles').select('id').eq('role', 'admin').eq('blocked', false).limit(5);
+      const what = field === 'video' ? 'Solution video · فيديو حل' : field === 'solpdf' ? 'Solution PDF · PDF حل' : 'Lecture PDF · PDF محاضرة';
+      await pushTo((boss || []).map((b) => b.id), { title: 'رفع جديد للمراجعة · New upload to review', body: `${profile.full_name || ''} · ${what}`, url: '/staff/uploads', tag: 'uploads' });
+    });
+  }
+  return { ok: url ? 'Saved. Students with access see it now. The admin reviews it and may add a bonus.' : 'Removed.' };
+}
+
+// ---------- the admin reviews a science assistant's upload and writes a bonus (or none) ----------
+export async function decideUpload(_p, fd) {
+  const { sb } = await requireAdmin();
+  const id = str(fd, 'id', 60);
+  if (!UUID.test(id)) return { error: 'Not found.' };
+  const noBonus = fd.get('choice') === 'none';
+  const amount = noBonus ? 0 : Number(String(fd.get('amount') ?? '').replace(/[^\d.]/g, ''));
+  if (!noBonus && (!Number.isFinite(amount) || amount <= 0 || amount > 100000)) return { error: 'Write the bonus amount (a number above 0), or press No bonus.' };
+  const note = str(fd, 'note', 300) || null;
+  const { error } = await sb.rpc('reward_upload', { p_id: id, p_amount: Math.round(amount * 100) / 100, p_note: note });
+  if (error) return { error: /already/.test(error.message) ? 'This upload was already decided.' : 'Not saved: ' + error.message };
+  const { data: row } = await sb.from('assistant_uploads').select('staff_id').eq('id', id).maybeSingle();
+  if (row?.staff_id) {
+    after(() => pushTo([row.staff_id], noBonus
+      ? { title: 'مراجعة الرفع · Upload reviewed', body: 'Reviewed, no bonus this time · تمت المراجعة بدون مكافأة', url: '/staff/tasks', tag: 'uploads' }
+      : { title: 'مكافأة جديدة · New bonus', body: `+${amount} · ${note || ''}`, url: '/staff/tasks', tag: 'uploads' }));
+  }
+  revalidatePath('/staff/uploads');
+  revalidatePath('/staff/pay');
+  revalidatePath('/staff/tasks');
+  return { ok: noBonus ? 'Saved: no bonus.' : `Saved: bonus ${amount} added to the assistant's pay.` };
 }
 
 // ---------- support numbers shown to students (admin) ----------

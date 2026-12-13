@@ -5,6 +5,7 @@ import { setLessonLink } from '@/app/actions/manage';
 import ActForm from '@/components/ActForm';
 import { getT } from '@/lib/lang';
 import { trackName } from '@/lib/tracks';
+import { fmtEGP } from '@/lib/util';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,16 +29,22 @@ export default async function MyTasks({ searchParams }) {
   const [{ data: lessons }, { data: links }] = pick && (pdf || video)
     ? await Promise.all([
       sb.from('lessons').select('id, position, title').eq('subject_id', pick.id).order('position'),
-      sb.from('lesson_videos').select('lesson_id, pdf_url, solution_url, lessons!inner(subject_id)').eq('lessons.subject_id', pick.id),
+      sb.from('lesson_videos').select('lesson_id, pdf_url, solution_url, solution_pdf_url, lessons!inner(subject_id)').eq('lessons.subject_id', pick.id),
     ])
     : [{ data: [] }, { data: [] }];
   const cur = Object.fromEntries((links || []).map((l) => [l.lesson_id, l]));
+  const { data: ups } = (pdf || video)
+    ? await sb.from('assistant_uploads').select('id, field, status, bonus, note, created_at, decided_at, lessons(title), subjects(name)').eq('staff_id', user.id).order('created_at', { ascending: false }).limit(40)
+    : { data: [] };
+  const kindName = (f) => (f === 'video' ? t('Solution video', 'فيديو حل') : f === 'solpdf' ? t('Solution PDF', 'PDF حل') : t('Lecture PDF', 'PDF محاضرة'));
+  const day = (d) => new Date(d).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
   const place = (s) => (trackName(s.universities, t) || '');
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 'none' }}>
       <h2>{t('My tasks', 'مهامي')}</h2>
       <p className="small mut">
-        Switched on for you: {[pdf && 'lesson PDFs', video && 'homework solution videos', grade && 'grading essays'].filter(Boolean).join(', ')}.
+        {t('Switched on for you:', 'المفعّل لك:')}{' '}{[pdf && t('lecture PDFs and solution PDFs', 'ملفات PDF للمحاضرات والحلول'), video && t('section and homework solution videos', 'فيديوهات حل السكشن والواجب'), grade && t('grading essays', 'تصحيح الإجابات المقالية')].filter(Boolean).join(lang === 'ar' ? '، ' : ', ')}.
+        {(pdf || video) && <>{' '}{t('Each new link you add goes to the admin for review, and he may write you a bonus for it.', 'كل رابط جديد تضيفه يراجعه المدير، وقد يكتب لك مكافأة عليه.')}</>}
         {grade && <>{' '}{t('Essays to mark are in', 'الإجابات المقالية المطلوب تصحيحها في')}{' '}<Link href="/staff/exams">{t('Exams', 'الاختبارات')}</Link>.</>}
       </p>
       {!subs?.length ? <div className="empty"><h3>{t('No courses assigned', 'لا توجد كورسات مسندة')}</h3><p className="mut">{t('The admin adds you to a course from the Team page.', 'المدير يضيفك إلى كورس من صفحة الفريق.')}</p></div> : (
@@ -50,7 +57,7 @@ export default async function MyTasks({ searchParams }) {
           {(pdf || video) && (
             <>
               <div className="panel small" style={{ marginBottom: 14 }}>
-                {pdf && <p style={{ margin: '0 0 6px' }}><b>{t('Lesson PDF:', 'ملف PDF للدرس:')}</b>{' '}{t('upload the file to Google Drive, set sharing to "Anyone with the link", then paste the link here.', 'ارفع الملف على Google Drive، واجعل المشاركة «أي شخص لديه الرابط»، ثم الصق الرابط هنا.')}</p>}
+                {pdf && <p style={{ margin: '0 0 6px' }}><b>{t('Lecture or solution PDF:', 'ملف PDF للمحاضرة أو للحل:')}</b>{' '}{t('upload the file to Google Drive, set sharing to "Anyone with the link", then paste the link here.', 'ارفع الملف على Google Drive، واجعل المشاركة «أي شخص لديه الرابط»، ثم الصق الرابط هنا.')}</p>}
                 {video && <p style={{ margin: 0 }}><b>{t('Solution video:', 'فيديو الحل:')}</b>{' '}{t('upload it to YouTube as', 'ارفعه على يوتيوب كـ')}{' '}<b>{t('Unlisted', 'غير مدرج (Unlisted)')}</b>{' '}{t('(not Public, not Private), then paste the YouTube link here.', '(ليس عامًا ولا خاصًا)، ثم الصق رابط يوتيوب هنا.')}</p>}
               </div>
               {!lessons?.length ? <p className="mut">{t('This course has no lessons yet.', 'لا توجد دروس في هذا الكورس بعد.')}</p> : (
@@ -62,15 +69,23 @@ export default async function MyTasks({ searchParams }) {
                         {pdf && (
                           <ActForm action={setLessonLink} submit={t('Save PDF link', 'حفظ رابط PDF')}>
                             <input type="hidden" name="lesson_id" value={l.id} /><input type="hidden" name="field" value="pdf" />
-                            <label className="f">Lesson PDF (Google Drive link)
+                            <label className="f">{t('Lecture PDF (Google Drive link)', 'PDF المحاضرة (رابط Google Drive)')}
                               <input name="url" defaultValue={cur[l.id]?.pdf_url || ''} placeholder="https://drive.google.com/file/d/…" dir="ltr" maxLength={500} />
+                            </label>
+                          </ActForm>
+                        )}
+                        {pdf && (
+                          <ActForm action={setLessonLink} submit={t('Save solution PDF link', 'حفظ رابط PDF الحل')}>
+                            <input type="hidden" name="lesson_id" value={l.id} /><input type="hidden" name="field" value="solpdf" />
+                            <label className="f">{t('Solution PDF (Google Drive link)', 'PDF الحل (رابط Google Drive)')}
+                              <input name="url" defaultValue={cur[l.id]?.solution_pdf_url || ''} placeholder="https://drive.google.com/file/d/…" dir="ltr" maxLength={500} />
                             </label>
                           </ActForm>
                         )}
                         {video && (
                           <ActForm action={setLessonLink} submit={t('Save video link', 'حفظ رابط الفيديو')}>
                             <input type="hidden" name="lesson_id" value={l.id} /><input type="hidden" name="field" value="video" />
-                            <label className="f">Homework solution video (YouTube, Unlisted)
+                            <label className="f">{t('Section or homework solution video (YouTube, Unlisted)', 'فيديو حل السكشن أو الواجب (يوتيوب، غير مدرج)')}
                               <input name="url" defaultValue={cur[l.id]?.solution_url || ''} placeholder="https://youtu.be/…" dir="ltr" maxLength={500} />
                             </label>
                           </ActForm>
@@ -84,6 +99,32 @@ export default async function MyTasks({ searchParams }) {
             </>
           )}
         </>
+      )}
+      {(pdf || video) && (
+        <div style={{ marginTop: 24 }}>
+          <h3>{t('My uploads and bonuses', 'ما رفعته والمكافآت')}</h3>
+          {!ups?.length ? <p className="mut small">{t('Nothing yet. Links you add above show here with the admin\'s review.', 'لا يوجد شيء بعد. الروابط التي تضيفها بالأعلى تظهر هنا مع مراجعة المدير.')}</p> : (
+            <div className="tablewrap"><table className="acct">
+              <thead><tr><th>{t('Date', 'التاريخ')}</th><th>{t('Course', 'الكورس')}</th><th>{t('Lecture', 'المحاضرة')}</th><th>{t('Type', 'النوع')}</th><th>{t('Review', 'المراجعة')}</th></tr></thead>
+              <tbody>
+                {ups.map((u) => (
+                  <tr key={u.id}>
+                    <td>{day(u.created_at)}</td>
+                    <td>{u.subjects?.name || ''}</td>
+                    <td>{u.lessons?.title || ''}</td>
+                    <td>{kindName(u.field)}</td>
+                    <td>
+                      {u.status === 'waiting' && <span className="tag">{t('Waiting for review', 'بانتظار المراجعة')}</span>}
+                      {u.status === 'rewarded' && <span className="tag ok"><b>{t('Bonus', 'مكافأة')} + {fmtEGP(u.bonus, lang)}</b></span>}
+                      {u.status === 'no_bonus' && <span className="tag">{t('Reviewed, no bonus', 'تمت المراجعة بدون مكافأة')}</span>}
+                      {u.note && <div className="small mut">{u.note}</div>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+        </div>
       )}
     </div></div>
   );

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireViewer } from '@/lib/auth';
-import { scopeSubjects } from '@/lib/staff';
+import { scopeSubjects, myTeachingIds } from '@/lib/staff';
 import { paymentsEnabled } from '@/lib/site';
 import { fmtEGP, termPrice, initials } from '@/lib/util';
 import PriceTag from '@/components/PriceTag';
@@ -17,11 +17,14 @@ export default async function StaffSubjects({ searchParams }) {
   const looker = profile.role === 'manager';
   const sp = await searchParams;
   let q = sb.from('subjects').select('*, universities(name, kind, position), lessons(count)').order('created_at', { ascending: false });
-  q = await scopeSubjects(q, sb, user, profile);
-  const { data: subs } = await q;
+  // the admin's "My teaching" view: only the courses he explains himself
+  const mineOnly = profile.role === 'admin' && sp?.mine === '1';
+  if (mineOnly) { const ids = await myTeachingIds(sb, user); q = q.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']); }
+  // (scopeSubjects runs the query for the admin, so it comes last)
+  const { data: subs } = await scopeSubjects(q, sb, user, profile);
   const paid = paymentsEnabled();
   const admin = profile.role === 'admin';
-  const all = admin || looker;
+  const all = (admin || looker) && !mineOnly;
   // the admin and the admin team see every track (even empty ones); teachers only the tracks of their courses
   const { data: unis } = all ? await sb.from('universities').select('id, name, short, kind, position').order('name') : { data: null };
   const { data: links } = all ? await sb.from('staff_subjects').select('subject_id, profiles(full_name, role, staff_track)') : { data: null };
@@ -55,20 +58,20 @@ export default async function StaffSubjects({ searchParams }) {
   return (
     <div className="band"><div className="wrap">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <h2 style={{ margin: 0 }}>{open ? <><Link href="/staff/subjects" style={{ color: 'var(--mut)' }}>{all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</Link> › {trackName(open.u, t)}</> : all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</h2>
+        <h2 style={{ margin: 0 }}>{open ? <><Link href={mineOnly ? '/staff/subjects?mine=1' : '/staff/subjects'} style={{ color: 'var(--mut)' }}>{all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</Link> › {trackName(open.u, t)}</> : all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</h2>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {admin && <Link className="btn" href={open ? `/staff/subjects/new?track=${open.u.id}` : '/staff/subjects/new'}>{t('New course', 'كورس جديد')}</Link>}
-          {admin && !open && <Link className="btn dark" href="/staff/universities">{t('Add a university', 'إضافة جامعة')}</Link>}
+          {admin && !open && !mineOnly && <Link className="btn dark" href="/staff/universities">{t('Add a university', 'إضافة جامعة')}</Link>}
         </span>
       </div>
       {OK[sp?.ok] && <p className="okmsg">{t(...OK[sp.ok])}</p>}
       {!open && (
         !ordered.length ? (
-          <div className="empty" style={{ marginTop: 18 }}><div className="em">📚</div><h3>{t('No courses yet', 'لا توجد كورسات بعد')}</h3>{admin ? <Link className="btn big" href="/staff/subjects/new">{t('Add a course', 'إضافة كورس')}</Link> : <p className="mut">{t('Courses are assigned by the admin.', 'المدير هو من يسند الكورسات.')}</p>}</div>
+          <div className="empty" style={{ marginTop: 18 }}><div className="em">📚</div><h3>{mineOnly ? t('No courses of your own yet', 'لا توجد كورسات تشرحها بنفسك بعد') : t('No courses yet', 'لا توجد كورسات بعد')}</h3>{mineOnly ? <p className="mut">{t('A course counts as yours when you are its teacher and no other teacher is linked to it.', 'الكورس يُحسب لك لما تكون أنت مدرسه ومفيش مدرس تاني مربوط بيه.')}</p> : admin ? <Link className="btn big" href="/staff/subjects/new">{t('Add a course', 'إضافة كورس')}</Link> : <p className="mut">{t('Courses are assigned by the admin.', 'المدير هو من يسند الكورسات.')}</p>}</div>
         ) : (
           <div className="tracklist">
             {ordered.map((g) => (
-              <Link key={g.u.id} className="trackrow" href={`/staff/subjects?track=${g.u.id}`}>
+              <Link key={g.u.id} className="trackrow" href={mineOnly ? `/staff/subjects?mine=1&track=${g.u.id}` : `/staff/subjects?track=${g.u.id}`}>
                 <span><b>{trackName(g.u, t)}</b>{g.u.short ? <span className="mut small"> · {g.u.short}</span> : null}<br /><span className="small mut">{kindText(g.u)}</span></span>
                 <span className="tag">{g.list.length} {t(g.list.length === 1 ? 'course' : 'courses', 'كورس')}</span>
               </Link>

@@ -126,10 +126,10 @@ export default async function Team({ searchParams }) {
                 {m.role === 'assistant' && (admin ? (
                   <form action={savePermissions} className="perms">
                     <input type="hidden" name="staff_id" value={m.id} />
-                    <span className="small mut">{t('Extra tasks (off until you switch them on):', 'مهام إضافية (متوقفة حتى تفعّلها):')}</span>
-                    <label><input type="checkbox" name="can_upload_pdf" defaultChecked={!!permOf[m.id]?.can_upload_pdf} />{' '}{t('Add lecture PDFs', 'إضافة ملفات PDF للمحاضرات')}</label>
+                    <span className="small mut">{t('Extra tasks for this science assistant (off until you switch them on). Each upload comes to you in Assistant uploads, where you write the bonus.', 'مهام إضافية لهذا المساعد العلمي (متوقفة حتى تفعّلها). كل ما يرفعه يصلك في «رفع المساعدين» وتكتب له المكافأة هناك.')}</span>
+                    <label><input type="checkbox" name="can_upload_pdf" defaultChecked={!!permOf[m.id]?.can_upload_pdf} />{' '}{t('Add lecture and solution PDFs', 'إضافة ملفات PDF للمحاضرات والحلول')}</label>
                     <label><input type="checkbox" name="can_grade" defaultChecked={!!permOf[m.id]?.can_grade} />{' '}{t('Grade written answers', 'تصحيح الإجابات المكتوبة')}</label>
-                    <label><input type="checkbox" name="can_upload_video" defaultChecked={!!permOf[m.id]?.can_upload_video} />{' '}{t('Add homework solution videos', 'إضافة فيديوهات حل الواجبات')}</label>
+                    <label><input type="checkbox" name="can_upload_video" defaultChecked={!!permOf[m.id]?.can_upload_video} />{' '}{t('Add section and homework solution videos', 'إضافة فيديوهات حل السكشن والواجب')}</label>
                     <button className="btn sm">{t('Save tasks', 'حفظ المهام')}</button>
                   </form>
                 ) : (

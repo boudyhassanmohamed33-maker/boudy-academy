@@ -9,6 +9,9 @@ import { cairo } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { trackName } from '@/lib/tracks';
 import AssistantHome from './AssistantHome';
+import ModeSwitch from '@/components/ModeSwitch';
+import { getMode } from '@/lib/mode';
+import { redirect } from 'next/navigation';
 
 export default async function StaffHome() {
   const { sb, user, profile } = await requireStaff();
@@ -16,6 +19,8 @@ export default async function StaffHome() {
   if (profile.role === 'assistant') { const { t } = await getT(); return <AssistantHome sb={sb} user={user} profile={profile} t={t} />; }
   const admin = profile.role === 'admin' || profile.role === 'manager';
   const realAdmin = profile.role === 'admin';
+  // the admin's last mode is kept: in My teaching his home is /staff/teach
+  if (realAdmin && (await getMode()) === 'teach') redirect('/staff/teach');
   const paid = paymentsEnabled();
   const sq = await scopeSubjects(sb.from('subjects').select('id', { count: 'exact', head: true }), sb, user, profile);
   const [{ count: subjects }, { count: waiting }, { count: students }, { count: pays }, { count: team }] = await Promise.all([
@@ -26,9 +31,12 @@ export default async function StaffHome() {
     paid ? sb.from('payments').select('id', { count: 'exact', head: true }).eq('method', 'manual').eq('status', 'pending') : { count: 0 },
     admin ? sb.from('profiles').select('id', { count: 'exact', head: true }).in('role', ['teacher', 'assistant', 'manager', 'sales']).is('removed_at', null).eq('is_test', false) : { count: 0 },
   ]);
-  const [{ count: pendingReq }, { data: alerts }] = await Promise.all([
+  const [{ count: pendingReq }, { data: alerts }, { count: signups }, { count: prints }, { count: uploads }] = await Promise.all([
     admin ? sb.from('change_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending') : { count: 0 },
     admin ? sb.from('admin_alerts').select('id, kind, message, created_at, student_id').eq('seen', false).order('created_at', { ascending: false }).limit(10) : { data: [] },
+    admin ? sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('approval', 'pending').is('removed_at', null) : { count: 0 },
+    realAdmin ? sb.from('print_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending') : { count: 0 },
+    realAdmin ? sb.from('assistant_uploads').select('id', { count: 'exact', head: true }).eq('status', 'waiting') : { count: 0 },
   ]);
   const first = profile.full_name?.split(' ')[0];
   const { lang, t } = await getT();
@@ -41,6 +49,7 @@ export default async function StaffHome() {
         <div className="eyebrow2">{t('Team area', 'منطقة الفريق')}</div>
         <h1>{t('Welcome back', 'مرحبًا بعودتك')}{first ? <>{t(', ', '، ')}<em>{first}</em></> : ''}</h1>
         <div className="rule" />
+        {realAdmin && <ModeSwitch mode="manage" lang={lang} className="inpage" />}
         {!!mine?.length && (
           <p className="mine">{t('Your courses:', 'كورساتك:')} {mine.map((s) => (
             <Link key={s.id} className="tag" href={`/staff/subjects/${s.id}`}>{s.name} · {trackName(s.universities, t)}</Link>
@@ -56,6 +65,30 @@ export default async function StaffHome() {
         </div></div>
       ) : (
         <>
+          {realAdmin ? (
+          <div className="bigcards">
+            <Link className="bigcard c1" href="/staff/signups">
+              {signups ? <span className="num">{signups}</span> : null}
+              <div className="art"><Icon n="check" /></div>
+              <h3>{t('New sign-ups', 'التسجيلات الجديدة')}</h3>
+              <Ar>{signups ? 'طلاب في انتظار موافقتك' : 'لا توجد تسجيلات في الانتظار'}</Ar>
+              <span className="go">{t('Open', 'فتح')} {arr}</span>
+            </Link>
+            <Link className="bigcard c2" href="/staff/activity">
+              <div className="art"><Icon n="team" /></div>
+              <h3>{t('Who did what', 'مين عمل إيه')}</h3>
+              <Ar>نشاط الفريق والردود والرفع</Ar>
+              <span className="go">{t('Open', 'فتح')} {arr}</span>
+            </Link>
+            <Link className="bigcard c3" href="/staff/students">
+              <span className="num">{students || 0}</span>
+              <div className="art"><Icon n="users" /></div>
+              <h3>{t('Students', 'الطلاب')}</h3>
+              <Ar>إتاحة المواد والمحاضرات لكل طالب أو إغلاقها</Ar>
+              <span className="go">{t('Manage access', 'إدارة الوصول')} {arr}</span>
+            </Link>
+          </div>
+          ) : (
           <div className="bigcards">
             {profile.role === 'manager' ? (
             <Link className="bigcard c1" href="/staff/approvals">
@@ -88,10 +121,14 @@ export default async function StaffHome() {
               <span className="go">{t('Manage access', 'إدارة الوصول')} {arr}</span>
             </Link>
           </div>
+          )}
           <div className="band" style={{ paddingTop: 8 }}><div className="wrap" style={{ maxWidth: 'none' }}>
             <div className="tiles">
+              {realAdmin && <Link className="tile" href="/staff/prints">{prints ? <span className="badge">{prints}</span> : null}<Icon n="print" />{t('Print requests', 'طلبات الطباعة')}<small>{prints ? t(`${prints} waiting for you`, `${prints} بانتظارك`) : t('One PDF file at a time', 'ملف PDF واحد في كل طلب')}</small></Link>}
+              {realAdmin && <Link className="tile" href="/staff/uploads">{uploads ? <span className="badge">{uploads}</span> : null}<Icon n="task" />{t('Assistant uploads', 'رفع المساعدين')}<small>{uploads ? t(`${uploads} to review`, `${uploads} للمراجعة`) : t('Review and write bonuses', 'المراجعة وكتابة المكافآت')}</small></Link>}
+              {realAdmin && <Link className="tile" href="/staff/chats">{waiting ? <span className="badge">{waiting}</span> : null}<Icon n="chat" />{t('All chats', 'كل المحادثات')}<small>{waiting ? t(`${waiting} waiting for a reply`, `${waiting} بانتظار الرد`) : t('Everyone has a reply', 'تم الرد على الجميع')}</small></Link>}
               <Link className="tile" href="/staff/subjects"><Icon n="layers" />{admin ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}<small>{subjects} {t(subjects === 1 ? 'course' : 'courses', 'كورس')}</small></Link>
-              <Link className="tile" href="/staff/exams"><Icon n="exam" />{t('Exams', 'الاختبارات')}<small>{t('Create, open and grade', 'إنشاء وفتح وتصحيح')}</small></Link>
+              {!realAdmin && <Link className="tile" href="/staff/exams"><Icon n="exam" />{t('Exams', 'الاختبارات')}<small>{t('Create, open and grade', 'إنشاء وفتح وتصحيح')}</small></Link>}
               {paid && <Link className="tile" href="/staff/payments">{pays ? <span className="badge">{pays}</span> : null}<Icon n="money" />{t('Payments', 'المدفوعات')}<small>{pays ? t(`${pays} awaiting confirmation`, `${pays} بانتظار التأكيد`) : t('Transfer details and requests', 'بيانات التحويل والطلبات')}</small></Link>}
               {realAdmin && <Link className="tile" href="/staff/approvals">{pendingReq ? <span className="badge">{pendingReq}</span> : null}<Icon n="check" />{t('Approvals', 'الموافقات')}<small>{pendingReq ? t(`${pendingReq} waiting for you`, `${pendingReq} بانتظارك`) : t('Admin team requests', 'طلبات فريق الإدارة')}</small></Link>}
               {realAdmin && <Link className="tile" href="/staff/accounts"><Icon n="key" />{t('Accounts', 'الحسابات')}<small>{t('Lists, passwords, removed', 'القوائم وكلمات المرور والمحذوفون')}</small></Link>}
