@@ -267,3 +267,45 @@ details.box summary{cursor:pointer;font-weight:700;min-height:32px}
 .btn.ok{background:#2e9e5b;border-color:#2e9e5b}
 .btn.no{background:transparent;color:var(--bad);border:2px solid currentColor}
 @media(max-width:600px){.preq{grid-template-columns:minmax(0,1fr)}.preq .btns{flex-direction:row;flex-wrap:wrap}}
+/* two tracks: high school / universities */
+.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;max-width:760px}
+.tracks form{display:contents}
+.track{display:grid;gap:6px;justify-items:start;text-align:start;border:2px solid var(--line);background:var(--soft);color:inherit;border-radius:20px;padding:22px;min-height:150px;text-decoration:none;font:inherit;width:100%}
+.track .em{font-size:34px;line-height:1}
+.track b{font-size:22px}
+.track small{color:var(--mut);font-size:15px}
+.track.on,.track:hover{border-color:var(--or)}
+/* chats (WhatsApp-like) */
+.chatlist{display:grid;gap:10px}
+.chatrow{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);background:var(--soft);border-radius:14px;padding:12px 14px;text-decoration:none;color:inherit}
+.chatrow b{display:block}
+.chatrow.ended{opacity:.75}
+.chatwin{max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--bg)}
+.chathead{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 16px;background:var(--navy);color:#fff}
+.chathead h2{font-size:20px;margin:0}
+.msgs{display:flex;flex-direction:column;gap:8px;padding:14px;background:var(--soft);min-height:240px;max-height:62vh;overflow-y:auto}
+.bub{max-width:82%;border-radius:16px;padding:8px 12px;display:grid;gap:4px;background:var(--bg);border:1px solid var(--line);align-self:flex-end}
+.bub.me{align-self:flex-start;background:light-dark(#fff1e6,#3a2410);border-color:light-dark(#ffd2ad,#5a3a1a)}
+.bub .who{font-size:12px;font-weight:700;color:var(--orInk)}
+.bub.team .who{color:var(--ok)}
+.bub .txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.bub img{border-radius:10px;max-height:320px;display:block}
+.bub time{font-size:11px;color:var(--mut)}
+.bub audio{max-width:240px;height:40px}
+.vn{display:flex;align-items:center;gap:6px}
+.composer{padding:10px;border-top:1px solid var(--line);background:var(--bg)}
+.cbar{display:flex;gap:6px;align-items:flex-end}
+.cbar textarea{flex:1;min-height:44px;max-height:140px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:inherit}
+.ibtn{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--soft);font-size:20px;cursor:pointer;flex:none}
+.recbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.recbar .dot{width:12px;height:12px;border-radius:50%;background:#e53935;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+.endnote{padding:12px 16px;text-align:center;color:var(--mut);border-top:1px solid var(--line);font-size:14px}
+.seg a{background:var(--soft);color:inherit;font-weight:600;font-size:14px;display:inline-flex;align-items:center;min-height:40px}
+.seg a.on{background:var(--navy);color:#fff}
+/* team page */
+.staffcard{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px;background:var(--soft)}
+.staffcard.off{opacity:.65}
+.staffcard .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:200px;overflow:auto;padding:6px 0}
+.checks label{display:flex;gap:6px;align-items:center;font-size:14px}

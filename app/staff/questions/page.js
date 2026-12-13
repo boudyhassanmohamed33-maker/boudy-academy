@@ -1,11 +1,10 @@
 import Link from 'next/link';
-import { requireStaff } from '@/lib/auth';
-import AnswerForm from './AnswerForm';
+import { requireAdmin } from '@/lib/auth';
 
 const WANT = { text: 'كتابة', voice: 'فويس', video: 'فيديو' };
 
 export default async function StaffQuestions({ searchParams }) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireAdmin();
   const sp = await searchParams;
   const showAll = sp?.all === '1';
   let q = sb.from('questions').select('id, body, image_path, want, status, created_at, subjects(name), profiles!questions_student_id_fkey(full_name, phone), answers(id, body, media_kind)').order('created_at', { ascending: !showAll }).limit(50);
@@ -13,10 +12,11 @@ export default async function StaffQuestions({ searchParams }) {
   const { data: qs, error } = await q;
   return (
     <div className="band"><div className="wrap inbox">
-      <h2>أسئلة الطلبة</h2>
-      <p><Link href={showAll ? '/staff/questions' : '/staff/questions?all=1'}>{showAll ? 'اللي مستنية رد بس' : 'كل الأسئلة'}</Link></p>
+      <h2>الأسئلة القديمة</h2>
+      <p className="mut">دي الأسئلة اللي اتبعتت قبل الشات. للقراية بس، والردود الجديدة من <Link href="/staff/chats">الشات</Link>.</p>
+      <p><Link href={showAll ? '/staff/questions' : '/staff/questions?all=1'}>{showAll ? 'اللي ما اتردّش عليها بس' : 'كل الأسئلة القديمة'}</Link></p>
       {error && <p className="err">{error.message}</p>}
-      {!qs?.length && <p className="mut">مفيش أسئلة مستنية رد.</p>}
+      {!qs?.length && <p className="mut">مفيش أسئلة قديمة.</p>}
       <div className="revs">
         {(qs || []).map((x) => (
           <div className="q" key={x.id}>
@@ -28,7 +28,6 @@ export default async function StaffQuestions({ searchParams }) {
             {x.image_path && <a href={`/api/file/question/${x.id}`} target="_blank" rel="noopener"><img className="shot" src={`/api/file/question/${x.id}`} alt="صورة السؤال" /></a>}
             {x.body && <p>{x.body}</p>}
             {(x.answers || []).map((a) => <div className="reply" key={a.id}>{a.body || (a.media_kind === 'video' ? 'رد بفيديو' : 'رد بفويس')}</div>)}
-            {x.status === 'open' && <AnswerForm q={x} />}
           </div>
         ))}
       </div>

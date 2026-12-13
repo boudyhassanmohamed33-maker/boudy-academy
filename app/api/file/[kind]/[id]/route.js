@@ -8,10 +8,10 @@ import { parseDriveFile, driveFileUrl } from '@/lib/video';
 // the Google Drive link the teacher saved, or a 10-minute link to the file in the private bucket.
 export async function GET(_req, { params }) {
   const { kind, id } = await params;
-  const { user, profile } = await getMe();
+  const { sb, user, profile } = await getMe();
   if (!user || !profile || profile.blocked) return new NextResponse('Not found', { status: 404 });
   const ad = supabaseAdmin();
-  const staff = ['teacher', 'admin'].includes(profile.role);
+  const admin = profile.role === 'admin';
   let bucket = 'content', path = null, ok = false, link = null;
 
   if (kind === 'lesson-pdf' || kind === 'lesson-sol') {
@@ -30,15 +30,19 @@ export async function GET(_req, { params }) {
     path = m?.file_path; link = ml?.file_url; ok = !!m && (await hasSubjectAccess(user.id, m.subject_id));
   } else if (kind === 'question') {
     const { data: q } = await ad.from('questions').select('student_id, image_path').eq('id', id).single();
-    bucket = 'questions'; path = q?.image_path; ok = !!q && (staff || q.student_id === user.id);
+    bucket = 'questions'; path = q?.image_path; ok = !!q && (admin || q.student_id === user.id);
   } else if (kind === 'answer') {
     const { data: a } = await ad.from('answers').select('media_path, questions(student_id)').eq('id', id).single();
-    bucket = 'answers'; path = a?.media_path; ok = !!a && (staff || a.questions?.student_id === user.id);
+    bucket = 'answers'; path = a?.media_path; ok = !!a && (admin || a.questions?.student_id === user.id);
   } else if (kind === 'receipt') {
     // transfer screenshot: the student who sent it, or the subject's own teacher / the admin
     const { data: p } = await ad.from('payments').select('student_id, receipt_path, subjects(teacher_id)').eq('id', id).single();
     bucket = 'receipts'; path = p?.receipt_path;
-    ok = !!p && (p.student_id === user.id || profile.role === 'admin' || (staff && p.subjects?.teacher_id === user.id));
+    ok = !!p && (p.student_id === user.id || admin || (profile.role === 'teacher' && p.subjects?.teacher_id === user.id));
+  } else if (kind === 'chat') {
+    // chat photo / voice note: read with the user's own rights, so the database decides who may see it
+    const { data: m } = await sb.from('chat_messages').select('file_path').eq('id', id).maybeSingle();
+    bucket = 'chats'; path = m?.file_path; ok = !!m?.file_path;
   }
   if (!ok) return new NextResponse('Not found', { status: 404 });
   const driveId = link ? parseDriveFile(link) : null;

@@ -1,12 +1,16 @@
 # BoUdy Academy
 
-Video-lesson platform for university students (Arabic, RTL).
+Video-lesson platform for high-school (Thanaweya Amma) and university students (Arabic, RTL).
 
 - Next.js (App Router) + Supabase (auth, Postgres with RLS, private storage)
 - Runs on free plans: Vercel Hobby (vercel.app address) + Supabase Free
 - Video: free YouTube (unlisted) or Google Drive links, embedded only after a server-side access check; links live in staff-only tables
 - Optional Bunny Stream (signed, expiring links) when the three BUNNY_* env vars are set
-- Access by email (default): no payment screens; each course can show a display-only price (`month_price`). The teacher opens or locks a whole subject, or chosen lectures, for students by their account email (`/staff/students`, or the subject page); a new account starts with everything locked except lessons marked free. A lecture opens with its video, PDF, solution and solution video; reviews and books need the whole subject
+- Access by email (default): no payment screens; each course can show a display-only price (`month_price`). Two levels per student email (`/staff/students`, or the subject page): first the teacher opens entry to the subject (reviews and books open, lectures stay locked), then opens chosen lectures or all of them. A new account starts with everything locked; a locked subject shows only a notice. A lecture opens with its video, PDF, solution and solution video. Lessons marked free open for anyone who has entry
+- Two tracks: `universities.kind` is `school` or `uni`; one seeded row "ثانوية عامة" holds all high-school subjects. Students pick a track first (`/universities`)
+- Staff roles (`profiles.role`): `admin`, `teacher` (with `staff_track` school/uni), `assistant`. Subject assignments live in `staff_subjects`. Admin manages staff at `/staff/team` (add by email, job, subjects, suspend, remove, reply stats). Teachers manage content and student access for their own subjects only; assistants only see student chats (assigned subjects, or all subjects when none are assigned). Only the admin creates/edits subjects and universities and bans students. Enforced in the UI and in RLS (`staff_has_subject`, `owns_subject`, `staff_can_chat`)
+- Student chats (`chats`, `chat_messages`): a student names a chat per subject (only with subject entry), sends text, photos and voice notes; staff reply and end the session (`end_chat()`); ended chats stay read-only. Files go to the private `chats` bucket (5 MB limit; photos shrunk to 1280 px JPEG in the browser, voice capped at 2 min). Pages refresh every 10 s (no realtime). The old questions/answers tables are kept read-only (admin: `/staff/questions`)
+- Ban: `profiles.blocked` bans a student or suspends a staff member; `proxy.js` sends them to `/blocked`, and RLS (`me_active()`) blocks all reads
 - Daily keep-alive: `vercel.json` runs `/api/keepalive` once a day (Vercel Hobby allows daily crons). It does one tiny database read so the free Supabase project is not paused after a quiet week. Set `CRON_SECRET` so only Vercel can call it
 - Optional payments (`ENABLE_PAYMENTS=on`): students pay by Vodafone Cash / InstaPay and send "I paid" with the sender number and a screenshot; the subject's teacher approves in `/staff/payments` (`approve_payment()` in the database checks ownership)
 - Optional Paymob unified checkout (cards, wallets, kiosk) with HMAC-verified webhook, on only when all PAYMOB_* env vars are set
@@ -21,6 +25,6 @@ cp .env.example .env.local   # fill in the keys
 npm run dev
 ```
 
-Database: run `supabase/schema.sql` once in the Supabase SQL editor.
+Database: run `supabase/schema.sql` once in the Supabase SQL editor (new project). To upgrade a running project, run the `supabase/update_*.sql` files in date order before deploying the new code; each is idempotent.
 Teacher area: `/staff` (404 for everyone except teachers/admin). Make yourself admin with:
 `update public.profiles set role='admin' where email='you@example.com';`

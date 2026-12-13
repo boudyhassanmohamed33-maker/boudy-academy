@@ -2,16 +2,22 @@
 import { useActionState, useState } from 'react';
 import { setAccessByEmail } from '@/app/actions/staff';
 
-// Teacher types one or more student emails, picks the subject, then either the whole subject
-// or only some lectures (each lecture opens with its video, PDF, solution and solution video),
-// and opens or locks it for them.
+// Two steps per student email:
+//   1) "دخول المادة": the student can enter the subject (lectures stay locked);
+//   2) lectures: open chosen lectures (each with its video, PDF, solution) or all of them.
+const SCOPES = [
+  ['subject', 'دخول المادة', '🔓 افتح دخول المادة', '🔒 اقفل المادة'],
+  ['some', 'محاضرات معينة', '🔓 افتح المحاضرات دي', '🔒 اقفل المحاضرات دي'],
+  ['all', 'كل المحاضرات', '🔓 افتح كل المحاضرات', '🔒 اقفل كل المحاضرات'],
+];
+
 export default function EmailAccess({ subjects, subjectId, lessons }) {
   const [st, act, pending] = useActionState(setAccessByEmail, null);
   const [sid, setSid] = useState(subjectId || (subjects?.length === 1 ? subjects[0].id : ''));
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useState('subject');
   const list = (subjectId ? lessons : subjects?.find((x) => x.id === sid)?.lessons) || [];
   const sorted = [...list].sort((a, b) => a.position - b.position);
-  const part = scope === 'some';
+  const cur = SCOPES.find(([k]) => k === scope);
   return (
     <form action={act} className="panel" style={{ marginBottom: 18 }}>
       <h3 style={{ marginTop: 0 }}>افتح أو اقفل بالإيميل</h3>
@@ -20,7 +26,7 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
       </label>
       {subjectId ? <input type="hidden" name="subject_id" value={subjectId} /> : (
         <label className="f">المادة
-          <select name="subject_id" value={sid} onChange={(e) => { setSid(e.target.value); setScope('all'); }} required>
+          <select name="subject_id" value={sid} onChange={(e) => { setSid(e.target.value); setScope('subject'); }} required>
             <option value="" disabled>اختار المادة</option>
             {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -28,13 +34,19 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
       )}
       {sid && (
         <div className="opts" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', margin: '6px 0 10px' }}>
-          <label><input type="radio" name="scope" value="all" checked={!part} onChange={() => setScope('all')} /> المادة كلها</label>
-          <label><input type="radio" name="scope" value="some" checked={part} onChange={() => setScope('some')} disabled={!sorted.length} /> محاضرات معينة</label>
+          {SCOPES.map(([k, t]) => (
+            <label key={k}><input type="radio" name="scope" value={k} checked={scope === k} onChange={() => setScope(k)}
+              disabled={k !== 'subject' && !sorted.length} /> {t}</label>
+          ))}
         </div>
       )}
-      {part && (
+      <p className="small mut" style={{ marginTop: 0 }}>
+        {scope === 'subject' && 'الخطوة الأولى: الطالب يقدر يدخل المادة ويشوف المحاضرات، بس كلها مقفولة لحد ما تفتحها.'}
+        {scope === 'some' && 'علّم على المحاضرات. كل محاضرة بتتفتح بالفيديو والـPDF والحل بتوعها. لو الطالب لسه مش داخل المادة، بيتفتح له دخولها كمان.'}
+        {scope === 'all' && 'كل المحاضرات بتتفتح، حتى اللي هتضيفها بعدين. القفل هنا بيقفل المحاضرات بس، والطالب يفضل يدخل المادة.'}
+      </p>
+      {scope === 'some' && (
         <div className="box" style={{ marginBottom: 10 }}>
-          <div className="small mut" style={{ marginBottom: 6 }}>علّم على المحاضرات. كل محاضرة بتتفتح بالفيديو والـPDF والحل بتوعها.</div>
           {sorted.map((l, i) => (
             <label key={l.id} style={{ display: 'block', padding: '3px 0' }}>
               <input type="checkbox" name="lesson_id" value={l.id} /> {i + 1}. {l.title}
@@ -43,8 +55,8 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn" name="action" value="open" disabled={pending}>🔓 {part ? 'افتح المحاضرات دي' : 'افتح المادة'} لهم</button>
-        <button className="btn sm del" name="action" value="lock" disabled={pending}>🔒 {part ? 'اقفل المحاضرات دي' : 'اقفل المادة'} عليهم</button>
+        <button className="btn" name="action" value="open" disabled={pending}>{cur[2]}</button>
+        <button className="btn sm del" name="action" value="lock" disabled={pending}>{cur[3]}</button>
       </div>
       {st?.error && <p className="err">{st.error}</p>}
       {st?.ok && <p className="okmsg">{st.ok}</p>}

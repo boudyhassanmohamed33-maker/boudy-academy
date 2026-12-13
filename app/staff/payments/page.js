@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { requireStaff } from '@/lib/auth';
+import { requireTeacher } from '@/lib/auth';
 import { paymentsEnabled } from '@/lib/site';
 import { approvePayment, rejectPayment } from '@/app/actions/staff';
 import { fmtEGP } from '@/lib/util';
@@ -12,7 +12,7 @@ const COLS = 'id, plan, amount, sender, receipt_path, status, review_note, creat
 
 // Pending Vodafone Cash / InstaPay requests. Only this teacher's subjects show here (checked in the database too).
 export default async function Payments() {
-  const { sb, user } = await requireStaff();
+  const { sb, user } = await requireTeacher();
   if (!paymentsEnabled()) notFound();
   const [{ data: settings }, { data: waiting }, { data: done }] = await Promise.all([
     sb.from('pay_settings').select('*').eq('teacher_id', user.id).maybeSingle(),

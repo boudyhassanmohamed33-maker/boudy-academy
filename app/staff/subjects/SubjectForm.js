@@ -12,10 +12,10 @@ export default function SubjectForm({ unis, teachers, s, paid }) {
     <form action={act} className="panel wiz">
       {s && <input type="hidden" name="id" value={s.id} />}
       <label className="f">اسم المادة<input name="name" defaultValue={s?.name} placeholder="مثلًا: كهرومغناطيسية" required /></label>
-      <label className="f">الجامعة
+      <label className="f">ثانوية عامة ولا جامعة؟
         <select name="university_id" defaultValue={s?.university_id || (unis.length === 1 ? unis[0].id : '')} required>
-          <option value="" disabled>اختار الجامعة</option>
-          {unis.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          <option value="" disabled>اختار</option>
+          {unis.map((u) => <option key={u.id} value={u.id}>{u.kind === 'school' ? '📘 ثانوية عامة' : `🎓 ${u.name}`}</option>)}
         </select>
       </label>
       {!paid && (
@@ -40,7 +40,7 @@ export default function SubjectForm({ unis, teachers, s, paid }) {
           <label className="f">لون المادة<input type="color" name="color" defaultValue={s?.color || '#023344'} style={{ minHeight: 44, width: '100%' }} /></label>
         </div>
         {teachers && (
-          <label className="f">المدرس
+          <label className="f">المدرس الأساسي <small>(تقدر تضيف مدرسين تانيين من «فريق العمل»)</small>
             <select name="teacher_id" defaultValue={s?.teacher_id || ''}>
               <option value="">أنا</option>
               {teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}

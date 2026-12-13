@@ -12,7 +12,7 @@ export default async function Subjects() {
   const { sb, user, profile } = await requireStudent();
   if (!profile.university_id) redirect('/universities');
   const [{ data: uni }, { data: subs }, { data: mine }] = await Promise.all([
-    sb.from('universities').select('name').eq('id', profile.university_id).single(),
+    sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
     sb.from('subjects').select('id, name, name_en, code, color, month_price, term_discount, lessons(count)').eq('university_id', profile.university_id).eq('published', true).order('name'),
     sb.from('subscriptions').select('subject_id, ends_at').eq('student_id', user.id).gte('ends_at', new Date().toISOString()),
   ]);
@@ -22,9 +22,9 @@ export default async function Subjects() {
     <div className="band wz">
       <Wm kind="tile" style={{ color: 'var(--ink)', opacity: 0.035 }} />
       <div className="wrap">
-        <h2>مواد {uni?.name}</h2>
-        <p className="mut">{paid ? 'اختار المادة اللي عايز تذاكرها. الحصص المجانية تتفرج عليها قبل ما تشترك. ' : 'اختار المادة اللي عايز تذاكرها. المدرس بيفتح لك المادة بإيميلك. '}<Link href="/universities">غيّر الجامعة</Link></p>
-        {!subs?.length && <p className="panel">لسه مفيش مواد منزّلة لجامعتك.</p>}
+        <h2>{uni?.kind === 'school' ? 'مواد ثانوية عامة' : `مواد ${uni?.name || ''}`}</h2>
+        <p className="mut">{paid ? 'اختار المادة اللي عايز تذاكرها. الحصص المجانية تتفرج عليها قبل ما تشترك. ' : 'اختار المادة اللي عايز تذاكرها. المدرس بيفتح لك المادة بإيميلك. '}<Link href="/universities">{uni?.kind === 'school' ? 'غيّر المرحلة' : 'غيّر الجامعة'}</Link></p>
+        {!subs?.length && <p className="panel">{uni?.kind === 'school' ? 'لسه مفيش مواد ثانوية عامة منزّلة.' : 'لسه مفيش مواد منزّلة لجامعتك.'}</p>}
         <div className="grid">
           {(subs || []).map((s) => (
             <Link key={s.id} href={`/subjects/${s.id}`} className="sub">

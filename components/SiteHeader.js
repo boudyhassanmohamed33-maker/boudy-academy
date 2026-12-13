@@ -12,7 +12,7 @@ export default async function SiteHeader() {
         <nav>
           <Link href="/">الرئيسية</Link>
           <Link href="/subjects">موادي</Link>
-          <Link href="/ask">اسأل سؤالك</Link>
+          <Link href="/ask">اسأل</Link>
         </nav>
         <div className="who">
           {profile ? (

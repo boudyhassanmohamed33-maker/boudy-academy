@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-const STUDENT_AREAS = ['/universities', '/subjects', '/lesson', '/ask', '/account', '/pay'];
+const STUDENT_AREAS = ['/universities', '/subjects', '/lesson', '/ask', '/account', '/pay', '/watch'];
 
 export async function proxy(request) {
   let response = NextResponse.next({ request });
@@ -17,6 +17,18 @@ export async function proxy(request) {
   });
   const { data: { user } } = await sb.auth.getUser();
   const path = request.nextUrl.pathname;
+
+  // Full ban: a banned student (or a suspended team member) sees only the "account stopped" page, on every page of the site
+  if (user && path !== '/blocked' && !path.startsWith('/auth/')) {
+    const { data: me } = await sb.from('profiles').select('blocked').eq('id', user.id).maybeSingle();
+    if (me?.blocked) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/blocked';
+      url.search = '';
+      if (path.startsWith('/api/')) return new NextResponse('Not found', { status: 404 });
+      return NextResponse.redirect(url);
+    }
+  }
 
   // The teacher area answers "not found" to anyone who is not signed in.
   // (The role itself is checked again on the server in app/staff/layout.js.)

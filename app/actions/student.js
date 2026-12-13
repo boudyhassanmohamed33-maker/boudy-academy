@@ -89,16 +89,7 @@ export async function requestManualPayment(_p, fd) {
   return { ok: 'وصل طلبك. أول ما المدرس يتأكد من التحويل، المادة هتتفتح لك لوحدها.' };
 }
 
-export async function createQuestion(_p, fd) {
-  const { sb, user } = await requireStudent();
-  const body = String(fd.get('body') || '').trim().slice(0, 3000);
-  const image_path = String(fd.get('image_path') || '') || null;
-  const subject_id = String(fd.get('subject_id') || '') || null;
-  const want = ['text', 'voice', 'video'].includes(fd.get('want')) ? fd.get('want') : 'text';
-  if (!body && !image_path) return { error: 'ارفع صورة السؤال أو اكتبه.' };
-  if (image_path && !image_path.startsWith(user.id + '/')) return { error: 'الصورة مش مقبولة.' };
-  const { error } = await sb.from('questions').insert({ student_id: user.id, body, image_path, subject_id, want });
-  if (error) return { error: 'ما اتبعتش، جرّب تاني.' };
-  revalidatePath('/ask');
-  return { ok: 'وصل سؤالك. هيتردّ عليك هنا في نفس الصفحة.' };
+// questions are chats now (app/actions/chat.js); this old entry point only says so
+export async function createQuestion() {
+  return { error: 'الأسئلة بقت شات. افتح شات جديد من صفحة «اسأل».' };
 }

@@ -2,7 +2,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { parseVideoUrl, parseDriveFile, driveFileUrl } from '@/lib/video';
-import { requireStaff, requireAdmin } from '@/lib/auth';
+import { requireTeacher, requireAdmin } from '@/lib/auth';
+import { STAFF_KINDS } from '@/lib/roles';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { parseChapters } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
@@ -13,7 +14,7 @@ const path = (fd, k) => { const p = str(fd, k, 500); return p && !p.includes('..
 
 // ---------- subjects, prices, discounts ----------
 export async function saveSubject(_p, fd) {
-  const { sb, user, profile } = await requireStaff();
+  const { sb, user, profile } = await requireAdmin(); // only the admin adds, edits and assigns subjects
   const id = str(fd, 'id');
   const row = {
     name: str(fd, 'name', 120), name_en: str(fd, 'name_en', 120) || null, code: str(fd, 'code', 20) || null,
@@ -22,17 +23,19 @@ export async function saveSubject(_p, fd) {
     term_discount: Math.min(90, Math.max(0, Math.round(num(fd, 'term_discount')))), published: fd.get('published') === 'on',
   };
   if (!paymentsEnabled()) { delete row.term_months; delete row.term_discount; } // month_price stays: shown to students as the course price (display only)
-  if (!row.name || !row.university_id) return { error: 'اكتب اسم المادة واختار الجامعة.' };
+  if (!row.name || !row.university_id) return { error: 'اكتب اسم المادة واختار ثانوية عامة أو الجامعة.' };
   const teacher = profile.role === 'admin' && str(fd, 'teacher_id') ? str(fd, 'teacher_id') : user.id;
-  const res = id ? await sb.from('subjects').update({ ...row, ...(profile.role === 'admin' ? { teacher_id: teacher } : {}) }).eq('id', id)
-    : await sb.from('subjects').insert({ ...row, teacher_id: teacher });
+  const res = id ? await sb.from('subjects').update({ ...row, ...(profile.role === 'admin' ? { teacher_id: teacher } : {}) }).eq('id', id).select('id').single()
+    : await sb.from('subjects').insert({ ...row, teacher_id: teacher }).select('id').single();
   if (res.error) return { error: 'ما اتحفظش: ' + res.error.message };
+  // the chosen teacher works on this subject (also listed in «فريق العمل»)
+  if (teacher !== user.id) await sb.from('staff_subjects').upsert({ staff_id: teacher, subject_id: res.data.id }, { onConflict: 'staff_id,subject_id', ignoreDuplicates: true });
   revalidatePath('/staff', 'layout');
   redirect('/staff/subjects?ok=' + (id ? 'edit' : 'new'));
 }
 
 export async function deleteSubject(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireAdmin();
   await sb.from('subjects').delete().eq('id', str(fd, 'id'));
   revalidatePath('/staff', 'layout');
   redirect('/staff/subjects');
@@ -55,7 +58,7 @@ function videoField(fd, k) {
 }
 
 export async function saveLesson(_p, fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   const id = str(fd, 'id');
   const subject_id = str(fd, 'subject_id');
   const title = str(fd, 'title', 200);
@@ -92,7 +95,7 @@ export async function saveLesson(_p, fd) {
 }
 
 export async function saveReview(_p, fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   const subject_id = str(fd, 'subject_id');
   const kind = ['quiz', 'mid', 'final'].includes(fd.get('kind')) ? fd.get('kind') : 'quiz';
   const title = str(fd, 'title', 200);
@@ -110,7 +113,7 @@ export async function saveReview(_p, fd) {
 }
 
 export async function saveMaterial(_p, fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   const kind = fd.get('kind') === 'bank' ? 'bank' : 'book';
   const title = str(fd, 'title', 200);
   const link = driveField(fd, 'file_url');
@@ -125,14 +128,14 @@ export async function saveMaterial(_p, fd) {
 }
 
 export async function deleteItem(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   const table = { lesson: 'lessons', review: 'reviews', material: 'materials' }[fd.get('type')];
   if (table) await sb.from(table).delete().eq('id', str(fd, 'id'));
   revalidatePath('/staff', 'layout');
 }
 
 export async function moveLesson(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   const id = str(fd, 'id'), dir = fd.get('dir') === 'up' ? -1 : 1;
   const { data: l } = await sb.from('lessons').select('id, subject_id, position').eq('id', id).single();
   if (!l) return;
@@ -145,46 +148,93 @@ export async function moveLesson(fd) {
 }
 
 // ---------- students: block, open / lock ----------
+// full ban: the admin only. A banned student cannot open any page of the site (checked on every page and in the database)
 export async function setBlocked(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireAdmin();
   await sb.from('profiles').update({ blocked: fd.get('blocked') === 'true' }).eq('id', str(fd, 'student_id')).eq('role', 'student');
   revalidatePath('/staff/students');
 }
 
+// Access has two levels for each student:
+//   subject row (lesson_id null): 'open' = may enter the subject, 'all' = subject and every lecture, 'locked' = closed
+//   lecture rows: 'open' / 'locked' for one lecture inside an opened subject
+// Everything is also checked again in the database (row level security + can_view_lesson).
+const SUBJECT_STATES = ['open', 'all', 'locked'];
+
+// make sure these students can enter the subject (used when a lecture is opened for them)
+async function ensureEntry(sb, subject_id, ids) {
+  if (!ids.length) return null;
+  const { data: rows, error } = await sb.from('access_overrides').select('student_id, state')
+    .eq('subject_id', subject_id).is('lesson_id', null).in('student_id', ids);
+  if (error) return error;
+  const ok = new Set((rows || []).filter((r) => r.state === 'open' || r.state === 'all').map((r) => r.student_id));
+  const need = ids.filter((id) => !ok.has(id));
+  if (!need.length) return null;
+  const del = await sb.from('access_overrides').delete().eq('subject_id', subject_id).is('lesson_id', null).in('student_id', need);
+  if (del.error) return del.error;
+  const ins = await sb.from('access_overrides').insert(need.map((student_id) => ({ student_id, subject_id, lesson_id: null, state: 'open' })));
+  return ins.error || null;
+}
+
+async function setSubjectRows(sb, subject_id, ids, state, clearLessons) {
+  let del = sb.from('access_overrides').delete().eq('subject_id', subject_id).in('student_id', ids);
+  if (!clearLessons) del = del.is('lesson_id', null);
+  const d = await del;
+  if (d.error) return d.error;
+  if (!state) return null;
+  const ins = await sb.from('access_overrides').insert(ids.map((student_id) => ({ student_id, subject_id, lesson_id: null, state })));
+  return ins.error || null;
+}
+
+async function setLessonRows(sb, subject_id, ids, lessonIds, state) {
+  const d = await sb.from('access_overrides').delete().eq('subject_id', subject_id).in('student_id', ids).in('lesson_id', lessonIds);
+  if (d.error) return d.error;
+  const rows = ids.flatMap((student_id) => lessonIds.map((lesson_id) => ({ student_id, subject_id, lesson_id, state })));
+  const ins = await sb.from('access_overrides').insert(rows);
+  return ins.error || null;
+}
+
+// one student, from the students page or the subject page
 export async function setOverride(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   const student_id = str(fd, 'student_id'), subject_id = str(fd, 'subject_id');
   // only the subject's own teacher (or the admin) may change access to it (checked again in the database)
   const { data: own } = await sb.rpc('owns_subject', { sid: subject_id });
   if (own !== true) return;
   const lesson_id = str(fd, 'lesson_id') || null;
-  const state = fd.get('state');
-  let q = sb.from('access_overrides').delete().eq('student_id', student_id).eq('subject_id', subject_id);
-  q = lesson_id ? q.eq('lesson_id', lesson_id) : q.is('lesson_id', null);
-  await q;
-  if (state === 'open' || state === 'locked') {
-    await sb.from('access_overrides').insert({ student_id, subject_id, lesson_id, state });
+  const state = String(fd.get('state') || '');
+  if (lesson_id) {
+    const { data: l } = await sb.from('lessons').select('id').eq('id', lesson_id).eq('subject_id', subject_id).maybeSingle();
+    if (!l) return;
+    if (state === 'open') await ensureEntry(sb, subject_id, [student_id]);
+    if (state === 'open' || state === 'locked') await setLessonRows(sb, subject_id, [student_id], [lesson_id], state);
+    else await sb.from('access_overrides').delete().eq('student_id', student_id).eq('lesson_id', lesson_id);
+  } else {
+    const st = SUBJECT_STATES.includes(state) ? state : '';
+    // "all lectures" replaces any single-lecture settings; opening or locking the subject keeps them for later
+    await setSubjectRows(sb, subject_id, [student_id], st, st === 'all');
   }
   revalidatePath('/staff', 'layout');
 }
 
-// Open or lock a whole subject for students by their email (one or many, separated by spaces, commas or new lines).
+// Many students by their email (separated by spaces, commas or new lines).
+// scope: subject = entering the subject; some = chosen lectures; all = every lecture.
 // The student must already have an account with that email, so nobody can claim access by signing up with someone else's email.
 export async function setAccessByEmail(_p, fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   const subject_id = str(fd, 'subject_id');
   const action = fd.get('action') === 'lock' ? 'lock' : 'open';
+  const scope = ['some', 'all'].includes(fd.get('scope')) ? fd.get('scope') : 'subject';
   const emails = [...new Set(String(fd.get('emails') || '').toLowerCase().split(/[\s,;،]+/)
     .map((e) => e.trim()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))].slice(0, 200);
   if (!subject_id) return { error: 'اختار المادة.' };
   if (!emails.length) return { error: 'اكتب إيميل طالب واحد على الأقل.' };
   const { data: own } = await sb.rpc('owns_subject', { sid: subject_id });
   if (own !== true) return { error: 'المادة دي مش بتاعتك.' };
-  const some = fd.get('scope') === 'some';
   let lessonIds = [];
-  if (some) {
+  if (scope === 'some') {
     const want = [...new Set(fd.getAll('lesson_id').map(String))].slice(0, 300);
-    if (!want.length) return { error: 'علّم على محاضرة واحدة على الأقل، أو اختار «المادة كلها».' };
+    if (!want.length) return { error: 'علّم على محاضرة واحدة على الأقل.' };
     const { data: ls, error: le } = await sb.from('lessons').select('id').eq('subject_id', subject_id).in('id', want);
     if (le) return { error: 'حصلت مشكلة، جرّب تاني.' };
     lessonIds = (ls || []).map((x) => x.id);
@@ -193,36 +243,38 @@ export async function setAccessByEmail(_p, fd) {
   const { data: found, error: fe } = await sb.from('profiles').select('id, email').eq('role', 'student').in('email', emails);
   if (fe) return { error: 'حصلت مشكلة، جرّب تاني.' };
   const ids = (found || []).map((x) => x.id);
-  const state = action === 'open' ? 'open' : 'locked';
-  if (ids.length && !some) {
-    // whole subject: clear every subject and lecture setting for these students, then one subject-level row
-    const del = await sb.from('access_overrides').delete().eq('subject_id', subject_id).in('student_id', ids);
-    if (del.error) return { error: 'ما اتحفظش: ' + del.error.message };
-    const ins = await sb.from('access_overrides').insert(ids.map((student_id) => ({ student_id, subject_id, lesson_id: null, state })));
-    if (ins.error) return { error: 'ما اتحفظش: ' + ins.error.message };
-  } else if (ids.length) {
-    // only the chosen lectures: replace just those lectures' rows; the rest of the subject stays as it is
-    const del = await sb.from('access_overrides').delete().eq('subject_id', subject_id).in('student_id', ids).in('lesson_id', lessonIds);
-    if (del.error) return { error: 'ما اتحفظش: ' + del.error.message };
-    const rows = ids.flatMap((student_id) => lessonIds.map((lesson_id) => ({ student_id, subject_id, lesson_id, state })));
-    const ins = await sb.from('access_overrides').insert(rows);
-    if (ins.error) return { error: 'ما اتحفظش: ' + ins.error.message };
+  let err = null;
+  if (ids.length) {
+    if (scope === 'subject' && action === 'open') {
+      err = await ensureEntry(sb, subject_id, ids); // keeps "all lectures" if it was set
+    } else if (scope === 'subject') {
+      err = await setSubjectRows(sb, subject_id, ids, 'locked', false); // lecture settings kept for when you reopen
+    } else if (scope === 'all') {
+      err = await setSubjectRows(sb, subject_id, ids, action === 'open' ? 'all' : 'open', true);
+    } else {
+      if (action === 'open') err = await ensureEntry(sb, subject_id, ids);
+      if (!err) err = await setLessonRows(sb, subject_id, ids, lessonIds, action === 'open' ? 'open' : 'locked');
+    }
   }
+  if (err) return { error: 'ما اتحفظش: ' + err.message };
   const have = new Set((found || []).map((x) => x.email));
   const missing = emails.filter((e) => !have.has(e));
-  revalidatePath('/staff/students');
-  revalidatePath('/staff/subjects/' + subject_id);
-  return {
-    ok: !ids.length ? '' : some
-      ? `${action === 'open' ? 'اتفتحت' : 'اتقفلت'} ${lessonIds.length} محاضرة لـ${ids.length} طالب ✓`
-      : `${action === 'open' ? 'اتفتحت' : 'اتقفلت'} المادة لـ${ids.length} طالب ✓`,
-    missing,
-  };
+  revalidatePath('/staff', 'layout');
+  const n = ids.length;
+  const msg = {
+    'subject-open': `اتفتح دخول المادة لـ${n} طالب ✓ (المحاضرات بتتفتح لوحدها)`,
+    'subject-lock': `اتقفلت المادة على ${n} طالب ✓`,
+    'all-open': `اتفتحت كل المحاضرات لـ${n} طالب ✓`,
+    'all-lock': `اتقفلت كل المحاضرات على ${n} طالب ✓ (لسه يقدر يدخل المادة)`,
+    'some-open': `اتفتحت ${lessonIds.length} محاضرة لـ${n} طالب ✓`,
+    'some-lock': `اتقفلت ${lessonIds.length} محاضرة على ${n} طالب ✓`,
+  }[`${scope}-${action}`];
+  return { ok: n ? msg : '', missing };
 }
 
 // ---------- payments (Vodafone Cash / InstaPay) ----------
 export async function savePaySettings(_p, fd) {
-  const { sb, user } = await requireStaff();
+  const { sb, user } = await requireTeacher();
   if (!paymentsEnabled()) return { error: 'الدفع مقفول على الموقع.' };
   const vodafone_cash = str(fd, 'vodafone_cash', 20).replace(/[^\d]/g, '') || null;
   const instapay = str(fd, 'instapay', 80) || null;
@@ -237,43 +289,34 @@ export async function savePaySettings(_p, fd) {
 
 // approve / reject run inside the database and check there that this is the subject's own teacher
 export async function approvePayment(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   if (!paymentsEnabled()) return;
   await sb.rpc('approve_payment', { p_payment: str(fd, 'id') });
   revalidatePath('/staff', 'layout');
 }
 export async function rejectPayment(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireTeacher();
   if (!paymentsEnabled()) return;
   await sb.rpc('reject_payment', { p_payment: str(fd, 'id'), p_note: str(fd, 'note', 300) });
   revalidatePath('/staff', 'layout');
 }
 
 // ---------- questions ----------
+// old one-shot questions are read-only now: answers go through the chats
 export async function answerQuestion(_p, fd) {
-  const { sb, user } = await requireStaff();
-  const question_id = str(fd, 'question_id');
-  const body = str(fd, 'body', 4000) || null;
-  const media_path = path(fd, 'media_path');
-  const media_kind = media_path ? (fd.get('media_kind') === 'video' ? 'video' : 'voice') : null;
-  if (!body && !media_path) return { error: 'اكتب الرد أو ارفع فويس / فيديو.' };
-  const { error } = await sb.from('answers').insert({ question_id, staff_id: user.id, body, media_path, media_kind });
-  if (error) return { error: 'ما اتبعتش: ' + error.message };
-  await sb.from('questions').update({ status: 'answered' }).eq('id', question_id);
-  revalidatePath('/staff/questions');
-  return { ok: 'اتبعت الرد.' };
+  return { error: 'الأسئلة بقت شات. رد من «الشات».' };
 }
 
 // ---------- universities ----------
 export async function addUniversity(fd) {
-  const { sb } = await requireStaff();
+  const { sb } = await requireAdmin();
   const name = str(fd, 'name', 120);
   if (name) await sb.from('universities').insert({ name, short: str(fd, 'short', 30) || null });
   revalidatePath('/staff/universities');
 }
 export async function deleteUniversity(fd) {
-  const { sb } = await requireStaff();
-  await sb.from('universities').delete().eq('id', str(fd, 'id'));
+  const { sb } = await requireAdmin();
+  await sb.from('universities').delete().eq('id', str(fd, 'id')).neq('kind', 'school'); // the high-school row stays
   revalidatePath('/staff/universities');
 }
 
@@ -296,3 +339,65 @@ export async function setTeacherActive(fd) {
   revalidatePath('/staff/teachers');
 }
 
+
+// ---------- team (admin only): add by email, job, subjects, suspend ----------
+export async function saveStaff(_p, fd) {
+  const { sb, user } = await requireAdmin();
+  const kind = STAFF_KINDS.find((k) => k.v === fd.get('kind'));
+  if (!kind) return { error: 'اختار الوظيفة.' };
+  const editId = str(fd, 'id', 60);
+  const email = str(fd, 'email', 200).toLowerCase();
+  const ad = supabaseAdmin();
+  let target;
+  if (editId) {
+    const { data } = await sb.from('profiles').select('id, role, full_name').eq('id', editId).single();
+    target = data;
+  } else {
+    if (!email.includes('@')) return { error: 'اكتب الإيميل صح.' };
+    const { data } = await ad.from('profiles').select('id, role, full_name').eq('email', email).maybeSingle();
+    target = data;
+    if (!target) {
+      // no account yet: make one with a temporary password (the admin sends it to the person)
+      const full_name = str(fd, 'full_name', 120), password = String(fd.get('password') || '');
+      const phone = str(fd, 'phone', 20).replace(/[^\d]/g, '');
+      if (full_name.length < 3 || password.length < 10) return { error: 'مفيش حساب بالإيميل ده. افتح «لو صاحب الإيميل لسه ما عملش حساب» واكتب الاسم وكلمة سر مؤقتة 10 على الأقل.' };
+      const { data: made, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name, phone } });
+      if (error) return { error: 'ما اتعملش الحساب: ' + error.message };
+      target = { id: made.user.id, role: 'student', full_name };
+    }
+  }
+  if (!target) return { error: 'الحساب مش موجود.' };
+  if (target.role === 'admin' || target.id === user.id) return { error: 'ده حساب المدير.' };
+  const up = await sb.from('profiles').update({ role: kind.role, staff_track: kind.track }).eq('id', target.id);
+  if (up.error) return { error: 'ما اتحفظش: ' + up.error.message };
+  // exactly the subjects the admin ticked (a teacher only subjects of their own track)
+  const { data: subs } = await sb.from('subjects').select('id, universities(kind)');
+  const allowed = new Set((subs || []).filter((s) => kind.role === 'assistant' || (s.universities?.kind === 'school' ? 'school' : 'uni') === kind.track).map((s) => s.id));
+  const chosen = fd.getAll('subjects').map(String).filter((id) => allowed.has(id));
+  const del = await sb.from('staff_subjects').delete().eq('staff_id', target.id);
+  if (del.error) return { error: 'ما اتحفظش: ' + del.error.message };
+  if (chosen.length) {
+    const ins = await sb.from('staff_subjects').insert(chosen.map((subject_id) => ({ staff_id: target.id, subject_id })));
+    if (ins.error) return { error: 'ما اتحفظش: ' + ins.error.message };
+  }
+  revalidatePath('/staff/team');
+  const was = !editId && target.role === 'student' ? ' (الحساب ده كان حساب طالب، واتحول لحساب فريق. اتأكد إنه الشخص الصح.)' : '';
+  return { ok: `اتحفظ: ${target.full_name || email} بقى ${kind.label}.${was}` };
+}
+
+export async function setStaffActive(fd) {
+  const { sb, user } = await requireAdmin();
+  const id = str(fd, 'id', 60);
+  if (id === user.id) return;
+  await sb.from('profiles').update({ blocked: fd.get('blocked') === 'true' }).eq('id', id).in('role', ['teacher', 'assistant']);
+  revalidatePath('/staff/team');
+}
+
+export async function removeStaff(fd) {
+  const { sb, user } = await requireAdmin();
+  const id = str(fd, 'id', 60);
+  if (id === user.id) return;
+  await sb.from('staff_subjects').delete().eq('staff_id', id);
+  await sb.from('profiles').update({ role: 'student', staff_track: null }).eq('id', id).in('role', ['teacher', 'assistant']);
+  revalidatePath('/staff/team');
+}

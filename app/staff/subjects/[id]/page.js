@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireStaff } from '@/lib/auth';
+import { requireTeacher } from '@/lib/auth';
+import { canManage } from '@/lib/staff';
 import { deleteItem, moveLesson, setOverride } from '@/app/actions/staff';
 import EmailAccess from '@/app/staff/students/EmailAccess';
 import { fmtDur, KIND } from '@/lib/util';
@@ -18,23 +19,20 @@ const Move = ({ id, dir }) => (
 export default async function SubjectContent({ params, searchParams }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { sb, user, profile } = await requireStaff();
+  const { sb, user, profile } = await requireTeacher();
   const { data: s } = await sb.from('subjects').select('id, name, teacher_id, universities(name)').eq('id', id).single();
-  if (!s || (profile.role !== 'admin' && s.teacher_id !== user.id)) notFound();
+  if (!s || !(await canManage(sb, s.id))) notFound();
   const [{ data: lessons }, { data: reviews }, { data: mats }, { data: lv }, { data: opened }, { data: partOpen }] = await Promise.all([
     sb.from('lessons').select('*').eq('subject_id', id).order('position'),
     sb.from('reviews').select('*, review_videos(video_url, pdf_url)').eq('subject_id', id).order('created_at'),
     sb.from('materials').select('*').eq('subject_id', id).order('created_at'),
     sb.from('lesson_videos').select('lesson_id, video_url, solution_url, pdf_url, solution_pdf_url'),
-    sb.from('access_overrides').select('student_id, profiles(full_name, email)').eq('subject_id', id).is('lesson_id', null).eq('state', 'open'),
-    sb.from('access_overrides').select('student_id, profiles(full_name, email)').eq('subject_id', id).not('lesson_id', 'is', null).eq('state', 'open'),
+    sb.from('access_overrides').select('student_id, state, profiles(full_name, email)').eq('subject_id', id).is('lesson_id', null).in('state', ['open', 'all']),
+    sb.from('access_overrides').select('student_id, lesson_id').eq('subject_id', id).not('lesson_id', 'is', null).eq('state', 'open'),
   ]);
-  const fullIds = new Set((opened || []).map((o) => o.student_id));
-  const partial = Object.values((partOpen || []).reduce((m, o) => {
-    if (fullIds.has(o.student_id)) return m;
-    (m[o.student_id] ||= { ...o, n: 0 }).n += 1;
-    return m;
-  }, {}));
+  const lessonCount = lessons?.length || 0;
+  const freeCount = (lessons || []).filter((l) => l.free_preview).length;
+  const openN = (partOpen || []).reduce((m, o) => { m[o.student_id] = (m[o.student_id] || 0) + 1; return m; }, {});
   const v = Object.fromEntries((lv || []).map((x) => [x.lesson_id, x]));
   const yes = (x) => (x ? '✓' : '—');
   return (
@@ -67,28 +65,22 @@ export default async function SubjectContent({ params, searchParams }) {
       <div className="two" style={{ marginTop: 18 }}>
         <EmailAccess subjectId={s.id} lessons={(lessons || []).map((l) => ({ id: l.id, title: l.title, position: l.position }))} />
         <div className="panel">
-          <h3>مفتوحة لـ{opened?.length || 0} طالب</h3>
+          <h3>داخلين المادة ({opened?.length || 0} طالب)</h3>
           {!opened?.length && <p className="mut">لسه ما فتحتهاش لحد. اكتب إيميلات الطلبة في الخانة اللي جنبها.</p>}
           {(opened || []).map((o) => (
             <div className="lcard" key={o.student_id}>
-              <span><b>{o.profiles?.full_name || '—'}</b><br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
-              <form action={setOverride}>
-                <input type="hidden" name="student_id" value={o.student_id} />
-                <input type="hidden" name="subject_id" value={s.id} />
-                <input type="hidden" name="state" value="" />
-                <button className="btn sm del">🔒 اقفل</button>
-              </form>
+              <span><b>{o.profiles?.full_name || '—'}</b> · {o.state === 'all' ? 'كل المحاضرات' : `${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} من ${lessonCount} محاضرة`}<br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
+              <span style={{ display: 'flex', gap: 6 }}>
+                <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?q=${encodeURIComponent(o.profiles?.email || '')}&s=${o.student_id}`}>المحاضرات</Link>
+                <form action={setOverride}>
+                  <input type="hidden" name="student_id" value={o.student_id} />
+                  <input type="hidden" name="subject_id" value={s.id} />
+                  <input type="hidden" name="state" value="locked" />
+                  <button className="btn sm del">🔒 اقفل</button>
+                </form>
+              </span>
             </div>
           ))}
-          {partial.length > 0 && <>
-            <h3 style={{ marginTop: 16 }}>مفتوح لهم محاضرات معينة ({partial.length})</h3>
-            {partial.map((o) => (
-              <div className="lcard" key={o.student_id}>
-                <span><b>{o.profiles?.full_name || '—'}</b> · {o.n} محاضرة<br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
-                <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?q=${encodeURIComponent(o.profiles?.email || '')}`}>غيّر</Link>
-              </div>
-            ))}
-          </>}
         </div>
       </div>
 

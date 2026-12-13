@@ -25,7 +25,7 @@ export default async function SubjectPage({ params, searchParams }) {
   if (!s) notFound();
   const ad = supabaseAdmin();
   const [{ data: teacher }, { data: lessons }, { data: reviews }, { data: mats }, acc] = await Promise.all([
-    ad.from('profiles').select('full_name').eq('id', s.teacher_id).single(),
+    subjectTeacher(ad, s),
     sb.from('lessons').select('id, position, title, description, duration_min, bunny_video_id, solution_video_id, pdf_path, solution_path, free_preview').eq('subject_id', id).order('position'),
     sb.from('reviews').select('id, kind, title, bunny_video_id, pdf_path').eq('subject_id', id).order('created_at'),
     sb.from('materials').select('id, kind, title, file_path').eq('subject_id', id).order('created_at'),
@@ -45,12 +45,11 @@ export default async function SubjectPage({ params, searchParams }) {
   const online = paymobEnabled();
   const vOf = Object.fromEntries((lv || []).map((x) => [x.lesson_id, x]));
   const rOf = Object.fromEntries((rv || []).map((x) => [x.review_id, x]));
-  const firstPos = lessons?.[0]?.position;
   const tp = termPrice(s);
   const full = Number(s.month_price) * s.term_months;
   const extrasOpen = acc.subjectOpen;
   const revOf = (k) => (reviews || []).filter((r) => r.kind === k);
-  const openCount = (lessons || []).filter((l) => acc.lessonOpen(l, firstPos)).length;
+  const openCount = (lessons || []).filter((l) => acc.lessonOpen(l)).length;
 
   return (
     <>
@@ -69,9 +68,9 @@ export default async function SubjectPage({ params, searchParams }) {
             </div>
             <span style={{ marginInlineStart: 'auto' }}>
               {paid && acc.sub ? <span className="tag ok">مشترك لحد {new Date(acc.sub.ends_at).toLocaleDateString('ar-EG')}</span>
-                : acc.subjectOpen ? <span className="tag ok">مفتوحة ليك</span>
-                : !paid && openCount > 0 ? <span className="tag ok">مفتوح لك {openCount} من {lessons.length} محاضرة</span>
-                : <span className="tag or">{paid ? 'مش مشترك' : 'مقفولة'}</span>}
+                : !acc.subjectOpen ? <span className="tag or">{paid ? 'مش مشترك' : 'مقفولة'}</span>
+                : acc.allLessons || openCount === (lessons?.length || 0) ? <span className="tag ok">مفتوحة ليك</span>
+                : <span className="tag ok">مفتوح لك {openCount} من {lessons.length} محاضرة</span>}
             </span>
           </div>
         </div>
@@ -81,8 +80,17 @@ export default async function SubjectPage({ params, searchParams }) {
           {sp?.pay === 'error' && <p className="err">ما قدرناش نفتح صفحة الدفع دلوقتي. جرّب كمان شوية.</p>}
           {!paid && !acc.subjectOpen && acc.subjOv !== 'locked' && (
             <div className="panel">
-              <b>{openCount > 0 ? `🔓 المدرس فتح لك ${openCount} محاضرة، والباقي مقفول` : '🔒 المادة دي لسه مقفولة عليك'}</b><br />
-              <span className="small">المدرس بيفتح المواد والمحاضرات بإيميل الطالب. ابعتله الإيميل اللي عملت بيه الحساب: <b dir="ltr">{profile?.email}</b></span>
+              <b>🔒 المادة دي لسه مقفولة عليك</b><br />
+              <span className="small">المدرس بيفتح المادة بإيميل الطالب. ابعتله الإيميل اللي عملت بيه الحساب: <b dir="ltr">{profile?.email}</b></span>
+            </div>
+          )}
+          {acc.subjectOpen && profile?.role === 'student' && (
+            <p><Link className="btn sm dark" href={`/ask?s=${s.id}`}>💬 اسأل في المادة دي</Link></p>
+          )}
+          {!paid && acc.subjectOpen && !acc.allLessons && openCount === 0 && !!lessons?.length && (
+            <div className="panel">
+              <b>🔓 المادة اتفتحت لك</b><br />
+              <span className="small">المحاضرات لسه مقفولة. المدرس بيفتحها لك محاضرة محاضرة.</span>
             </div>
           )}
           {paid && !acc.subjectOpen && acc.subjOv !== 'locked' && Number(s.month_price) > 0 && !online && (
@@ -120,6 +128,7 @@ export default async function SubjectPage({ params, searchParams }) {
           )}
           {acc.subjOv === 'locked' && <p className="panel err">المادة دي مقفولة على حسابك. كلّم المدرس.</p>}
 
+          {acc.subjectOpen && (<>
           <div className="tabs" role="tablist">
             {TABS.map(([k, t]) => <Link key={k} href={`?tab=${k}`} role="tab" aria-selected={tab === k} className={tab === k ? 'btn sm' : 'btn sm ghost'} style={tab === k ? undefined : { color: 'var(--ink)', borderWidth: 1 }}>{t}</Link>)}
           </div>
@@ -128,12 +137,12 @@ export default async function SubjectPage({ params, searchParams }) {
             <div>
               {!lessons?.length && <p className="mut">لسه مفيش حصص.</p>}
               {(lessons || []).map((l, i) => {
-                const open = acc.lessonOpen(l, firstPos);
+                const open = acc.lessonOpen(l);
                 return (
                   <div className="lesson" key={l.id}>
                     <div className="n">{i + 1}</div>
                     <div>
-                      <div className="t">{l.title} {!acc.subjectOpen && open && l.free_preview && <span className="tag ok">مجانية</span>}</div>
+                      <div className="t">{l.title} {!acc.allLessons && open && l.free_preview && <span className="tag ok">مجانية</span>}</div>
                       <div className="d">{fmtDur(l.duration_min)}{l.description ? ` · ${l.description}` : ''}</div>
                     </div>
                     <div className="res">
@@ -187,8 +196,18 @@ export default async function SubjectPage({ params, searchParams }) {
               ))}
             </div>
           )}
+          </>)}
         </div>
       </div>
     </>
   );
+}
+
+// the teacher's name shown to students: a teacher the admin assigned to the subject, else the subject's main teacher
+async function subjectTeacher(ad, s) {
+  const { data: links } = await ad.from('staff_subjects').select('staff_id').eq('subject_id', s.id);
+  const ids = [...new Set([...(links || []).map((l) => l.staff_id), s.teacher_id])];
+  const { data: people } = await ad.from('profiles').select('id, full_name, role, blocked').in('id', ids);
+  const pick = (people || []).find((p) => p.role === 'teacher' && !p.blocked) || (people || []).find((p) => p.id === s.teacher_id);
+  return { data: pick ? { full_name: pick.full_name } : null };
 }

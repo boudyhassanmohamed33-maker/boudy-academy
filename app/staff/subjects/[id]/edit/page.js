@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireStaff } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
+import { canManage } from '@/lib/staff';
 import { paymentsEnabled } from '@/lib/site';
 import { deleteSubject } from '@/app/actions/staff';
 import ConfirmButton from '@/components/Confirm';
@@ -8,11 +9,11 @@ import SubjectForm from '../../SubjectForm';
 
 export default async function EditSubject({ params }) {
   const { id } = await params;
-  const { sb, user, profile } = await requireStaff();
+  const { sb, user, profile } = await requireAdmin();
   const { data: s } = await sb.from('subjects').select('*').eq('id', id).single();
-  if (!s || (profile.role !== 'admin' && s.teacher_id !== user.id)) notFound();
+  if (!s || !(await canManage(sb, s.id))) notFound();
   const [{ data: unis }, { data: teachers }] = await Promise.all([
-    sb.from('universities').select('id, name').order('name'),
+    sb.from('universities').select('id, name, kind').order('kind').order('name'),
     profile.role === 'admin' ? sb.from('profiles').select('id, full_name').in('role', ['teacher', 'admin']).order('full_name') : { data: null },
   ]);
   return (
