@@ -5,10 +5,13 @@ import AutoRefresh from '@/components/AutoRefresh';
 import Avatar from '@/components/Avatar';
 import { getT } from '@/lib/lang';
 import { maskStudent } from '@/lib/mask';
+import { dayName, clock, onDuty, nextShift } from '@/lib/shifts';
 
 export const dynamic = 'force-dynamic';
 
 const TABS = [['waiting', 'Awaiting reply', 'بانتظار الرد'], ['open', 'Open', 'مفتوحة'], ['ended', 'Closed', 'منتهية'], ['all', 'All', 'الكل']];
+// the science assistant: only the chats waiting for a reply, and the ones he is answering now
+const ATABS = [['waiting', 'Awaiting reply', 'بانتظار الرد'], ['open', 'I am answering', 'أرد عليها الآن']];
 
 // Each team member sees only the chats they may answer (database rule):
 // admin: all; teacher: own subjects; assistant: assigned subjects (or all when none is assigned)
@@ -16,11 +19,13 @@ export default async function StaffChats({ searchParams }) {
   const { lang, t } = await getT();
   const { sb, profile } = await requireStaff();
   const sp = await searchParams;
-  const tab = TABS.some(([v]) => v === sp?.tab) ? sp.tab : 'waiting';
   const admin = profile.role === 'admin' || profile.role === 'manager';
   const assistant = profile.role === 'assistant';
+  const tabs = assistant ? ATABS : TABS;
+  const tab = tabs.some(([v]) => v === sp?.tab) ? sp.tab : 'waiting';
   let q = sb.from('chats').select('id, title, status, waiting_since, last_message_at, ended_at, subject_id, subjects(name), student:profiles!chats_student_id_fkey(id, full_name, avatar_path, student_code)').limit(100);
   if (tab === 'waiting') q = q.eq('status', 'open').not('waiting_since', 'is', null).order('waiting_since', { ascending: true });
+  else if (tab === 'open' && assistant) q = q.eq('status', 'open').is('waiting_since', null).order('last_message_at', { ascending: false });
   else if (tab === 'open') q = q.eq('status', 'open').order('last_message_at', { ascending: false });
   else if (tab === 'ended') q = q.eq('status', 'ended').order('ended_at', { ascending: false });
   else q = q.order('last_message_at', { ascending: false });
@@ -34,31 +39,40 @@ export default async function StaffChats({ searchParams }) {
     const ids = [...new Set((mine || []).map((m) => m.chat_id))];
     q = q.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
   }
-  const [{ data: chats, error }, rules, earn] = await Promise.all([
+  const [{ data: chats, error }, rules, earn, hours] = await Promise.all([
     q,
     assistant ? sb.from('assistant_pay_rules').select('late_minutes, late_deduction, noreply_deduction').eq('id', true).maybeSingle() : { data: null },
     assistant ? sb.rpc('assistant_earnings', { p_staff: profile.id, p_from: new Date(0).toISOString(), p_to: new Date(Date.now() + 6e4).toISOString() }) : { data: null },
+    assistant ? sb.from('staff_shifts').select('dow, start_min, end_min').eq('staff_id', profile.id) : { data: null },
   ]);
+  const off = assistant && !onDuty(hours?.data);
+  const next = off ? nextShift(hours?.data) : null;
   for (const c of chats || []) c.student = maskStudent(c.student, profile, lang);
   const r = rules?.data, e = earn?.data?.[0];
   const link = (t) => `/staff/chats?tab=${t}${sp?.by ? `&by=${sp.by}` : ''}`;
   return (
     <div className="band"><div className="wrap inbox">
-      <h2>{t('Student chats', 'محادثات الطلاب')}</h2>
+      <h2>{assistant ? t('Student messages', 'رسائل الطلاب') : t('Student chats', 'محادثات الطلاب')}</h2>
       {assistant && r && (
         <p className="panel payrule small" style={{ margin: '0 0 14px' }}>
           {t('Each session you answer and then close earns', 'كل جلسة ترد عليها ثم تنهيها تكسبك')} <b>EGP {Number(e?.price ?? 0).toLocaleString('en')}</b>{t('. Please reply within', '. يرجى الرد خلال')}{' '}<b>{r.late_minutes} {t('minutes', 'دقيقة')}</b>
           {Number(r.late_deduction) > 0 ? <> {t('(a later reply takes off', '(الرد المتأخر يخصم')} EGP {Number(r.late_deduction).toLocaleString('en')})</> : null}
           {Number(r.noreply_deduction) > 0 ? <>{t(", and don't close a session before answering (", '، ولا تنهِ جلسة قبل الرد (خصم ')}EGP {Number(r.noreply_deduction).toLocaleString('en')}{t(' off)', ')')}</> : null}.
-          {' '}{t('Your balance:', 'رصيدك:')} <b>EGP {Number(e?.balance ?? 0).toLocaleString('en')}</b> · <Link href="/staff/pay">{t('My earnings', 'أرباحي')}</Link>
+        </p>
+      )}
+      {off && (
+        <p className="panel small" style={{ margin: '0 0 14px' }}>
+          {t('You are outside your working hours, so no student messages show now.', 'أنت خارج مواعيد عملك، لذلك لا تظهر رسائل الطلاب الآن.')}
+          {next ? <> {t('Your next hours:', 'مواعيدك القادمة:')} <b>{dayName(next.dow, t)}</b> <b dir="ltr">{clock(next.start_min)} – {clock(next.end_min)}</b>.</> : null}
         </p>
       )}
       {byName && <p className="okmsg">{t('Chats answered by', 'محادثات رد عليها')} {byName} · <Link href={`/staff/chats?tab=${tab}`}>{t('Clear filter', 'إلغاء التصفية')}</Link></p>}
       <p className="seg" style={{ display: 'inline-flex', marginBottom: 14 }}>
-        {TABS.map(([v, en, ar]) => <Link key={v} href={link(v)} className={tab === v ? "on" : ""} style={{ padding: "6px 12px", textDecoration: "none" }}>{lang === 'ar' ? ar : en}</Link>)}
+        {tabs.map(([v, en, ar]) => <Link key={v} href={link(v)} className={tab === v ? "on" : ""} style={{ padding: "6px 12px", textDecoration: "none" }}>{lang === 'ar' ? ar : en}</Link>)}
       </p>
       {error && <p className="err">{error.message}</p>}
-      {!chats?.length && <p className="mut">{tab === 'waiting' ? t('No one is waiting for a reply.', 'لا يوجد أحد بانتظار الرد.') : t('No chats here.', 'لا توجد محادثات هنا.')}</p>}
+      {!chats?.length && !off && <p className="mut">{tab === 'waiting' ? t('No one is waiting for a reply.', 'لا يوجد أحد بانتظار الرد.') : t('No chats here.', 'لا توجد محادثات هنا.')}</p>}
+      {assistant && <p className="small mut">{t('A chat leaves this list once you close it.', 'المحادثة تختفي من هنا بمجرد إنهائها.')}</p>}
       <div className="chatlist">
         {(chats || []).map((c) => (
           <Link key={c.id} className={`chatrow ${c.status === 'open' ? '' : 'ended'}`} href={`/staff/chats/${c.id}`}>

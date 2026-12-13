@@ -21,7 +21,21 @@ export default async function StaffChat({ params }) {
   const viewOnly = profile.role === 'manager';
   // visible only if this team member may answer this subject (database rule)
   const { data: c } = await sb.from('chats').select('id, title, status, ended_at, created_at, subjects(name), student:profiles!chats_student_id_fkey(id, full_name, email, phone, avatar_path, student_code), ender:profiles!chats_ended_by_fkey(full_name)').eq('id', id).maybeSingle();
-  if (!c) notFound();
+  if (!c) {
+    // the science assistant: the chat was closed, answered by someone else, or his hours ended
+    if (profile.role === 'assistant') {
+      return (
+        <div className="band"><div className="wrap">
+          <div className="empty">
+            <h3>{t('This chat is no longer with you', 'هذه المحادثة لم تعد معك')}</h3>
+            <p className="mut">{t('It was closed, another assistant is answering it, or your working hours ended.', 'تم إنهاؤها، أو يرد عليها مساعد آخر، أو انتهت مواعيد عملك.')}</p>
+            <Link className="btn" href="/staff/chats">{t('Student messages', 'رسائل الطلاب')}</Link>
+          </div>
+        </div></div>
+      );
+    }
+    notFound();
+  }
   c.student = maskStudent(c.student, profile, lang);
   const [{ data: msgs }, { data: canPost }] = await Promise.all([
     sb.from('chat_messages').select('id, kind, body, duration_sec, from_staff, sender_id, sender_name, created_at').eq('chat_id', id).order('created_at').limit(500),

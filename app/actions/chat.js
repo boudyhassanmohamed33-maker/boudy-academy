@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getMe } from '@/lib/auth';
 import { isStaff } from '@/lib/roles';
+import { after } from 'next/server';
+import { pushChat } from '@/lib/push';
 
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 
@@ -46,7 +48,10 @@ export async function sendMessage(_p, fd) {
   }
   const { error } = await sb.from('chat_messages').insert(row);
   if (error) return { error: t('The message was not sent. The session or course may have been closed.', 'لم تُرسل الرسالة، ربما تم إغلاق المحادثة أو الكورس.') };
-  revalidatePath(isStaff(profile) ? `/staff/chats/${chat_id}` : `/ask/${chat_id}`);
+  const staff = isStaff(profile);
+  const preview = kind === 'text' ? row.body.slice(0, 80) : kind === 'image' ? t('Photo', 'صورة') : t('Voice note', 'رسالة صوتية');
+  after(() => pushChat(chat_id, staff, preview));
+  revalidatePath(staff ? `/staff/chats/${chat_id}` : `/ask/${chat_id}`);
   return { ok: Date.now() };
 }
 
@@ -58,4 +63,6 @@ export async function endChat(fd) {
   await sb.rpc('end_chat', { p_chat: id });
   revalidatePath('/staff/chats');
   revalidatePath(`/staff/chats/${id}`);
+  // a closed chat is gone for the science assistant, so take him back to the waiting list
+  if (profile.role === 'assistant') redirect('/staff/chats');
 }

@@ -3,6 +3,7 @@ import Footer from '@/components/Footer';
 import ContactButton from '@/components/ContactButton';
 import AppShell from '@/components/AppShell';
 import CodeWelcome from '@/components/CodeWelcome';
+import StudentChatFab from '@/components/StudentChatFab';
 import { getMe } from '@/lib/auth';
 import { getLang } from '@/lib/lang';
 import { isStaff, isSales, roleLabel } from '@/lib/roles';
@@ -27,6 +28,7 @@ export default async function SiteLayout({ children }) {
     return (
       <AppShell profile={profile} items={studentNav(lang)} home="/dashboard" sub={lang === 'ar' ? 'طالب' : 'Student'} lang={lang} student>
         {children}
+        <StudentChatFab />
         {!profile.code_seen && profile.student_code && <CodeWelcome code={profile.student_code} name={profile.full_name} lang={lang} />}
       </AppShell>
     );

@@ -18,10 +18,11 @@ export default async function StudentChat({ params }) {
   const [{ data: msgs }, { data: canPost }] = await Promise.all([
     sb.from('chat_messages').select('id, kind, body, duration_sec, from_staff, sender_name, created_at').eq('chat_id', id).order('created_at').limit(500),
     sb.rpc('can_post_chat', { p_chat: id }),
+    sb.rpc('seen_chat', { p_chat: id }),
   ]);
   return (
     <div className="band">
-      <Link className="back" href="/ask" style={{ color: 'var(--mut)', display: 'block', maxWidth: 760, margin: '0 auto 8px' }}>{t('‹ My questions', '‹ أسئلتي')}</Link>
+      <Link className="back" href="/ask" style={{ color: 'var(--mut)', display: 'block', maxWidth: 820, margin: '0 auto 8px' }}>{t('‹ Messages', '‹ الرسائل')}</Link>
       <div className="chatwin">
         <div className="chathead">
           <span><h2>{c.title}</h2><span className="small" style={{ opacity: 0.8 }}>{c.subjects?.name}</span></span>

@@ -12,16 +12,26 @@ export const metadata = { title: 'Read', robots: { index: false } };
 export default async function Read({ params }) {
   const { kind, id } = await params;
   if (!READER_KINDS.includes(kind)) notFound();
-  const { user, profile } = await requireStudent();
+  const { sb, user, profile } = await requireStudent();
   const f = await courseFile(kind, id, user.id);
   if (!f.ok) notFound();
   const { lang, t } = await getT();
+  let print = null;
+  if (f.subjectId && profile.role === 'student') {
+    const [{ data: can }, { data: req }] = await Promise.all([
+      sb.rpc('can_print', { p_subject: f.subjectId }),
+      sb.from('print_requests').select('status').eq('student_id', user.id).eq('subject_id', f.subjectId).maybeSingle(),
+    ]);
+    print = { subjectId: f.subjectId, can: can === true, status: req?.status || null };
+  }
   return (
-    <div className="band" style={{ paddingTop: 12 }}>
-      <div className="wrap" style={{ maxWidth: 980 }}>
+    <div className="band readband" style={{ paddingTop: 12 }}>
+      <link rel="modulepreload" href="/pdfjs/pdf.min.mjs" />
+      <link rel="prefetch" href="/pdfjs/pdf.worker.min.mjs" />
+      <div className="wrap" style={{ maxWidth: 1400 }}>
         <Link className="back" href={f.subjectId ? `/subjects/${f.subjectId}` : '/dashboard'} style={{ color: 'var(--mut)' }}>{t('‹ Back to course', '‹ العودة إلى الكورس')}</Link>
-        <PdfReader src={`/api/pdf/${kind}/${id}`} mark={readerMark(profile)} lang={lang} title={f.title || t('Course file', 'ملف الكورس')} driveId={f.driveId || null} />
-        <p className="small mut" style={{ marginTop: 10 }}>{t('This file is for your own study. Your student code is printed on every page.', 'هذا الملف لمذاكرتك الشخصية فقط، وكود الطالب الخاص بك مطبوع على كل صفحة.')}</p>
+        <PdfReader src={`/api/pdf/${kind}/${id}`} mark={readerMark(profile)} lang={lang} title={f.title || t('Course file', 'ملف الكورس')} driveId={f.driveId || null} print={print} />
+        <p className="small mut" style={{ marginTop: 10 }}>{t('This file is for your own study. Your student code is on every page, also when printed.', 'هذا الملف لمذاكرتك الشخصية فقط، وكود الطالب الخاص بك على كل صفحة، حتى عند الطباعة.')}</p>
       </div>
     </div>
   );

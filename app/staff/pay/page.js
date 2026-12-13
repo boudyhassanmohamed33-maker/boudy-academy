@@ -28,7 +28,8 @@ export default async function Pay({ searchParams }) {
   const sp = await searchParams;
   const admin = profile.role === 'admin';
   const boss = admin || profile.role === 'manager';
-  if (!boss && profile.role !== 'assistant') notFound();
+  // the science assistant sees only the students' messages (round 12), so not this page either
+  if (!boss) notFound();
 
   const { data: assistants } = boss
     ? await sb.from('profiles').select('id, full_name, email, avatar_path, blocked').eq('role', 'assistant').is('removed_at', null).eq('is_test', false).order('full_name')

@@ -83,5 +83,5 @@ async function handle(request) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|api/paymob|api/keepalive|pdfjs/|logo.svg|mark.svg|logo-avatar.png|logo-word.png|boudy-avatar.png|favicon.ico|sw.js|manifest.webmanifest|icons/|apple-touch-icon.png).*)'],
+  matcher: ['/((?!_next/static|_next/image|api/paymob|api/keepalive|pdfjs/|logo.svg|mark.svg|logo-avatar.png|logo-word.png|boudy-avatar.png|favicon.ico|sw.js|manifest.webmanifest|icons/|sounds/|apple-touch-icon.png).*)'],
 };

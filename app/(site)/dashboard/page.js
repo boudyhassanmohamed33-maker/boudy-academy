@@ -8,6 +8,7 @@ import { missingDetails } from '@/lib/profile';
 import Icon from '@/components/Icon';
 import Ar from '@/components/Ar';
 import { getT } from '@/lib/lang';
+import PushSetup from '@/components/PushSetup';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Dashboard' };
@@ -20,12 +21,15 @@ export default async function Dashboard() {
   if (!profile.university_id) redirect('/universities');
   const { lang, t } = await getT();
   const now = new Date().toISOString();
-  const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }] = await Promise.all([
+  const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }, { data: un }] = await Promise.all([
     sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
     sb.from('access_overrides').select('subject_id, state').eq('student_id', user.id).is('lesson_id', null),
     sb.from('subscriptions').select('subject_id').eq('student_id', user.id).lte('starts_at', now).gte('ends_at', now),
     sb.from('chats').select('id, title, status, waiting_since, last_message_at, subjects(name)').eq('student_id', user.id).order('last_message_at', { ascending: false }).limit(5),
+    sb.rpc('my_unread'),
   ]);
+  const u = (Array.isArray(un) ? un[0] : un) || {};
+  const unread = (Number(u.academy) || 0) + (Number(u.replies) || 0);
   const locked = new Set((ovs || []).filter((o) => o.state === 'locked').map((o) => o.subject_id));
   const ids = [...new Set([...(ovs || []).filter((o) => o.state === 'open' || o.state === 'all').map((o) => o.subject_id), ...(subsc || []).map((s) => s.subject_id)])].filter((id) => !locked.has(id));
   const { data: mine } = ids.length ? await sb.from('subjects').select('id, name, name_en, code, color, lessons(count)').in('id', ids).order('name') : { data: [] };
@@ -44,6 +48,7 @@ export default async function Dashboard() {
         <p className="tagline">{t('Reviews that cover the whole exam', 'مراجعات مبيخرجش عنها الامتحان')}</p>
         <div className="rule" />
       </section>
+      <PushSetup />
       {uni?.kind === 'uni' && (!profile.faculty || !profile.study_year) && (
         <p className="panel">{t('Choose your faculty and year so you see the right courses.', 'اختر كليتك وفرقتك لتظهر لك الكورسات المناسبة.')} <Link href="/universities?t=year">{t('Choose now', 'اختر الآن')}</Link></p>
       )}
@@ -64,12 +69,12 @@ export default async function Dashboard() {
           <Ar>تابع المحاضرات المتاحة لك</Ar>
           <span className="go">{t('Continue learning', 'تابع المذاكرة')} <Icon n="arrow" className="i flipx" /></span>
         </Link>
-        <Link className="bigcard c3" href="/ask">
-          {openChats > 0 && <span className="num">{openChats}</span>}
+        <Link className={`bigcard c3 msgcard ${unread ? 'hasnew' : ''}`} href="/ask">
+          {unread > 0 ? <span className="num new">{unread}</span> : openChats > 0 ? <span className="num">{openChats}</span> : null}
           <div className="art"><Icon n="chat" /></div>
-          <h3>{t('Ask the team', 'اسأل الفريق')}</h3>
-          <Ar>أرسل سؤالك وتلقَّ الرد في المحادثة</Ar>
-          <span className="go">{t('Open questions', 'افتح الأسئلة')} <Icon n="arrow" className="i flipx" /></span>
+          <h3>{t('Messages', 'الرسائل')}</h3>
+          <Ar>اسأل الفريق، ورسائل الأكاديمية هنا</Ar>
+          <span className="go">{unread ? t(`${unread} new ${unread === 1 ? 'message' : 'messages'}`, `${unread} رسالة جديدة`) : t('Ask the team', 'اسأل الفريق')} <Icon n="arrow" className="i flipx" /></span>
         </Link>
       </div>
       <div className="band" style={{ paddingTop: 8 }}>

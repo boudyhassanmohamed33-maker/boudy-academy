@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
 import { paymentsEnabled } from '@/lib/site';
 import { scopeSubjects } from '@/lib/staff';
@@ -9,11 +8,12 @@ import { markAlertsSeen } from '@/app/actions/manage';
 import { cairo } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { trackName } from '@/lib/tracks';
+import AssistantHome from './AssistantHome';
 
 export default async function StaffHome() {
   const { sb, user, profile } = await requireStaff();
-  // the assistant's whole job is the chats
-  if (profile.role === 'assistant') redirect('/staff/chats');
+  // the science assistant gets his own home: the academy's tracks, waiting students and his hours, nothing else
+  if (profile.role === 'assistant') { const { t } = await getT(); return <AssistantHome sb={sb} user={user} profile={profile} t={t} />; }
   const admin = profile.role === 'admin' || profile.role === 'manager';
   const realAdmin = profile.role === 'admin';
   const paid = paymentsEnabled();

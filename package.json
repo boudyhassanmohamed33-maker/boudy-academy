@@ -14,7 +14,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
-    "tus-js-client": "4.3.1"
+    "tus-js-client": "4.3.1",
+    "web-push": "3.6.7"
   },
   "engines": {
     "node": ">=20"

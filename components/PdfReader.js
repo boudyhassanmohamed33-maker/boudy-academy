@@ -1,8 +1,11 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { requestPrint } from '@/app/actions/print';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
 const PIECE = 1024 * 1024;
+// files up to this size come down whole (in parallel pieces) so every page then opens at once
+const WHOLE = 16 * 1024 * 1024;
 
 // Ask the site for one piece of the file (the site never hands out the whole file at once)
 async function getPiece(src, begin, end) {
@@ -32,44 +35,89 @@ function stamp(ctx, w, h, mark, dark) {
   ctx.restore();
 }
 
-export default function PdfReader({ src, mark, title, driveId, lang = 'en' }) {
+// fetch [from, to) in 1 MB pieces, a few at a time; onPiece(begin, data) for each
+async function getRange(src, from, to, onPiece, parallel = 4) {
+  const starts = [];
+  for (let b = from; b < to; b += PIECE) starts.push(b);
+  let i = 0;
+  const worker = async () => {
+    while (i < starts.length) {
+      const b = starts[i++];
+      const p = await getPiece(src, b, Math.min(to, b + PIECE));
+      onPiece(b, p.data);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(parallel, starts.length) }, worker));
+}
+
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+
+export default function PdfReader({ src, mark, title, driveId, lang = 'en', print = null }) {
   const ar = lang === 'ar';
   const t = (en, a) => (ar ? a : en);
   const canvas = useRef(null);
   const box = useRef(null);
+  const shell = useRef(null);
   const docRef = useRef(null);
   const taskRef = useRef(null);
+  const touch = useRef(null);
   const [state, setState] = useState('loading'); // loading | ready | error | fallback
+  const [stage, setStage] = useState('lib'); // lib | file | page
+  const [pct, setPct] = useState(0);
   const [err, setErr] = useState('');
   const [pages, setPages] = useState(0);
   const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState(0); // 0 = fit to width
+  const [fit, setFit] = useState('page'); // page = the whole page fits the screen; width = as wide as the screen
+  const [zoom, setZoom] = useState(1);
+  const [full, setFull] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const [pageInput, setPageInput] = useState('1');
+  const [pstatus, setPstatus] = useState(print?.can ? 'approved' : print?.status || null);
+  const [pmsg, setPmsg] = useState('');
+  const [printing, setPrinting] = useState(0); // pages made so far while getting the print ready
+  const [asking, startAsk] = useTransition();
+  const canPrint = !!print && pstatus === 'approved';
 
-  // open the document through pieces
+  // open the document: the reader library and the first piece of the file load at the same time
   useEffect(() => {
     let dead = false;
     (async () => {
       try {
-        const lib = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${location.origin}/pdfjs/pdf.min.mjs`);
+        const [lib, first] = await Promise.all([
+          import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${location.origin}/pdfjs/pdf.min.mjs`).then((l) => { if (!dead) setStage('file'); return l; }),
+          getPiece(src, 0, PIECE),
+        ]);
         lib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
-        const first = await getPiece(src, 0, PIECE);
-        const t = new lib.PDFDataRangeTransport(first.total, first.data);
-        t.requestDataRange = (begin, end) => {
-          (async () => {
-            for (let b = begin; b < end; b += PIECE) {
-              const e = Math.min(end, b + PIECE);
-              const p = await getPiece(src, b, e);
-              t.onDataRange(b, p.data);
-            }
-          })().catch(() => {});
-        };
-        const doc = await lib.getDocument({
-          range: t, length: first.total, rangeChunkSize: 65536 * 4, disableAutoFetch: true, disableStream: true,
+        const total = first.total;
+        const opts = {
           cMapUrl: CDN + 'cmaps/', cMapPacked: true, standardFontDataUrl: CDN + 'standard_fonts/', wasmUrl: CDN + 'wasm/',
           isEvalSupported: false,
-        }).promise;
-        if (dead) return;
+        };
+        let doc;
+        if (total <= WHOLE) {
+          // a normal lecture file: bring the rest down now, with a real progress bar
+          const all = new Uint8Array(total);
+          all.set(first.data.subarray(0, Math.min(first.data.length, total)), 0);
+          let got = first.data.length;
+          if (!dead) setPct(Math.round((got / total) * 100));
+          if (got < total) {
+            await getRange(src, got, total, (b, d) => {
+              all.set(d.subarray(0, Math.min(d.length, total - b)), b);
+              got += d.length;
+              if (!dead) setPct(Math.min(99, Math.round((got / total) * 100)));
+            });
+          }
+          if (dead) return;
+          setStage('page'); setPct(100);
+          doc = await lib.getDocument({ ...opts, data: all }).promise;
+        } else {
+          // a very big file: only the parts each page needs, as it is read
+          const tr = new lib.PDFDataRangeTransport(total, first.data);
+          tr.requestDataRange = (begin, end) => { getRange(src, begin, end, (b, d) => tr.onDataRange(b, d)).catch(() => {}); };
+          if (!dead) setStage('page');
+          doc = await lib.getDocument({ ...opts, range: tr, length: total, rangeChunkSize: PIECE, disableAutoFetch: true, disableStream: true }).promise;
+        }
+        if (dead) { doc.destroy?.(); return; }
         docRef.current = doc;
         setPages(doc.numPages);
         setState('ready');
@@ -90,9 +138,11 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en' }) {
     taskRef.current?.cancel?.();
     const pg = await doc.getPage(page);
     const base = pg.getViewport({ scale: 1 });
-    const fit = Math.max(0.3, (wrap.clientWidth - 8) / base.width);
-    const scale = zoom ? fit * zoom : fit;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
+    const w = wrap.clientWidth - 12, h = wrap.clientHeight - 12;
+    const byWidth = w / base.width;
+    const fitScale = Math.max(0.2, fit === 'width' || h < 120 ? byWidth : Math.min(byWidth, h / base.height));
+    const scale = fitScale * zoom;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const vp = pg.getViewport({ scale: scale * ratio });
     cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
     cv.style.width = `${Math.floor(vp.width / ratio)}px`; cv.style.height = `${Math.floor(vp.height / ratio)}px`;
@@ -101,16 +151,85 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en' }) {
     taskRef.current = task;
     try { await task.promise; } catch { return; }
     stamp(ctx, cv.width, cv.height, mark, false);
-  }, [page, zoom, mark]);
+    setDrawn(true);
+    wrap.scrollTop = 0;
+    // get the next page ready so it opens at once
+    if (page < doc.numPages) doc.getPage(page + 1).catch(() => {});
+  }, [page, zoom, fit, mark]);
 
-  useEffect(() => { if (state === 'ready') draw(); }, [state, draw]);
+  useEffect(() => { if (state === 'ready') draw(); }, [state, draw, full]);
   useEffect(() => {
     if (state !== 'ready') return;
-    let t; const on = () => { clearTimeout(t); t = setTimeout(draw, 150); };
+    let tm; const on = () => { clearTimeout(tm); tm = setTimeout(draw, 150); };
     window.addEventListener('resize', on);
-    return () => { window.removeEventListener('resize', on); clearTimeout(t); };
+    return () => { window.removeEventListener('resize', on); clearTimeout(tm); };
   }, [state, draw]);
   useEffect(() => { setPageInput(String(page)); }, [page]);
+
+  // full screen: the browser's own full screen where it exists (computers, Android); on iPhone the reader covers the page
+  useEffect(() => {
+    const on = () => { if (!fsEl()) setFull(false); };
+    document.addEventListener('fullscreenchange', on);
+    document.addEventListener('webkitfullscreenchange', on);
+    return () => { document.removeEventListener('fullscreenchange', on); document.removeEventListener('webkitfullscreenchange', on); };
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle('rnoscroll', full);
+    return () => document.documentElement.classList.remove('rnoscroll');
+  }, [full]);
+  const toggleFull = async () => {
+    const el = shell.current;
+    if (full) {
+      try { if (fsEl()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {}
+      setFull(false);
+      return;
+    }
+    setFull(true);
+    try { await (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); } catch {}
+  };
+
+  // approved students only: every page drawn sharp with the student code on it, then the browser's print window
+  const doPrint = async () => {
+    const doc = docRef.current;
+    if (!doc || !canPrint || printing) return;
+    const n = Math.min(doc.numPages, 400);
+    const holder = document.createElement('div');
+    holder.className = 'rprintbox';
+    holder.setAttribute('aria-hidden', 'true');
+    try {
+      setPrinting(1);
+      for (let i = 1; i <= n; i++) {
+        const pg = await doc.getPage(i);
+        const vp = pg.getViewport({ scale: 1.6 });
+        const cv = document.createElement('canvas');
+        cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+        const ctx = cv.getContext('2d');
+        await pg.render({ canvasContext: ctx, canvas: cv, viewport: vp }).promise;
+        stamp(ctx, cv.width, cv.height, mark, false);
+        const img = document.createElement('img');
+        img.src = cv.toDataURL('image/jpeg', 0.88);
+        img.alt = '';
+        holder.appendChild(img);
+        cv.width = 0; cv.height = 0;
+        setPrinting(i);
+      }
+      document.body.appendChild(holder);
+      document.documentElement.classList.add('rprinting');
+      await new Promise((r) => setTimeout(r, 300));
+      const done = () => { document.documentElement.classList.remove('rprinting'); holder.remove(); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      window.print();
+      setTimeout(done, 60000);
+    } catch {
+      document.documentElement.classList.remove('rprinting'); holder.remove();
+      setPmsg(t('Printing did not work. Please try again.', 'لم تنجح الطباعة، برجاء المحاولة مرة أخرى.'));
+    } finally { setPrinting(0); }
+  };
+  const askPrint = () => startAsk(async () => {
+    const r = await requestPrint(print?.subjectId);
+    if (r?.status) { setPstatus(r.status); setPmsg(r.status === 'pending' ? t('Request sent. You will be able to print once it is approved.', 'تم إرسال الطلب، هتقدر تطبع بعد الموافقة.') : ''); }
+    else setPmsg(t('The request was not sent. Please try again.', 'لم يُرسل الطلب، برجاء المحاولة مرة أخرى.'));
+  });
 
   const go = (n) => setPage((p) => Math.min(Math.max(1, typeof n === 'function' ? n(p) : n), pages || 1));
 
@@ -118,19 +237,35 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en' }) {
   useEffect(() => {
     const key = (e) => {
       const k = e.key?.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && ['s', 'p'].includes(k)) { e.preventDefault(); e.stopPropagation(); }
+      if ((e.ctrlKey || e.metaKey) && ['s', 'p'].includes(k)) {
+        e.preventDefault(); e.stopPropagation();
+        if (k === 'p' && canPrint && state === 'ready') doPrint();
+      }
       if (state === 'ready' && !['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) {
         if (k === 'arrowright' || k === 'pagedown') go((p) => p + 1);
         if (k === 'arrowleft' || k === 'pageup') go((p) => p - 1);
+        if (k === 'escape' && full && !fsEl()) setFull(false);
       }
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   });
 
+  // swipe left / right on a phone to turn the page (only when the page is not zoomed in)
+  const onTouchStart = (e) => { if (e.touches.length === 1) touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; };
+  const onTouchEnd = (e) => {
+    const s = touch.current; touch.current = null;
+    if (!s || zoom > 1 || fit === 'width') return;
+    const p = e.changedTouches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go((n) => n + (dx < 0 ? 1 : -1));
+  };
+
   const block = (e) => e.preventDefault();
+  const label = stage === 'lib' ? t('Getting the reader ready…', 'جارٍ تجهيز القارئ…')
+    : stage === 'file' ? t('Loading the file…', 'جارٍ تحميل الملف…')
+    : t('Preparing the first page…', 'جارٍ تجهيز الصفحة الأولى…');
   return (
-    <div className="reader" dir="ltr" onContextMenu={block} onDragStart={block} onCopy={block}>
+    <div ref={shell} className={`reader${full ? ' rfull' : ''}`} dir="ltr" onContextMenu={block} onDragStart={block} onCopy={block}>
       <div className="rbar">
         <b className="rtitle" dir="auto">{title}</b>
         {state === 'ready' && (
@@ -141,16 +276,44 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en' }) {
               <span>/ {pages}</span>
             </form>
             <button type="button" className="btn sm ghost" onClick={() => go((p) => p + 1)} disabled={page >= pages} aria-label={t('Next page', 'الصفحة التالية')}>›</button>
-            <button type="button" className="btn sm ghost" onClick={() => setZoom((z) => Math.max(0.5, +((z || 1) - 0.25).toFixed(2)))} aria-label={t('Zoom out', 'تصغير')}>−</button>
-            <button type="button" className="btn sm ghost" onClick={() => setZoom(0)}>{t('Fit', 'ملاءمة')}</button>
-            <button type="button" className="btn sm ghost" onClick={() => setZoom((z) => Math.min(4, +((z || 1) + 0.25).toFixed(2)))} aria-label={t('Zoom in', 'تكبير')}>+</button>
+            <button type="button" className="btn sm ghost" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))} aria-label={t('Zoom out', 'تصغير')}>−</button>
+            <button type="button" className="btn sm ghost" onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))} aria-label={t('Zoom in', 'تكبير')}>+</button>
+            <button type="button" className="btn sm ghost rfit" onClick={() => { setZoom(1); setFit((f) => (f === 'page' ? 'width' : 'page')); }}>
+              {fit === 'page' ? t('Fit width', 'بعرض الشاشة') : t('Whole page', 'الصفحة كاملة')}
+            </button>
+            <button type="button" className="btn sm rfs" onClick={toggleFull} aria-label={full ? t('Exit full screen', 'الخروج من ملء الشاشة') : t('Full screen', 'ملء الشاشة')}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d={full ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} /></svg>
+              <span>{full ? t('Exit', 'خروج') : t('Full screen', 'ملء الشاشة')}</span>
+            </button>
+            {print && (canPrint ? (
+              <button type="button" className="btn sm ghost rprint" onClick={doPrint} disabled={!!printing}>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" /></svg>
+                <span>{printing ? t(`Preparing ${printing}/${pages}`, `تجهيز ${printing}/${pages}`) : t('Print', 'طباعة')}</span>
+              </button>
+            ) : pstatus === 'pending' ? (
+              <span className="rpstate">{t('Print request pending', 'طلب الطباعة قيد المراجعة')}</span>
+            ) : (
+              <button type="button" className="btn sm ghost rprint" onClick={askPrint} disabled={asking}>
+                {pstatus === 'rejected' ? t('Declined · ask again', 'مرفوض · اطلب مرة أخرى') : t('Request print access', 'طلب إذن الطباعة')}
+              </button>
+            ))}
           </span>
         )}
       </div>
-      <div className="rpage-wrap" ref={box}>
-        {state === 'loading' && <p className="mut" style={{ textAlign: 'center', padding: 40 }}>{t('Opening the file…', 'جارٍ فتح الملف…')}</p>}
+      {pmsg && <p className="rpmsg small" role="status" dir="auto">{pmsg}</p>}
+      <div className={`rpage-wrap${fit === 'width' || zoom > 1 ? ' scroll' : ''}`} ref={box} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        {(state === 'loading' || (state === 'ready' && !drawn)) && (
+          <div className="rload" role="status" aria-live="polite">
+            <span className="rspin" aria-hidden="true" />
+            <b dir="auto">{state === 'ready' ? t('Preparing the first page…', 'جارٍ تجهيز الصفحة الأولى…') : label}</b>
+            {state === 'loading' && stage !== 'lib' && pct > 0 && (
+              <span className="rprog" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+            )}
+            {state === 'loading' && stage !== 'lib' && pct > 0 && <small dir="ltr">{pct}%</small>}
+          </div>
+        )}
         {state === 'error' && <p className="err" style={{ margin: 20 }}>{err}</p>}
-        {state === 'ready' && <canvas ref={canvas} className="rcanvas" />}
+        {state === 'ready' && <canvas ref={canvas} className={`rcanvas${drawn ? '' : ' hidden'}`} />}
         {state === 'fallback' && (
           <div className="rfallback">
             <iframe src={`https://drive.google.com/file/d/${encodeURIComponent(driveId)}/preview`} title={title} allow="autoplay" />
