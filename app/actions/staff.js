@@ -10,6 +10,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { parseChapters } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
 import { priceFields } from '@/lib/price';
+import { normPhone, okPhone } from '@/lib/phone';
 
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 const num = (fd, k) => { const n = Number(fd.get(k)); return Number.isFinite(n) ? n : 0; };
@@ -342,12 +343,13 @@ export async function deleteUniversity(fd) {
 export async function createTeacher(_p, fd) {
   await requireAdmin();
   const email = str(fd, 'email', 200).toLowerCase(), full_name = str(fd, 'full_name', 120);
-  const phone = str(fd, 'phone', 20).replace(/[^\d]/g, ''), password = String(fd.get('password') || '');
+  const phone = normPhone(str(fd, 'phone', 30)), password = String(fd.get('password') || '');
   if (!email.includes('@') || full_name.length < 3 || password.length < 10) return { error: 'A name, an email and a password of at least 10 characters are required.' };
   const ad = supabaseAdmin();
-  const { data, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name, phone } });
+  // the phone is set after the role, so a new team account never sits as a "student" holding that number
+  const { data, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name } });
   if (error) return { error: 'Could not create: ' + error.message };
-  await ad.from('profiles').update({ role: 'teacher' }).eq('id', data.user.id);
+  await ad.from('profiles').update({ role: 'teacher', ...(okPhone(phone) && { phone }) }).eq('id', data.user.id);
   revalidatePath('/staff/teachers');
   return { ok: `Account created for ${full_name}. Share the email and temporary password privately and ask them to change it.` };
 }
@@ -382,9 +384,9 @@ export async function saveStaff(_p, fd) {
     if (!target) {
       // no account yet: make one with a temporary password (the admin sends it to the person)
       const full_name = str(fd, 'full_name', 120), password = String(fd.get('password') || '');
-      const phone = str(fd, 'phone', 20).replace(/[^\d]/g, '');
       if (full_name.length < 3 || password.length < 10) return { error: t('Enter a name and a temporary password of at least 10 characters.', 'اكتب الاسم وكلمة مرور مؤقتة من 10 أحرف على الأقل.') };
-      const { data: made, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name, phone } });
+      // the phone is saved below together with the role
+      const { data: made, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name } });
       if (error) return { error: t('Could not create the account: ', 'تعذّر إنشاء الحساب: ') + error.message };
       target = { id: made.user.id, role: 'student', full_name, email };
     }
@@ -392,10 +394,9 @@ export async function saveStaff(_p, fd) {
   if (!target) return { error: t('Account not found.', 'الحساب غير موجود.') };
   if (target.role === 'admin' || target.id === user.id) return { error: t('This is the admin account.', 'هذا حساب المدير.') };
   const science = !!kind.science;
-  const rawPhone = str(fd, 'phone', 20);
-  let staffPhone = rawPhone.replace(/[^\d]/g, '');
-  if (staffPhone.startsWith('20') && staffPhone.length === 12) staffPhone = '0' + staffPhone.slice(2);
-  if (rawPhone && !/^01[0125]\d{8}$/.test(staffPhone)) return { error: t('Enter an Egyptian mobile number (11 digits starting with 01), or leave it empty.', 'اكتب رقم موبايل مصري (11 رقم يبدأ بـ 01) أو اتركه فارغًا.') };
+  const rawPhone = str(fd, 'phone', 30);
+  const staffPhone = normPhone(rawPhone);
+  if (rawPhone && !okPhone(staffPhone)) return { error: t('Enter an Egyptian mobile number (11 digits starting with 01), or leave it empty.', 'اكتب رقم موبايل مصري (11 رقم يبدأ بـ 01) أو اتركه فارغًا.') };
   // any courses from any track and year: e.g. English for 3rd prep and 1st to 3rd secondary, plus a university course
   const { data: subs } = await sb.from('subjects').select('id, universities(kind)');
   const kindOf = Object.fromEntries((subs || []).map((s) => [s.id, s.universities?.kind]));

@@ -1133,3 +1133,51 @@ body:has(.btabs) .install .iarrow{display:none}
 .mycgroup{margin-top:22px}
 .mycgroup.locked{margin-top:34px;padding-top:26px;border-top:2px dashed var(--line)}
 .mychead{display:flex;align-items:center;gap:10px;margin:0;font-size:20px}
+
+/* ===== round 16: friendly sign-up (live checks, progress, celebration) ===== */
+.fx{display:grid;gap:6px;font-weight:700;margin-bottom:14px;min-width:0}
+.fx>label,.fx .flabel{font-weight:700}
+.fx small{font-weight:400;color:var(--mut)}
+.fx .ifield{transition:border-color .2s,box-shadow .2s}
+.fxmark{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;transform:scale(0);transition:transform .25s cubic-bezier(.3,1.6,.6,1)}
+.fx.is-ok .ifield{border-color:var(--ok)}
+.fx.is-ok .fxmark{background:var(--ok);transform:scale(1)}
+.fx.is-bad .ifield{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 14%,transparent)}
+.fx.is-bad .fxmark{background:var(--bad);transform:scale(1)}
+.fxhint{display:block;color:var(--bad);font-size:13.5px;font-weight:600;line-height:1.5;animation:fxin .25s ease}
+.fxlinks{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
+.fxlinks a{font-weight:800;color:var(--orInk);text-decoration:underline}
+@keyframes fxin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.shake{animation:fxshake .4s ease}
+@keyframes fxshake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.trackpick.is-bad label{border-color:var(--bad)}
+.trackpick .fxhint{grid-column:1/-1}
+.trackpick label{transition:transform .15s,border-color .2s}
+.trackpick label:active{transform:scale(.97)}
+.trackpick label.on{animation:fxpop .3s ease}
+@keyframes fxpop{50%{transform:scale(1.04)}}
+.consentwrap.is-bad .consent{color:var(--bad)}
+.consentwrap.is-bad .consent input{outline:2px solid var(--bad);outline-offset:2px}
+.sprog{display:grid;gap:6px;margin:0 0 16px}
+.sprogbar{height:8px;border-radius:99px;background:var(--soft);border:1px solid var(--line);overflow:hidden}
+.sprogbar span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--or),#ffb347);transition:width .4s ease}
+.sprogtxt{font-size:13px;font-weight:700;color:var(--mut)}
+.pwmeter{display:flex;align-items:center;gap:5px;margin:-8px 0 14px}
+.pwmeter span{flex:1;height:5px;border-radius:99px;background:var(--line);transition:background .25s}
+.pwmeter b{font-size:12.5px;min-width:64px;text-align:end;color:var(--mut)}
+.pwmeter.s1 span:nth-child(1){background:var(--bad)}
+.pwmeter.s2 span:nth-child(-n+2){background:#f59e0b}
+.pwmeter.s3 span{background:var(--ok)}
+.fxsum{color:var(--bad);font-weight:700;text-align:center;margin:0 0 10px}
+.sbtn{display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s,box-shadow .2s}
+.sbtn.ready{box-shadow:0 6px 18px color-mix(in srgb,var(--or) 40%,transparent)}
+.sbtn:active{transform:scale(.98)}
+.sbtn .spin{width:18px;height:18px;border-radius:50%;border:2.5px solid currentColor;border-inline-end-color:transparent;animation:rspin .7s linear infinite}
+.sdone{position:relative;text-align:center;padding:28px 12px;display:grid;justify-items:center;gap:8px;animation:fxin .35s ease}
+.sdone h3{margin:6px 0 0;font-size:22px}
+.sdone .cwcheck{width:76px;height:76px}
+.sburst{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.sburst i{position:absolute;top:70px;left:50%;width:8px;height:14px;border-radius:2px;background:var(--c);opacity:0;animation:sburst 1.2s ease-out forwards;--d:150px}
+.sburst i:nth-child(3n){--d:110px;width:6px;height:6px;border-radius:50%}
+@keyframes sburst{0%{opacity:1;transform:translate(-50%,0) rotate(var(--a)) translateY(0)}100%{opacity:0;transform:translate(-50%,0) rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(180deg)}}
+@media (prefers-reduced-motion:reduce){.fxmark,.fxhint,.shake,.trackpick label.on,.sprogbar span,.sdone,.sburst i,.sbtn .spin{animation:none!important;transition:none!important}.sburst{display:none}}

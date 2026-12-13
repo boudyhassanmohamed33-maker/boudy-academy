@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { supabaseServer } from '@/lib/supabase/server';
 import { LANG_COOKIE, normLang, pick } from '@/lib/i18n';
-import { normPhone } from './auth';
+import { normPhone } from '@/lib/phone';
 
 // A visitor (student or parent, no account) sends a question.
 // Spam guards: a hidden field that people never fill, a minimum time on the form, and limits per number and connection.
@@ -17,7 +17,7 @@ export async function sendInquiry(_prev, fd) {
   if (started && Date.now() - started < 2500) return { error: t('Please take a moment to write your question.', 'برجاء كتابة سؤالك أولًا.') };
   const name = String(fd.get('name') || '').trim().slice(0, 80);
   const asker = fd.get('asker') === 'parent' ? 'parent' : 'student';
-  const phone = await normPhone(fd.get('phone'));
+  const phone = normPhone(fd.get('phone'));
   const email = String(fd.get('email') || '').trim().toLowerCase().slice(0, 120);
   const question = String(fd.get('question') || '').trim().slice(0, 1500);
   if (name.length < 2) return { error: t('Please enter your name.', 'برجاء إدخال الاسم.') };

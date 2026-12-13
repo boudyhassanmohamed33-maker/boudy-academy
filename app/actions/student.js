@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createIntention, paymobEnabled } from '@/lib/paymob';
 import { termPrice } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
+import { normPhone, okPhone } from '@/lib/phone';
 
 // Choosing a track. A university student may only move to another university; Thanaweya Amma and
 // preparatory students stay where the academy approved them (the database refuses anything else too).
@@ -45,8 +46,6 @@ export async function setStudy(fd) {
   redirect('/dashboard');
 }
 
-const okPhone = (d) => /^01[0125]\d{8}$/.test(d);
-const normPhone = (p) => { let d = String(p || '').replace(/[^\d]/g, ''); if (d.startsWith('20') && d.length === 12) d = '0' + d.slice(2); return d; };
 const clip = (v, n) => String(v || '').trim().slice(0, n);
 
 // The student's own details. The database also refuses role, ban, email and phone changes (see protect_profile).
@@ -60,8 +59,9 @@ export async function updateProfile(_p, fd) {
     const phone = normPhone(fd.get('phone'));
     if (phone) {
       if (!okPhone(phone)) return { error: t('Please enter a valid 11-digit mobile number starting with 01.', 'برجاء إدخال رقم هاتف صحيح من 11 رقمًا يبدأ بـ 01.') };
-      const { data: used } = await supabaseAdmin().from('profiles').select('id').eq('phone', phone).neq('id', user.id).maybeSingle();
-      if (used) return { error: t('This mobile number is already linked to another account.', 'هذا الرقم مسجل بحساب آخر بالفعل.') };
+      // only another real student account counts (team and test accounts never block a student)
+      const { data: used } = await supabaseAdmin().from('profiles').select('id').eq('phone', phone).eq('role', 'student').eq('is_test', false).neq('id', user.id).limit(1);
+      if (used?.length) return { error: t('This mobile number is already linked to another account.', 'هذا الرقم مسجل بحساب آخر بالفعل.') };
       patch.phone = phone;
     }
   }
