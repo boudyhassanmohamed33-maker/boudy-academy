@@ -1,9 +1,22 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-const STUDENT_AREAS = ['/dashboard', '/universities', '/subjects', '/lesson', '/ask', '/account', '/pay', '/watch'];
+const STUDENT_AREAS = ['/dashboard', '/universities', '/subjects', '/lesson', '/ask', '/account', '/pay', '/watch', '/read', '/exams', '/device'];
+const DEVICE_COOKIE = 'ba_dev';
 
+// Each browser gets its own random id (kept for a year) so the admin can limit how many devices a student uses.
 export async function proxy(request) {
+  let newDevice = null;
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(request.cookies.get(DEVICE_COOKIE)?.value || '')) {
+    newDevice = crypto.randomUUID();
+    request.cookies.set(DEVICE_COOKIE, newDevice);
+  }
+  const res = await handle(request);
+  if (newDevice) res.cookies.set(DEVICE_COOKIE, newDevice, { httpOnly: true, secure: request.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 400 });
+  return res;
+}
+
+async function handle(request) {
   let response = NextResponse.next({ request });
   const sb = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
     cookies: {
@@ -32,7 +45,7 @@ export async function proxy(request) {
 
   // The teacher area answers "not found" to anyone who is not signed in.
   // (The role itself is checked again on the server in app/staff/layout.js.)
-  if (path.startsWith('/staff') && !user) {
+  if ((path.startsWith('/staff') || path.startsWith('/sales')) && !user) {
     return NextResponse.rewrite(new URL('/not-found-page', request.url), { status: 404 });
   }
   if (!user && STUDENT_AREAS.some((p) => path === p || path.startsWith(p + '/'))) {
@@ -45,5 +58,5 @@ export async function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|api/paymob|api/keepalive|logo.svg|mark.svg|logo-avatar.png|logo-word.png|boudy-avatar.png|favicon.ico|sw.js|manifest.webmanifest|icons/|apple-touch-icon.png).*)'],
+  matcher: ['/((?!_next/static|_next/image|api/paymob|api/keepalive|pdfjs/|logo.svg|mark.svg|logo-avatar.png|logo-word.png|boudy-avatar.png|favicon.ico|sw.js|manifest.webmanifest|icons/|apple-touch-icon.png).*)'],
 };

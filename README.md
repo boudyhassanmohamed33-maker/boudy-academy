@@ -18,6 +18,8 @@ Video-lesson platform for high-school (Thanaweya Amma) and university students. 
 - Optional payments (`ENABLE_PAYMENTS=on`): students pay by Vodafone Cash / InstaPay and send "I paid" with the sender number and a screenshot; the subject's teacher approves in `/staff/payments` (`approve_payment()` in the database checks ownership)
 - Optional Paymob unified checkout (cards, wallets, kiosk) with HMAC-verified webhook, on only when all PAYMOB_* env vars are set
 - PDFs, books and question banks: a Google Drive link (free) or an upload to the private Supabase bucket
+- Exams per course (`/staff/exams`, `/exams`): auto-marked multiple choice, written answers marked by the team, timed attempts, optional hidden anti-copy line (`components/QuestionText.js`); marking runs in `submit_exam` / `grade_attempt` in the database
+- Team scoping: teachers and assistants read only the student profiles tied to their own courses (`staff_sees_student` policy)
 - Installable on phones (PWA): `app/manifest.js`, `public/sw.js` (caches only static assets; pages, videos, files and /api are never cached), install hint in `components/InstallApp.js`
 
 Setup steps (Arabic): see `دليل_التشغيل.md`.
@@ -28,6 +30,8 @@ cp .env.example .env.local   # fill in the keys
 npm run dev
 ```
 
-Database: run `supabase/schema.sql` once in the Supabase SQL editor (new project). To upgrade a running project, run the `supabase/update_*.sql` files in date order before deploying the new code; each is idempotent.
+Database: run `supabase/schema.sql` once in the Supabase SQL editor (new project). To upgrade a running project, run the `supabase/update_*.sql` files in date order before deploying the new code; each is idempotent. Run `update_2026-12-13e_round6.sql` after `13d`, and do not run `13d` again after `13e` (it would restore older exam policies; re-running `13e` fixes that). Then run `update_2026-12-13f_lang_signup.sql` (profile language, signup fields, visitor inquiries).
+
+PDFs open in the in-site reader (`/read/...`, pdf.js in `public/pdfjs`, bytes streamed in 1 MB ranges through `/api/pdf/...`) with a watermark of the student code; screenshots cannot be blocked by any website.
 Teacher area: `/staff` (404 for everyone except teachers/admin). Make yourself admin with:
 `update public.profiles set role='admin' where email='you@example.com';`
