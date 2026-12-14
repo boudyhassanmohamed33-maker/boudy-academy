@@ -47,6 +47,7 @@ const P = {
   gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7c-1.5-3-5-3.5-5-1.5S10 7 12 7zM12 7c1.5-3 5-3.5 5-1.5S14 7 12 7z',
   tag: 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01',
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  game: 'M6 8h12a4 4 0 014 4v2a3 3 0 01-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 012 14v-2a4 4 0 014-4zM7 10v4M5 12h4M15.5 11h.01M17.5 13h.01',
   exam: 'M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2M9 14l2 2 4-4',
 };
 export default function Icon({ n, className = 'i' }) {
