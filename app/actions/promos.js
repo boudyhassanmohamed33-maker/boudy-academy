@@ -20,6 +20,22 @@ function readPeople(raw) {
   return { people: [...out], bad };
 }
 
+// Where the student sends the screenshot: the academy's WhatsApp / Messages, a group, a post on their page, or a comment.
+// Only links that start with https:// are kept.
+function readShare(fd, t) {
+  const kind = ['group', 'post', 'comment'].includes(fd.get('share_kind')) ? fd.get('share_kind') : 'whatsapp';
+  if (kind === 'whatsapp') return { share_kind: 'whatsapp', share_link: null };
+  const raw = String(fd.get('share_link') || '').trim();
+  let ok = null;
+  try { const u = new URL(raw); if (u.protocol === 'https:' && u.hostname.includes('.') && !/[\s<>"]/.test(raw) && raw.length <= 500) ok = u.href; } catch { /* not a link */ }
+  if (!ok) {
+    return { error: kind === 'group' ? t('Paste the group link (it starts with https://).', 'الصق رابط الجروب (يبدأ بـ https://).')
+      : kind === 'post' ? t('Paste your page link (it starts with https://).', 'الصق رابط صفحتك (يبدأ بـ https://).')
+      : t('Paste the post link (it starts with https://).', 'الصق رابط المنشور (يبدأ بـ https://).') };
+  }
+  return { share_kind: kind, share_link: ok };
+}
+
 // The admin makes a promo code: for chosen people (emails / numbers), or shown to N random new students at sign-up.
 export async function createPromo(_p, fd) {
   const { sb } = await requireAdmin();
@@ -33,17 +49,24 @@ export async function createPromo(_p, fd) {
   if (!(discount > 0) || (discount_kind === 'percent' && discount > 100) || discount > 100000) {
     return { error: discount_kind === 'percent' ? t('Write a discount between 1 and 100 %.', 'اكتب نسبة خصم من 1 إلى 100٪.') : t('Write the discount amount in EGP.', 'اكتب مبلغ الخصم بالجنيه.') };
   }
-  const target = fd.get('target') === 'people' ? 'people' : 'random';
-  const row = { code, subject_id, discount_kind, discount, target, note: String(fd.get('note') || '').trim().slice(0, 300) || null };
+  const target = ['people', 'first', 'draw'].includes(fd.get('target')) ? fd.get('target') : 'random';
+  const share = readShare(fd, t);
+  if (share.error) return { error: share.error };
+  const row = { code, subject_id, discount_kind, discount, target, share_kind: share.share_kind, share_link: share.share_link, note: String(fd.get('note') || '').trim().slice(0, 300) || null };
+  let winners = 0;
   if (target === 'people') {
     const { people, bad } = readPeople(String(fd.get('people') || ''));
     if (bad.length) return { error: t('Check these entries: ', 'راجع هذه البيانات: ') + bad.slice(0, 5).join(', ') };
     if (!people.length) return { error: t('Write at least one email or mobile number.', 'اكتب بريدًا إلكترونيًا أو رقم هاتف واحدًا على الأقل.') };
     if (people.length > 500) return { error: t('Up to 500 people per code.', 'حتى 500 شخص لكل كود.') };
     row.people = people;
+  } else if (target === 'draw') {
+    winners = Math.round(Number(toEnDigits(fd.get('winners'))) || 0);
+    if (!(winners >= 1 && winners <= 1000)) return { error: t('Write how many students win, from 1 to 1000.', 'اكتب عدد الفائزين من 1 إلى 1000.') };
+    row.draw_track = subject_id ? null : (String(fd.get('draw_track') || '') || null);
   } else {
     row.random_left = Math.max(1, Math.min(10000, Math.round(Number(toEnDigits(fd.get('random_left'))) || 0)));
-    row.chance = Math.max(1, Math.min(100, Math.round(Number(toEnDigits(fd.get('chance'))) || 50)));
+    row.chance = target === 'first' ? 100 : Math.max(1, Math.min(100, Math.round(Number(toEnDigits(fd.get('chance'))) || 50)));
     if (!(Number(toEnDigits(fd.get('random_left'))) >= 1)) return { error: t('Write how many students get this code.', 'اكتب عدد الطلاب الذين يحصلون على الكود.') };
   }
   const exp = String(fd.get('expires_at') || '');
@@ -56,11 +79,18 @@ export async function createPromo(_p, fd) {
   if (error) return { error: error.code === '23505' ? t('This code is already used. Choose another one.', 'هذا الكود مستخدم بالفعل، اختر كودًا آخر.') : t('Could not save: ', 'تعذر الحفظ: ') + error.message };
   let n = 0;
   if (target === 'people') { const r = await sb.rpc('promo_offer_existing', { p_promo: data.id }); n = r.data || 0; }
+  if (target === 'draw') { const r = await sb.rpc('promo_draw', { p_promo: data.id, p_count: winners }); n = r.data || 0; }
   refresh();
   return {
-    ok: target === 'people'
+    ok: target === 'draw'
+      ? (n > 0
+        ? t(`Code ${code} saved. ${n} student(s) won it in the draw and see it now. The list is under the code.`, `تم حفظ الكود ${code}. فاز به ${n} طالب في السحب ويظهر لهم الآن. القائمة تحت الكود.`)
+        : t(`Code ${code} saved, but no student could be drawn (no registered students match). You can draw again later from the code.`, `تم حفظ الكود ${code}، لكن لا يوجد طلاب مسجلون مناسبون للسحب الآن. يمكنك السحب لاحقًا من خانة الكود.`))
+      : target === 'people'
       ? t(`Code ${code} saved. ${n} registered student(s) see it now; the others see it when they sign up.`, `تم حفظ الكود ${code}. يظهر الآن لعدد ${n} من الطلاب المسجلين، ويظهر للباقين عند التسجيل.`)
-      : t(`Code ${code} saved. New students may get it at sign-up.`, `تم حفظ الكود ${code}. قد يظهر للطلاب الجدد عند التسجيل.`),
+      : target === 'first'
+        ? t(`Code ${code} saved. The next ${row.random_left} student(s) who sign up get it, in sign-up order; then it stops by itself.`, `تم حفظ الكود ${code}. يحصل عليه أول ${row.random_left} طالب يسجّلون من الآن بترتيب التسجيل، ثم يتوقف تلقائيًا.`)
+        : t(`Code ${code} saved. New students may get it at sign-up.`, `تم حفظ الكود ${code}. قد يظهر للطلاب الجدد عند التسجيل.`),
     reset: true,
   };
 }
@@ -82,6 +112,21 @@ export async function addPromoPeople(_p, fd) {
   const r = await sb.rpc('promo_offer_existing', { p_promo: id });
   refresh();
   return { ok: t(`Saved. ${r.data || 0} new registered student(s) see it now.`, `تم الحفظ. يظهر الآن لعدد ${r.data || 0} من الطلاب المسجلين الجدد.`) };
+}
+
+// draw more winners for a "random draw" code
+export async function drawMore(_p, fd) {
+  const { sb } = await requireAdmin();
+  const { t } = await getT();
+  const id = String(fd.get('id') || '');
+  const count = Math.round(Number(toEnDigits(fd.get('winners'))) || 0);
+  if (!(count >= 1 && count <= 1000)) return { error: t('Write how many students win, from 1 to 1000.', 'اكتب عدد الفائزين من 1 إلى 1000.') };
+  const { data, error } = await sb.rpc('promo_draw', { p_promo: id, p_count: count });
+  if (error) return { error: t('Could not draw now. Please try again.', 'تعذر السحب الآن، برجاء المحاولة مرة أخرى.') };
+  refresh();
+  return data > 0
+    ? { ok: t(`${data} more student(s) won.`, `فاز ${data} طالب آخرون.`) }
+    : { error: t('No more students can be drawn for this code (or the code is stopped or ended).', 'لا يوجد طلاب آخرون يمكن سحبهم لهذا الكود (أو الكود موقوف أو منتهٍ).') };
 }
 
 // stop or restart a code (a stopped code no longer works and is no longer offered)

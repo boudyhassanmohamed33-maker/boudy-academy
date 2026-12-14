@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { requireStudent } from '@/lib/auth';
 import { fmtEGP } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
-import PriceTag from '@/components/PriceTag';
+import PriceTag, { PromoPrice, promoFor } from '@/components/PriceTag';
 import { getT } from '@/lib/lang';
 import { getFaculties } from '@/lib/faculties';
 import CourseCard from '@/components/CourseCard';
@@ -19,11 +19,12 @@ export default async function Subjects() {
   if (!profile.university_id) redirect('/universities');
   const { lang, t } = await getT();
   await getFaculties(); // names of added faculties for the labels below
-  const [{ data: uni }, { data: subs }, { data: mine }, { data: ovs }] = await Promise.all([
+  const [{ data: uni }, { data: subs }, { data: mine }, { data: ovs }, { data: promos }] = await Promise.all([
     sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
     sb.from('subjects').select('id, university_id, faculty, level, name, name_en, code, color, cover_path, month_price, term_discount, discount_on, discount_price, lessons(id, free_preview)').eq('university_id', profile.university_id).eq('published', true).order('name'),
     sb.from('subscriptions').select('subject_id, ends_at').eq('student_id', user.id).gte('ends_at', new Date().toISOString()),
     supabaseAdmin().from('access_overrides').select('subject_id, state').eq('student_id', user.id).is('lesson_id', null),
+    sb.rpc('my_promos'),
   ]);
   const paid = paymentsEnabled();
   const mineOnly = (subs || []).filter((s) => inPackage(s, profile));
@@ -57,7 +58,7 @@ export default async function Subjects() {
                 const open = paid || isOpen(s);
                 return (
                 <CourseCard key={s.id} s={s} href={`/subjects/${s.id}`}
-                  badge={paid ? (active.has(s.id) ? <span className="cprice ok">{t('Subscribed', 'مشترك')}</span> : <span className="cprice">{fmtEGP(s.month_price, lang)} {t('/ month', '/ شهر')}</span>) : <PriceTag s={s} lang={lang} className="cprice" />}>
+                  badge={paid ? (active.has(s.id) ? <span className="cprice ok">{t('Subscribed', 'مشترك')}</span> : <span className="cprice">{fmtEGP(s.month_price, lang)} {t('/ month', '/ شهر')}</span>) : (!open && promoFor(promos, s.id) ? <PromoPrice s={s} p={promoFor(promos, s.id)} lang={lang} className="cprice" /> : <PriceTag s={s} lang={lang} className="cprice" />)}>
                   {open && <span><Icon n="play" /> {s.lessons?.length || 0} {t('lessons', 'درس')}</span>}
                   {open ? <span className="tag openok">{t('Open', 'مفتوح')}</span> : <span className="tag lockred">🔒 {t('Locked', 'مغلق')}</span>}
                   {paid && s.term_discount > 0 && !active.has(s.id) && <span className="tag">{t('Term discount', 'خصم الترم')} {s.term_discount}%</span>}

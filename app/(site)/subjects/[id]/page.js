@@ -8,7 +8,7 @@ import { paymobEnabled } from '@/lib/paymob';
 import { paymentsEnabled } from '@/lib/site';
 import ManualPay from '@/components/ManualPay';
 import { Wm, Seal } from '@/components/Marks';
-import PriceTag, { FeeStatus, priceNow } from '@/components/PriceTag';
+import PriceTag, { FeeStatus, afterPromo, promoFor, PromoPrice } from '@/components/PriceTag';
 import { fmtEGP, fmtDur, initials, termPrice, kindName, cairoDate } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { staffName } from '@/lib/roles';
@@ -45,10 +45,8 @@ export default async function SubjectPage({ params, searchParams }) {
     student ? sb.rpc('my_promos') : { data: [] },
   ]);
   // a promo code the student activated for this course (or for any course): the price after it
-  const promo = (Array.isArray(myPromos) ? myPromos : []).find((p) => p?.usable && p.redeemed_at && (!p.subject_id || p.subject_id === id));
-  const promoPrice = promo && Number(s.month_price) > 0
-    ? Math.max(0, Math.round(promo.discount_kind === 'percent' ? priceNow(s) * (1 - Number(promo.discount) / 100) : priceNow(s) - Number(promo.discount)))
-    : null;
+  const promo = promoFor(myPromos, id);
+  const promoPrice = afterPromo(s, promo);
   const asked = new Set((myReqs || []).map((r) => `${r.lesson_id || ''}:${r.review_id || ''}`));
   // reviews open one by one: the database decides for each (bought, free, or the whole course open)
   const revOpen = Object.fromEntries(await Promise.all((reviews || []).map(async (r) => {
@@ -122,7 +120,7 @@ export default async function SubjectPage({ params, searchParams }) {
               {s.name_en && <div className="en">{s.name_en}</div>}
               {teacher?.full_name && <div className="small" style={{ color: '#c9dde4' }}>{t('Taught by', 'تدريس')} {staffName(teacher, lang)}</div>}
               {!paid && Number(s.month_price) > 0 && <div className="small" style={{ color: '#ffd9b8', marginTop: 4 }}>{t('Course fee:', 'رسوم الكورس:')} <PriceTag s={s} lang={lang} /></div>}
-              {promoPrice !== null && <div className="small" style={{ color: '#ffd166', marginTop: 4 }}>🔥 {t('With your code', 'بكودك')} <b dir="ltr">{promo.code}</b>: <b>{fmtEGP(promoPrice, lang)}</b> <span style={{ color: '#ffd9b8' }}>{t('(send the screenshot to the academy)', '(أرسل صورة الشاشة إلى الأكاديمية)')}</span></div>}
+              {promoPrice !== null && <div className="small" style={{ color: '#ffd166', marginTop: 4 }}>🔥 {t('With your code', 'بكودك')} <b dir="ltr">{promo.code}</b>: <PromoPrice s={s} p={promo} lang={lang} /> <span style={{ color: '#ffd9b8' }}>{t('(send the screenshot to the academy)', '(أرسل صورة الشاشة إلى الأكاديمية)')}</span></div>}
               {fee && <div style={{ marginTop: 6 }}><FeeStatus row={fee} lang={lang} /></div>}
             </div>
             <span style={{ marginInlineStart: 'auto' }}>
