@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { parseVideoUrl, parseDriveFile, driveFileUrl } from '@/lib/video';
 import { requireTeacher, requireAdmin } from '@/lib/auth';
+import { isFaculty } from '@/lib/faculties';
 import { STAFF_KINDS, TEAM_ROLES, trackOfCourses } from '@/lib/roles';
 import { getT } from '@/lib/lang';
 import { managerRequest } from '@/lib/requests';
@@ -34,7 +35,7 @@ export async function saveSubject(_p, fd) {
   const { data: tk } = await sb.from('universities').select('kind').eq('id', row.university_id).maybeSingle();
   if (!tk) return { error: 'Choose a track.' };
   const fac = str(fd, 'faculty', 10), lev = str(fd, 'level', 10);
-  row.faculty = tk.kind === 'uni' && ['cs', 'science', 'eng'].includes(fac) ? fac : null;
+  row.faculty = tk.kind === 'uni' && (await isFaculty(fac)) ? fac : null;
   row.level = tk.kind === 'uni' ? (['1', '2', '3', '4'].includes(lev) || (lev === 'p' && (!row.faculty || row.faculty === 'eng')) ? lev : null)
     : tk.kind === 'school' ? (['sec1', 'sec2', 'sec3'].includes(lev) ? lev : null) : null;
   const teacher = profile.role === 'admin' && str(fd, 'teacher_id') ? str(fd, 'teacher_id') : user.id;

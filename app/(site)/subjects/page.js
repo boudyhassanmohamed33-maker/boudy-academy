@@ -5,6 +5,7 @@ import { fmtEGP } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
 import PriceTag from '@/components/PriceTag';
 import { getT } from '@/lib/lang';
+import { getFaculties } from '@/lib/faculties';
 import CourseCard from '@/components/CourseCard';
 import Icon from '@/components/Icon';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -17,6 +18,7 @@ export default async function Subjects() {
   const { sb, user, profile } = await requireStudent();
   if (!profile.university_id) redirect('/universities');
   const { lang, t } = await getT();
+  await getFaculties(); // names of added faculties for the labels below
   const [{ data: uni }, { data: subs }, { data: mine }, { data: ovs }] = await Promise.all([
     sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
     sb.from('subjects').select('id, university_id, faculty, level, name, name_en, code, color, cover_path, month_price, term_discount, discount_on, discount_price, lessons(id, free_preview)').eq('university_id', profile.university_id).eq('published', true).order('name'),

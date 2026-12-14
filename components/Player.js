@@ -42,8 +42,9 @@ function useViews(lessonId) {
   return useCallback(() => { if (!played.current) { played.current = true; send('play'); } }, [send]);
 }
 
-export default function Player({ src, yt, start = 0, title, mark, lessonId }) {
-  if (yt) return <YouTubePlayer id={yt} start={start} title={title} mark={mark} lessonId={lessonId} />;
+// stops: activities that pause the video at their time (YouTube only); renderStop draws one of them
+export default function Player({ src, yt, start = 0, title, mark, lessonId, stops, renderStop }) {
+  if (yt) return <YouTubePlayer id={yt} start={start} title={title} mark={mark} lessonId={lessonId} stops={stops} renderStop={renderStop} />;
   return <FramePlayer src={src} title={title} mark={mark} lessonId={lessonId} />;
 }
 
@@ -59,7 +60,7 @@ function FramePlayer({ src, title, mark, lessonId }) {
   );
 }
 
-function YouTubePlayer({ id, start, title, mark, lessonId }) {
+function YouTubePlayer({ id, start, title, mark, lessonId, stops, renderStop }) {
   const t = useT();
   const box = useRef(null);
   const host = useRef(null);
@@ -77,6 +78,9 @@ function YouTubePlayer({ id, start, title, mark, lessonId }) {
   const [full, setFull] = useState(false);
   const [showCtl, setShowCtl] = useState(true);
   const hideTimer = useRef(null);
+  const [stop, setStop] = useState(null);
+  const shownStops = useRef(new Set());
+  const lastTime = useRef(start || 0);
 
   useEffect(() => {
     let dead = false;
@@ -127,12 +131,19 @@ function YouTubePlayer({ id, start, title, mark, lessonId }) {
     const iv = setInterval(() => {
       const p = yp.current;
       if (!p?.getCurrentTime) return;
-      setTime(p.getCurrentTime() || 0);
+      const now = p.getCurrentTime() || 0;
+      setTime(now);
+      // an activity inside the video: pause at its time while playing on (not after a jump past it)
+      if (stops?.length && renderStop && p.getPlayerState?.() === 1) {
+        const hit = stops.find((x) => !shownStops.current.has(x.id) && x.at_sec > lastTime.current - 0.5 && x.at_sec <= now && now - x.at_sec < 2);
+        if (hit) { shownStops.current.add(hit.id); p.pauseVideo(); setStop(hit); }
+      }
+      lastTime.current = now;
       const d = p.getDuration?.();
       if (d) setDur(d);
     }, 400);
     return () => clearInterval(iv);
-  }, [ready]);
+  }, [ready, stops, renderStop]);
 
   // fullscreen state (real fullscreen, or the page-filling fallback on iPhone)
   useEffect(() => {
@@ -210,7 +221,16 @@ function YouTubePlayer({ id, start, title, mark, lessonId }) {
       )}
       {started && state === 2 && <div className="yttopband" aria-hidden="true" />}
       {mark ? <div className="wm" aria-hidden="true">{mark}</div> : null}
+      {stop && (
+        <div className="funstop" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <div className="funstopin">
+            {renderStop(stop)}
+            <button type="button" className="btn" onClick={() => { setStop(null); yp.current?.playVideo(); }}>{t('Continue the video ▶', 'تابع الفيديو ▶')}</button>
+          </div>
+        </div>
+      )}
       <div className="ytctl" dir="ltr" onClick={(e) => e.stopPropagation()}>
+        {stops?.length > 0 && dur > 0 && <div className="ytmarks" aria-hidden="true">{stops.map((x) => <i key={x.id} style={{ left: `${Math.min(100, (x.at_sec / dur) * 100)}%` }} />)}</div>}
         <input className="ytseek" type="range" min={0} max={Math.max(1, Math.floor(dur))} step={1} value={Math.floor(time)}
           onChange={(e) => seek(Number(e.target.value))} aria-label={t('Seek', 'التقديم')} disabled={!ready}
           style={{ '--p': `${pct}%` }} />

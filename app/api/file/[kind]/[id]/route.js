@@ -54,6 +54,10 @@ export async function GET(_req, { params }) {
     const { data: s } = await sb.from('lesson_submissions').select('files').eq('id', id).maybeSingle();
     const i = Number(new URL(_req.url).searchParams.get('i') || 0);
     bucket = 'submissions'; path = Number.isInteger(i) && i >= 0 ? s?.files?.[i] : null; ok = !!path;
+  } else if (kind === 'task') {
+    // a file handed in for a task: the person it was given to, or an admin
+    const { data: tk } = await ad.from('staff_tasks').select('assignee, proof_path').eq('id', id).maybeSingle();
+    bucket = 'task-files'; path = tk?.proof_path; ok = !!tk && (admin || tk.assignee === user.id);
   } else if (kind === 'avatar') {
     // profile photo: read with the user's own rights, so only the person, the admin,
     // and team members who work with that student get it

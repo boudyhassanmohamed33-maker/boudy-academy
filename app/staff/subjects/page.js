@@ -5,23 +5,28 @@ import { paymentsEnabled } from '@/lib/site';
 import { fmtEGP, termPrice, initials } from '@/lib/util';
 import PriceTag from '@/components/PriceTag';
 import { getT } from '@/lib/lang';
+import { getFaculties } from '@/lib/faculties';
 import { staffName } from '@/lib/roles';
 import { sortTracks, trackName, courseScope } from '@/lib/tracks';
+import FacultySwitch, { inFaculty } from '@/components/FacultySwitch';
 
 const OK = { new: ['Course added.', 'تمت إضافة الكورس.'], edit: ['Changes saved.', 'تم حفظ التغييرات.'] };
 
 // First the tracks (MUST, Thanaweya Amma, 3rd prep, then the other universities); a click shows that track's courses.
 export default async function StaffSubjects({ searchParams }) {
   const { lang, t } = await getT();
+  const facs = await getFaculties();
   const { sb, user, profile } = await requireViewer();
   const looker = profile.role === 'manager';
   const sp = await searchParams;
+  const fac = facs.some((f) => f.key === sp?.fac) ? sp.fac : '';
   let q = sb.from('subjects').select('*, universities(name, kind, position), lessons(count)').order('created_at', { ascending: false });
   // the admin's "My teaching" view: only the courses he explains himself
   const mineOnly = profile.role === 'admin' && sp?.mine === '1';
   if (mineOnly) { const ids = await myTeachingIds(sb, user); q = q.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']); }
   // (scopeSubjects runs the query for the admin, so it comes last)
-  const { data: subs } = await scopeSubjects(q, sb, user, profile);
+  const { data: subs0 } = await scopeSubjects(q, sb, user, profile);
+  const subs = (subs0 || []).filter((s) => inFaculty(s, fac));
   const paid = paymentsEnabled();
   const admin = profile.role === 'admin';
   const all = (admin || looker) && !mineOnly;
@@ -58,12 +63,13 @@ export default async function StaffSubjects({ searchParams }) {
   return (
     <div className="band"><div className="wrap">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <h2 style={{ margin: 0 }}>{open ? <><Link href={mineOnly ? '/staff/subjects?mine=1' : '/staff/subjects'} style={{ color: 'var(--mut)' }}>{all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</Link> › {trackName(open.u, t)}</> : all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</h2>
+        <h2 style={{ margin: 0 }}>{open ? <><Link href={(mineOnly ? '/staff/subjects?mine=1' : '/staff/subjects') + (fac ? `${mineOnly ? '&' : '?'}fac=${fac}` : '')} style={{ color: 'var(--mut)' }}>{all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</Link> › {trackName(open.u, t)}</> : all ? t('Courses', 'الكورسات') : t('My courses', 'كورساتي')}</h2>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {admin && <Link className="btn" href={open ? `/staff/subjects/new?track=${open.u.id}` : '/staff/subjects/new'}>{t('New course', 'كورس جديد')}</Link>}
+          {admin && <Link className="btn" href={open ? `/staff/subjects/new?track=${open.u.id}${fac ? `&fac=${fac}` : ''}` : `/staff/subjects/new${fac ? `?fac=${fac}` : ''}`}>{t('New course', 'كورس جديد')}</Link>}
           {admin && !open && !mineOnly && <Link className="btn dark" href="/staff/universities">{t('Add a university', 'إضافة جامعة')}</Link>}
         </span>
       </div>
+      {all && <FacultySwitch t={t} facs={facs} current={fac} base="/staff/subjects" params={{ track: open?.u.id || '' }} admin={admin} />}
       {OK[sp?.ok] && <p className="okmsg">{t(...OK[sp.ok])}</p>}
       {!open && (
         !ordered.length ? (
@@ -71,7 +77,7 @@ export default async function StaffSubjects({ searchParams }) {
         ) : (
           <div className="tracklist">
             {ordered.map((g) => (
-              <Link key={g.u.id} className="trackrow" href={mineOnly ? `/staff/subjects?mine=1&track=${g.u.id}` : `/staff/subjects?track=${g.u.id}`}>
+              <Link key={g.u.id} className="trackrow" href={(mineOnly ? `/staff/subjects?mine=1&track=${g.u.id}` : `/staff/subjects?track=${g.u.id}`) + (fac ? `&fac=${fac}` : '')}>
                 <span><b>{trackName(g.u, t)}</b>{g.u.short ? <span className="mut small"> · {g.u.short}</span> : null}<br /><span className="small mut">{kindText(g.u)}</span></span>
                 <span className="tag">{g.list.length} {t(g.list.length === 1 ? 'course' : 'courses', 'كورس')}</span>
               </Link>

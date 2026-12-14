@@ -128,7 +128,7 @@ export async function addAdjustment(_p, fd) {
 // only bonuses and deductions added by hand can be taken back
 export async function deleteAdjustment(fd) {
   const { sb } = await requireAdmin();
-  await sb.from('pay_ledger').delete().eq('id', str(fd, 'id', 60)).in('kind', ['bonus', 'deduction']);
+  await sb.from('pay_ledger').delete().eq('id', str(fd, 'id', 60)).in('kind', ['bonus', 'deduction']).is('task_id', null);
   revalidatePath('/staff/pay');
 }
 

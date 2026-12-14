@@ -3,6 +3,7 @@ import { requireAdminOrManager } from '@/lib/auth';
 import { decideSignup } from '@/app/actions/signups';
 import { cairo } from '@/lib/util';
 import { getT } from '@/lib/lang';
+import { getFaculties } from '@/lib/faculties';
 import { packageText } from '@/lib/tracks';
 import Avatar from '@/components/Avatar';
 import { waLink } from '@/lib/support';
@@ -13,7 +14,10 @@ export const metadata = { title: 'New sign-ups' };
 // School and preparatory students wait here until the admin or the admin assistant approves them; university students go in at once.
 export default async function Signups({ searchParams }) {
   const { lang, t } = await getT();
-  const { sb } = await requireAdminOrManager();
+  await getFaculties(); // names of added faculties for the labels below
+  const { sb, profile } = await requireAdminOrManager();
+  // the admin assistant accepts or declines only while a "Follow sign-ups" task from the admin is running
+  const canDecide = profile.role === 'admin' || (await sb.rpc('task_grant_active', { p_kind: 'signups' })).data === true;
   const sp = await searchParams;
   const show = sp?.show === 'rejected' ? 'rejected' : 'pending';
   const { data: rows } = await sb.from('profiles')
@@ -27,6 +31,7 @@ export default async function Signups({ searchParams }) {
         <Link className={`btn sm ${show === 'pending' ? '' : 'ghost'}`} href="/staff/signups">{t('Waiting', 'في الانتظار')}</Link>
         <Link className={`btn sm ${show === 'rejected' ? '' : 'ghost'}`} href="/staff/signups?show=rejected">{t('Declined', 'المرفوضة')}</Link>
       </div>
+      {!canDecide && <p className="panel small">{t('You can see the sign-ups. Accepting or declining opens when the admin gives you a "Follow sign-ups" task, for its dates only.', 'يمكنك الاطلاع على التسجيلات. القبول أو الرفض يُتاح عندما يسند إليك المدير مهمة «متابعة التسجيلات»، وخلال مدتها فقط.')}</p>}
       {!rows?.length && <p className="panel mut">{show === 'pending' ? t('No one is waiting right now.', 'لا يوجد أحد في الانتظار الآن.') : t('No declined sign-ups.', 'لا توجد تسجيلات مرفوضة.')}</p>}
       <div style={{ display: 'grid', gap: 10 }}>
         {(rows || []).map((r) => (
@@ -41,8 +46,8 @@ export default async function Signups({ searchParams }) {
             </div>
             {(
               <span style={{ display: 'flex', gap: 6 }}>
-                <form action={decideSignup}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="to" value="approved" /><button className="btn sm">{t('Approve', 'موافقة')}</button></form>
-                {show === 'pending' && <form action={decideSignup}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="to" value="rejected" /><button className="btn sm ghost">{t('Decline', 'رفض')}</button></form>}
+                {canDecide && <form action={decideSignup}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="to" value="approved" /><button className="btn sm">{t('Approve', 'موافقة')}</button></form>}
+                {canDecide && show === 'pending' && <form action={decideSignup}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="to" value="rejected" /><button className="btn sm ghost">{t('Decline', 'رفض')}</button></form>}
               </span>
             )}
           </div>

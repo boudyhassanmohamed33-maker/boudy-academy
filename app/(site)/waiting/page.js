@@ -4,6 +4,7 @@ import { homeFor } from '@/lib/roles';
 import { signOut } from '@/app/actions/auth';
 import { getT } from '@/lib/lang';
 import { firstWhatsApp, waLink } from '@/lib/support';
+import PromoCard from '@/components/PromoCard';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Waiting for approval' };
@@ -14,7 +15,8 @@ export default async function Waiting() {
   if (!user) redirect('/login');
   if (!profile || profile.role !== 'student' || !profile.approval || profile.approval === 'approved') redirect(homeFor(profile));
   const { lang, t } = await getT();
-  const whats = await firstWhatsApp(sb);
+  const [whats, { data: promos0 }] = await Promise.all([firstWhatsApp(sb), sb.rpc('my_promos')]);
+  const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable).slice(0, 3);
   const rejected = profile.approval === 'rejected';
   const msg = lang === 'ar'
     ? `مرحبًا، سجلت حسابًا في الأكاديمية باسم ${profile.full_name || ''} وأنتظر تفعيله.${profile.student_code ? `\nكود الطالب: ${profile.student_code}` : ''}`
@@ -30,6 +32,7 @@ export default async function Waiting() {
         {whats && <a className="btn walock" href={waLink(whats, msg)} target="_blank" rel="noopener noreferrer">{t('Message the academy on WhatsApp', 'راسل الأكاديمية على واتساب')}</a>}
         <form action={signOut}><button className="btn dark">{t('Sign out', 'تسجيل الخروج')}</button></form>
       </div>
+      {!rejected && promos.length > 0 && <div className="promolist" style={{ textAlign: 'start' }}>{promos.map((p) => <PromoCard key={p.promo_id} p={p} wa={whats} code={profile.student_code} />)}</div>}
     </div></div>
   );
 }

@@ -46,7 +46,7 @@ function Fx({ id, k, label, ar, icon, req, opt, state, hint, extra, cls = '', ch
   );
 }
 
-export default function SignupForm({ lang, unis, startTrack }) {
+export default function SignupForm({ lang, unis, facs, startTrack }) {
   const t = pick(lang);
   const router = useRouter();
   const routerRef = useRef(router);
@@ -75,6 +75,7 @@ export default function SignupForm({ lang, unis, startTrack }) {
     if (v.full_name.trim().length < 3) p.full_name = t('Write your full name (at least 3 letters).', 'اكتب اسمك بالكامل (3 أحرف على الأقل).');
     if (track === 'school' && !v.study_year) p.study_year = t('Choose your grade.', 'اختر الصف الدراسي.');
     if (track === 'uni' && !v.university_id) p.university_id = t('Choose your university.', 'اختر الجامعة.');
+    if (track === 'uni' && !v.faculty) p.faculty = t('Choose your faculty.', 'اختر الكلية.');
     if (!okEmail(v.email)) p.email = t('Write a full email, like name@gmail.com.', 'اكتب البريد كاملًا، مثل name@gmail.com.');
     if (!okPhone(phone)) p.phone = t('11 digits starting with 010, 011, 012 or 015.', '11 رقمًا يبدأ بـ 010 أو 011 أو 012 أو 015.');
     if (young && !okPhone(gphone)) p.guardian_phone = t('The parent or guardian mobile (11 digits).', 'رقم هاتف ولي الأمر (11 رقمًا).');
@@ -87,7 +88,7 @@ export default function SignupForm({ lang, unis, startTrack }) {
 
   // the steps the progress bar counts
   const steps = [
-    ['track', !problems.track && (track !== 'school' || !problems.study_year) && (track !== 'uni' || !problems.university_id)],
+    ['track', !problems.track && (track !== 'school' || !problems.study_year) && (track !== 'uni' || (!problems.university_id && !problems.faculty))],
     ['full_name', !problems.full_name],
     ['contact', !problems.email && !problems.phone],
     ...(young ? [['guardian', !problems.guardian_phone]] : []),
@@ -214,12 +215,10 @@ export default function SignupForm({ lang, unis, startTrack }) {
               {unis.map((u) => <option key={u.id} value={u.id}>{u.name}{u.short ? ` (${u.short})` : ''}</option>)}
             </select>
           </Fx>
-          <Fx id="su-fac" k="faculty" label={t('Faculty', 'الكلية')} ar={lang !== 'ar' ? 'الكلية (اختياري)' : ''} icon="school" opt={t('(optional)', '(اختياري)')}>
-            <select id="su-fac" value={v.faculty} onChange={(e) => { const f = e.target.value; setV((o) => ({ ...o, faculty: f, study_year: o.study_year === 'p' && f !== 'eng' ? '' : o.study_year })); }}>
-              <option value="">{t('Choose your faculty', 'اختر الكلية')}</option>
-              <option value="cs">{t('Computer Science', 'حاسبات ومعلومات')}</option>
-              <option value="eng">{t('Engineering', 'الهندسة')}</option>
-              <option value="science">{t('Science', 'العلوم')}</option>
+          <Fx id="su-fac" k="faculty" label={t('Faculty', 'الكلية')} ar={lang !== 'ar' ? 'الكلية' : ''} icon="school" req state={stateOf('faculty')} hint={hintOf('faculty')}>
+            <select id="su-fac" value={v.faculty} onBlur={touch('faculty')} onChange={(e) => { const f = e.target.value; setV((o) => ({ ...o, faculty: f, study_year: o.study_year === 'p' && f !== 'eng' ? '' : o.study_year })); if (srvErr?.field === 'faculty') setSrvErr(null); }}>
+              <option value="" disabled>{t('Choose your faculty', 'اختر الكلية')}</option>
+              {(facs || []).map((f) => <option key={f.key} value={f.key}>{t(f.name_en || f.name_ar, f.name_ar || f.name_en)}</option>)}
             </select>
           </Fx>
         </div>

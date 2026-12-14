@@ -6,6 +6,7 @@ import Avatar from '@/components/Avatar';
 import { cairo, cairoDate, fmtEGP } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { packageText, sortTracks } from '@/lib/tracks';
+import { activeFaculties, getFaculties } from '@/lib/faculties';
 import PackageForm from './PackageForm';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,7 @@ const ST = { in_progress: ['In progress', 'جارٍ'], submitted: ['Waiting for 
 // The admin and the admin team see it all; a teacher sees what belongs to their own courses.
 export default async function StudentDetail({ params }) {
   const { lang, t } = await getT();
+  await getFaculties(); // names of added faculties for the labels below
   const { sb, profile } = await requireViewer();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -36,6 +38,8 @@ export default async function StudentDetail({ params }) {
     sb.from('exam_attempts').select('id, status, total, auto_score, max_score, submitted_at, late, exams(title, subjects(name))').eq('student_id', id).order('submitted_at', { ascending: false, nullsFirst: true }).limit(60),
     sb.from('chats').select('id, title, status, last_message_at, subject_id').eq('student_id', id).order('last_message_at', { ascending: false }).limit(60),
   ]);
+  // promo codes shown to this student (the admin and the admin team see them)
+  const { data: promos } = boss ? await sb.from('promo_offers').select('offered_at, redeemed_at, promo_codes(code, discount_kind, discount, active, expires_at, subjects(name))').eq('student_id', id).order('offered_at', { ascending: false }).limit(20) : { data: [] };
   let lastSignIn = null;
   if (profile.role === 'admin') {
     try { const { data } = await supabaseAdmin().auth.admin.getUserById(id); lastSignIn = data?.user?.last_sign_in_at || null; } catch {}
@@ -84,7 +88,7 @@ export default async function StudentDetail({ params }) {
             {profile.role === 'admin' && <Row k={t('Last sign-in', 'آخر تسجيل دخول')} v={lastSignIn ? cairo(lastSignIn, lang) : t('Never', 'لم يسجل بعد')} />}
             {boss && <Row k={t('Device limit', 'حد الأجهزة')} v={String(st.max_devices ?? '')} />}
           </div>
-          {profile.role === 'admin' && <PackageForm id={st.id} tracks={sortTracks(tracks)} uni={st.university_id} faculty={st.faculty} year={st.study_year} />}
+          {profile.role === 'admin' && <PackageForm id={st.id} tracks={sortTracks(tracks)} faculties={(await activeFaculties()).map(({ key, name_en, name_ar }) => ({ key, name_en, name_ar }))} uni={st.university_id} faculty={st.faculty} year={st.study_year} />}
         </div>
         {boss && (
           <div className="panel">
@@ -97,6 +101,19 @@ export default async function StudentDetail({ params }) {
           </div>
         )}
       </div>
+
+      {promos?.length > 0 && (
+        <div className="panel" style={{ marginTop: 16 }}>
+          <h3 style={{ marginTop: 0 }}>{t('Promo codes', 'أكواد الخصم')}</h3>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {promos.filter((o) => o.promo_codes).map((o, i) => (
+              <span key={i} className={`tag ${o.redeemed_at ? 'ok' : ''}`}>
+                <b dir="ltr">{o.promo_codes.code}</b> · {o.promo_codes.discount_kind === 'percent' ? `${Number(o.promo_codes.discount)}%` : `${Number(o.promo_codes.discount)} ${t('EGP', 'ج.م')}`} · {o.promo_codes.subjects?.name || t('Any course', 'أي كورس')} · {o.redeemed_at ? t('Activated', 'تم التفعيل') : t('Not used yet', 'لم يُستخدم بعد')}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="panel" style={{ marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>{t('Courses, access and fees', 'الكورسات والوصول والرسوم')}</h3>

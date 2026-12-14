@@ -5,7 +5,7 @@ import { useT } from '@/components/LangCtx';
 
 const COLORS = ['#fc7300', '#ffb703', '#2a9d8f', '#4361ee', '#e63946', '#8338ec'];
 // a small burst of paper pieces around the button (pure CSS; skipped when the phone asks for less motion)
-function Confetti() {
+export function Confetti() {
   const bits = Array.from({ length: 26 }, (_, i) => {
     const a = (i / 26) * Math.PI * 2 + (i % 3) * 0.2;
     const d = 60 + ((i * 37) % 70);

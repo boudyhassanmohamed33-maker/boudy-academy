@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { roleLabel } from '@/lib/roles';
 import { getT } from '@/lib/lang';
 import { notFound } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
@@ -20,7 +21,8 @@ const cairoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Afr
 const mins = (m) => { m = Number(m) || 0; return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const secs = (s) => (s == null ? '—' : s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
 
-// Pay for the science assistants: one price per finished chat session, set by the admin.
+// Team pay: the science assistants' chat sessions (one price per finished session, set by the admin), plus
+// every team member's task amounts and bonuses. "Pay out" records what was handed over and zeroes the balance.
 // The admin and the admin team (read only) see everyone; an assistant sees only their own page.
 export default async function Pay({ searchParams }) {
   const { lang, t } = await getT();
@@ -32,7 +34,7 @@ export default async function Pay({ searchParams }) {
   if (!boss) notFound();
 
   const { data: assistants } = boss
-    ? await sb.from('profiles').select('id, full_name, email, avatar_path, blocked').eq('role', 'assistant').is('removed_at', null).eq('is_test', false).order('full_name')
+    ? await sb.from('profiles').select('id, full_name, email, avatar_path, blocked, role, staff_track').in('role', ['assistant', 'manager', 'teacher']).is('removed_at', null).eq('is_test', false).order('full_name')
     : { data: null };
   const who = boss ? ((assistants || []).find((a) => a.id === sp?.who) || (assistants || [])[0] || null) : { id: user.id, full_name: profile.full_name, avatar_path: profile.avatar_path };
   const today = cairoToday();
@@ -44,7 +46,7 @@ export default async function Pay({ searchParams }) {
   const [{ data: rules }, earn, lines, own] = await Promise.all([
     sb.from('assistant_pay_rules').select('*').eq('id', true).maybeSingle(),
     who ? sb.rpc('assistant_earnings', { p_staff: who.id, p_from: fromTs, p_to: toTs }) : { data: null },
-    who ? sb.from('pay_ledger').select('id, kind, amount, note, chat_id, created_at').eq('staff_id', who.id).order('created_at', { ascending: false }).limit(150) : { data: [] },
+    who ? sb.from('pay_ledger').select('id, kind, amount, note, chat_id, task_id, created_at').eq('staff_id', who.id).order('created_at', { ascending: false }).limit(150) : { data: [] },
     who ? sb.from('staff_permissions').select('session_price').eq('staff_id', who.id).maybeSingle() : { data: null },
   ]);
   const e = earn?.data?.[0] || {};
@@ -53,7 +55,8 @@ export default async function Pay({ searchParams }) {
 
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 'none' }}>
-      <h2>{boss ? t('Assistant pay', 'مستحقات المساعدين') : t('My earnings', 'أرباحي')}</h2>
+      <h2>{boss ? t('Team pay', 'مستحقات الفريق') : t('My earnings', 'أرباحي')}</h2>
+      {boss && <p className="small mut" style={{ marginTop: 0 }}>{t('Task amounts are added when a task is done (see Tasks). Pay out records the money handed over, shows it as paid to both of you and brings the balance back to zero.', 'مبالغ المهام تُضاف عند إنجاز المهمة (راجع المهام). «صرف المستحقات» يسجّل المبلغ المسلَّم، ويظهر لكما كمبلغ تم صرفه، ويعيد الرصيد إلى صفر.')}</p>}
 
       <div className="panel payrule">
         <b>{t('How pay works', 'كيف يُحسب الأجر')}</b>
@@ -70,13 +73,13 @@ export default async function Pay({ searchParams }) {
         <div>
           {boss && (
             <div className="panel">
-              <b>{t('Assistants', 'المساعدون')}</b>
-              {!assistants?.length ? <p className="mut">{t('No assistants yet. Add one on the Team page.', 'لا يوجد مساعدون بعد. أضف مساعدًا من صفحة الفريق.')}</p> : (
+              <b>{t('Team members', 'أعضاء الفريق')}</b>
+              {!assistants?.length ? <p className="mut">{t('No team members yet. Add them on the Team page.', 'لا يوجد أعضاء فريق بعد. أضفهم من صفحة الفريق.')}</p> : (
                 <div className="chatlist" style={{ marginTop: 8 }}>
                   {assistants.map((a) => (
                     <Link key={a.id} className={`chatrow ${who?.id === a.id ? 'on' : ''}`} href={`/staff/pay?who=${a.id}&from=${from}&to=${to}`}>
                       <Avatar id={a.id} path={a.avatar_path} name={a.full_name} size={36} />
-                      <span className="body"><b>{a.full_name || a.email}</b>{a.blocked && <span className="tag bad" style={{ marginInlineStart: 6 }}>{t('Suspended', 'موقوف')}</span>}</span>
+                      <span className="body"><b>{a.full_name || a.email}</b><span className="small mut" style={{ display: 'block' }}>{roleLabel(a, lang)}</span>{a.blocked && <span className="tag bad" style={{ marginInlineStart: 6 }}>{t('Suspended', 'موقوف')}</span>}</span>
                     </Link>
                   ))}
                 </div>
@@ -101,7 +104,7 @@ export default async function Pay({ searchParams }) {
         </div>
 
         <div>
-          {!who ? <p className="panel mut">{t('No assistant selected.', 'لم يتم اختيار مساعد.')}</p> : (
+          {!who ? <p className="panel mut">{t('No team member selected.', 'لم يتم اختيار عضو فريق.')}</p> : (
             <>
               <div className="panel">
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
@@ -143,7 +146,7 @@ export default async function Pay({ searchParams }) {
                     <tr><td>{t('Sessions finished', 'الجلسات المنتهية')}</td><td>{e.sessions ?? 0}</td><td>+ {fmtEGP(e.sessions_total ?? 0, lang)}</td></tr>
                     <tr><td>{t('Late replies', 'الردود المتأخرة')}</td><td>{e.late ?? 0}</td><td>− {fmtEGP(e.late_total ?? 0, lang)}</td></tr>
                     <tr><td>{t('Closed without a reply', 'أُنهيت بلا رد')}</td><td>{e.noreply ?? 0}</td><td>− {fmtEGP(e.noreply_total ?? 0, lang)}</td></tr>
-                    <tr><td>{t('Bonuses', 'المكافآت')}</td><td></td><td>+ {fmtEGP(e.bonuses ?? 0, lang)}</td></tr>
+                    <tr><td>{t('Bonuses and tasks', 'المكافآت والمهام')}</td><td></td><td>+ {fmtEGP(e.bonuses ?? 0, lang)}</td></tr>
                     <tr><td>{t('Other deductions', 'خصومات أخرى')}</td><td></td><td>− {fmtEGP(e.deductions ?? 0, lang)}</td></tr>
                     <tr className="tot"><td>{t('Earned in this period', 'المكتسب في هذه الفترة')}</td><td></td><td>{fmtEGP(e.net ?? 0, lang)}</td></tr>
                   </tbody>
@@ -167,7 +170,7 @@ export default async function Pay({ searchParams }) {
                       <label className="f">{t('Type', 'النوع')}<select name="kind" defaultValue="bonus"><option value="bonus">{t('Bonus (+)', 'مكافأة (+)')}</option><option value="deduction">{t('Deduction (−)', 'خصم (−)')}</option></select></label>
                       <label className="f">{t('Amount (EGP)', 'المبلغ (جنيه)')}<input name="amount" inputMode="decimal" required /></label>
                     </div>
-                    <label className="f">{t('Reason', 'السبب')}{' '}<small>{t('The assistant sees it', 'يراه المساعد')}</small><input name="note" maxLength={300} /><Ar>السبب يظهر للمساعد</Ar></label>
+                    <label className="f">{t('Reason', 'السبب')}{' '}<small>{t('The team member sees it', 'يراه عضو الفريق')}</small><input name="note" maxLength={300} /><Ar>السبب يظهر لعضو الفريق</Ar></label>
                   </ActForm>
                 </div>
               )}
@@ -192,8 +195,8 @@ export default async function Pay({ searchParams }) {
                           <td className="small">{cairo(l.created_at, lang)}</td>
                           <td><span className={`tag ${PLUS[l.kind] ? 'ok' : l.kind === 'payout' ? '' : 'bad'}`}>{(lang === 'ar' ? LABEL_AR : LABEL)[l.kind]}</span></td>
                           <td dir="ltr">{PLUS[l.kind] ? '+' : '−'} {fmtEGP(l.amount, lang)}</td>
-                          <td className="small">{l.chat_id && boss ? <Link href={`/staff/chats/${l.chat_id}`}>{l.note || t('Open chat', 'فتح المحادثة')}</Link> : l.note || ''}</td>
-                          {admin && <td>{['bonus', 'deduction'].includes(l.kind) && (
+                          <td className="small">{l.chat_id && boss ? <Link href={`/staff/chats/${l.chat_id}`}>{l.note || t('Open chat', 'فتح المحادثة')}</Link> : l.task_id && /^Task · /.test(l.note || '') ? `${t('Task', 'مهمة')} · ${l.note.slice(7)}` : l.note || ''}</td>
+                          {admin && <td>{['bonus', 'deduction'].includes(l.kind) && !l.task_id && (
                             <form action={deleteAdjustment}><input type="hidden" name="id" value={l.id} /><ConfirmButton msg={t('Delete this entry?', 'حذف هذا القيد؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>
                           )}</td>}
                         </tr>

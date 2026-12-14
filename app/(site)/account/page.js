@@ -8,6 +8,7 @@ import PhotoPicker from '@/components/PhotoPicker';
 import ProfileForm from './ProfileForm';
 import PushSetup from '@/components/PushSetup';
 import { getT } from '@/lib/lang';
+import { getFaculties } from '@/lib/faculties';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Profile' };
@@ -16,6 +17,7 @@ export default async function Account() {
   const { sb, user, profile } = await requireStudent();
   const paid = paymentsEnabled();
   const { lang, t } = await getT();
+  await getFaculties(); // names of added faculties for the labels below
   const [{ data: uni }, { data: subs }, { data: pays }] = await Promise.all([
     profile.university_id ? sb.from('universities').select('name, kind').eq('id', profile.university_id).single() : { data: null },
     paid ? sb.from('subscriptions').select('id, plan, starts_at, ends_at, subjects(id, name)').eq('student_id', user.id).order('ends_at', { ascending: false }) : { data: [] },

@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { requireStudent } from '@/lib/auth';
 import { setUniversity, setStudy } from '@/app/actions/student';
 import { getT } from '@/lib/lang';
-import { sortTracks, facultyLabel, yearLabel, FACULTIES, UNI_YEARS, SCHOOL_YEARS } from '@/lib/tracks';
+import { sortTracks, facultyLabel, yearLabel, UNI_YEARS, SCHOOL_YEARS } from '@/lib/tracks';
+import { activeFaculties, getFaculties } from '@/lib/faculties';
 import StudyPick from './StudyPick';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,8 @@ export default async function Universities({ searchParams }) {
   const { sb, profile } = await requireStudent();
   const sp = await searchParams;
   const { t } = await getT();
+  await getFaculties(); // names of added faculties for the labels below
+  const facs = await activeFaculties();
   const { data: all } = await sb.from('universities').select('id, name, short, kind, position').order('name');
   const list = sortTracks(all);
   const mine = list.find((u) => u.id === profile.university_id) || null;
@@ -98,7 +101,7 @@ export default async function Universities({ searchParams }) {
           <div style={{ maxWidth: 560 }}>
             <h2>{t('Your faculty and year', 'كليتك وفرقتك')}</h2>
             <form action={setStudy} className="panel" style={{ display: 'grid', gap: 10 }}>
-              <StudyPick faculties={FACULTIES} years={UNI_YEARS} faculty={profile.faculty || ''} year={profile.study_year || ''} />
+              <StudyPick faculties={facs.map(({ key, name_en, name_ar }) => ({ key, name_en, name_ar }))} years={UNI_YEARS} faculty={profile.faculty || ''} year={profile.study_year || ''} />
               <button className="btn">{t('Save', 'حفظ')}</button>
             </form>
           </div>

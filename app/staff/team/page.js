@@ -1,5 +1,8 @@
 import Link from 'next/link';
+import ActForm from '@/components/ActForm';
+import { makeCoAdmin, removeCoAdmin } from '@/app/actions/coadmin';
 import { getT } from '@/lib/lang';
+import { getFaculties } from '@/lib/faculties';
 import { requireAdminOrManager } from '@/lib/auth';
 import { savePermissions } from '@/app/actions/manage';
 import { fmtEGP } from '@/lib/util';
@@ -17,6 +20,7 @@ export const dynamic = 'force-dynamic';
 // The admin (and the admin team, read only): who is on the team, what each one works on, and how they work
 export default async function Team({ searchParams }) {
   const { lang, t } = await getT();
+  await getFaculties(); // names of added faculties for the labels below
   const { sb, profile } = await requireAdminOrManager();
   const admin = profile.role === 'admin';
   const sp = await searchParams;
@@ -59,6 +63,8 @@ export default async function Team({ searchParams }) {
     s.month++; if (new Date(r.created_at).getTime() >= weekAgo) s.week++; if (!s.last) s.last = r.created_at;
   });
   (ended || []).forEach((e) => { if (e.ended_by) (stat[e.ended_by] ??= { month: 0, week: 0, last: null }).ended = ((stat[e.ended_by].ended || 0) + 1); });
+  // the academy owner (main admin) manages the co-admins, who have the same powers as the admin
+  const { data: admins } = profile.is_owner ? await sb.from('profiles').select('id, full_name, email, is_owner').eq('role', 'admin').eq('is_test', false).is('removed_at', null).order('full_name') : { data: null };
   const edit = sp?.edit ? (staff || []).find((x) => x.id === sp.edit && x.role !== 'admin') : null;
   return (
     <div className="band"><div className="wrap two">
@@ -66,9 +72,33 @@ export default async function Team({ searchParams }) {
         {admin && <TeamForm subjects={subjects} accounts={accounts} edit={edit ? { ...edit, subjects: subjOf[edit.id] || [] } : null} />}
         {admin && edit && <p><Link href="/staff/team">{t('‹ Cancel editing', '‹ إلغاء التعديل')}</Link></p>}
         <p style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-          <Link className="btn sm" href="/staff/pay">{t('Assistant pay', 'مستحقات المساعدين')}</Link>
+          <Link className="btn sm" href="/staff/pay">{t('Team pay', 'مستحقات الفريق')}</Link>
+          {admin && <Link className="btn sm dark" href="/staff/work">{t('Tasks', 'المهام')}</Link>}
           <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/staff/review">{t('Chat review', 'مراجعة المحادثات')}</Link>
         </p>
+        {profile.is_owner && (
+          <div className="panel" style={{ marginTop: 16 }}>
+            <h3 style={{ marginTop: 0 }}>{t('Co-admins', 'المديرون المشاركون')}</h3>
+            <p className="small mut">{t('A co-admin has the same powers as you (team, tasks, students, courses, pay). Only you can add or remove co-admins, and no one can suspend or change your account.', 'المدير المشارك له نفس صلاحياتك (الفريق والمهام والطلاب والكورسات والمستحقات). أنت فقط من يضيف المديرين المشاركين أو يزيلهم، ولا يستطيع أحد إيقاف حسابك أو تغييره.')}</p>
+            {(admins || []).filter((a) => !a.is_owner).map((a) => (
+              <form key={a.id} action={removeCoAdmin} className="workrow" style={{ marginBottom: 8 }}>
+                <input type="hidden" name="id" value={a.id} />
+                <span><b>{a.full_name || a.email}</b> <span className="small mut" dir="ltr">{a.email}</span></span>
+                <span className="acts">
+                  <select name="role" defaultValue="manager" aria-label={t('Back to', 'يعود إلى')}>
+                    <option value="manager">{t('Back to admin assistant', 'يعود مساعدًا إداريًا')}</option>
+                    <option value="assistant">{t('Back to science assistant', 'يعود مساعدًا علميًا')}</option>
+                    <option value="teacher">{t('Back to teacher', 'يعود مدرسًا')}</option>
+                  </select>
+                  <ConfirmButton msg={t('Remove admin powers from this account?', 'إزالة صلاحيات المدير من هذا الحساب؟')}>{t('Remove co-admin', 'إزالة المدير المشارك')}</ConfirmButton>
+                </span>
+              </form>
+            ))}
+            <ActForm action={makeCoAdmin} submit={t('Make co-admin', 'تعيين مديرًا مشاركًا')}>
+              <label className="f">{t('Email of a team member', 'بريد عضو في الفريق')}<input name="email" type="email" required dir="ltr" maxLength={200} placeholder="name@gmail.com" /></label>
+            </ActForm>
+          </div>
+        )}
         <div className="panel" style={{ marginTop: 16 }}>
           <h3 style={{ marginTop: 0 }}>{t('Students awaiting a reply', 'طلاب بانتظار الرد')}</h3>
           {!waiting?.length ? <p className="mut">{t('No one is waiting.', 'لا يوجد أحد في الانتظار.')}</p> : (

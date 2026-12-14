@@ -3,9 +3,9 @@ import Ar from '@/components/Ar';
 import { useActionState, useState } from 'react';
 import { saveSubject } from '@/app/actions/staff';
 import { useT } from '@/components/LangCtx';
-import { trackName, facultyLabel, yearLabel, FACULTIES, levelsFor } from '@/lib/tracks';
+import { trackName, facultyLabel, yearLabel, BUILTIN_FACULTIES, levelsFor } from '@/lib/tracks';
 
-export default function SubjectForm({ unis, teachers, s, paid, track = '' }) {
+export default function SubjectForm({ unis, teachers, faculties, s, paid, track = '', faculty = '' }) {
   const t = useT();
   const [st, act, pending] = useActionState(saveSubject, null);
   const [mp, setMp] = useState(Number(s?.month_price ?? 0));
@@ -13,7 +13,7 @@ export default function SubjectForm({ unis, teachers, s, paid, track = '' }) {
   const [td, setTd] = useState(Number(s?.term_discount ?? 10));
   const term = Math.round(mp * tm * (1 - td / 100));
   const [uni, setUni] = useState(s?.university_id || track || (unis.length === 1 ? unis[0].id : ''));
-  const [fac, setFac] = useState(s?.faculty || '');
+  const [fac, setFac] = useState(s ? (s.faculty || '') : faculty);
   const kind = unis.find((u) => u.id === uni)?.kind || '';
   const levels = levelsFor(kind).filter((y) => y !== 'p' || !fac || fac === 'eng');
   return (
@@ -32,7 +32,8 @@ export default function SubjectForm({ unis, teachers, s, paid, track = '' }) {
             <label className="f">{t('Faculty', 'الكلية')}
               <select name="faculty" value={fac} onChange={(e) => setFac(e.target.value)}>
                 <option value="">{t('All faculties', 'كل الكليات')}</option>
-                {FACULTIES.map((f) => <option key={f} value={f}>{facultyLabel(f, t)}</option>)}
+                {(faculties?.length ? faculties : BUILTIN_FACULTIES).map((f) => <option key={f.key} value={f.key}>{facultyLabel(f.key, t, faculties)}</option>)}
+                {fac && !(faculties?.length ? faculties : BUILTIN_FACULTIES).some((f) => f.key === fac) && <option value={fac}>{facultyLabel(fac, t, faculties)}</option>}
               </select></label>
           )}
           <label className="f">{kind === 'uni' ? t('Year', 'الفرقة') : t('Grade', 'الصف')}

@@ -8,6 +8,7 @@ import { bunnyEmbedUrl, bunnyEnabled } from '@/lib/bunny';
 import { parseVideoUrl, embedUrl } from '@/lib/video';
 import { fmtT } from '@/lib/util';
 import Player from '@/components/Player';
+import FunWatch from '@/components/fun/FunWatch';
 import { getT } from '@/lib/lang';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ export default async function Watch({ params, searchParams }) {
   const { kind, id } = await params;
   const sp = await searchParams;
   if (!['lesson', 'solution', 'review', 'item'].includes(kind)) notFound();
-  const { user, profile } = await requireStudent();
+  const { sb, user, profile } = await requireStudent();
   const ad = supabaseAdmin();
   const { t: tr } = await getT();
 
@@ -61,13 +62,19 @@ export default async function Watch({ params, searchParams }) {
   if (!src) notFound();
   const canJump = !parsed || parsed.provider === 'youtube';
   const mark = profile.student_code || 'BoUdy Academy';
+  // the lesson's activities (questions, games, labs), only those the teacher shows; never the answers
+  const { data: fun } = kind === 'lesson' ? await sb.rpc('my_lesson_fun', { p_lesson: id }) : { data: null };
+  const acts = Array.isArray(fun) ? fun : [];
+  const player = { src, yt, start: t, title, mark, lessonId: kind === 'lesson' ? id : null };
 
   return (
     <div className="band">
       <div className="wrap">
         <Link className="back" href={`/subjects/${subjectId}`} style={{ color: 'var(--mut)' }}>{tr('‹ Back to course', '‹ العودة إلى الكورس')}</Link>
         <h2>{title}</h2>
-        <Player key={`${yt || src}-${t}`} src={src} yt={yt} start={t} title={title} mark={mark} lessonId={kind === 'lesson' ? id : null} />
+        {acts.length
+          ? <FunWatch key={`${yt || src}-${t}`} player={player} acts={acts} />
+          : <Player key={`${yt || src}-${t}`} {...player} />}
         {chapters.length > 0 && canJump && (
           <div className="panel" style={{ marginTop: 16 }}>
             <h3>{tr('Chapters', 'أجزاء الفيديو')}</h3>

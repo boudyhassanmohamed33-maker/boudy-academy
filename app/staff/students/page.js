@@ -10,7 +10,8 @@ import EmailAccess from './EmailAccess';
 import ConfirmButton from '@/components/Confirm';
 import Avatar from '@/components/Avatar';
 import { getT } from '@/lib/lang';
-import { trackName, sortTracks, inPackage, packageText, facultyLabel, yearLabel, FACULTIES, UNI_YEARS, SCHOOL_YEARS } from '@/lib/tracks';
+import { getFaculties } from '@/lib/faculties';
+import { trackName, sortTracks, inPackage, packageText, facultyLabel, yearLabel, UNI_YEARS, SCHOOL_YEARS } from '@/lib/tracks';
 
 // subject: locked (default) / may enter (lectures one by one) / every lecture
 const SEG_SUBJECT = [['', 'Locked', 'l', 'مغلق'], ['open', 'Open', 'o', 'مفتوح'], ['all', 'All lessons', 'o', 'كل الدروس']];
@@ -50,10 +51,11 @@ export default async function Students({ searchParams }) {
   const term = String(sp?.q || '').trim().replace(/[%,()]/g, '');
   const { data: trackList } = await sb.from('universities').select('id, name, short, kind, position').order('name');
   const tracks = sortTracks(trackList);
+  const facs = await getFaculties();
   const pickTrack = tracks.find((u) => u.id === sp?.track) || null;
   let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, student_code, is_test, universities(name, kind)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(60);
   if (pickTrack) q = q.eq('university_id', pickTrack.id);
-  if (['cs', 'science', 'eng'].includes(sp?.fac)) q = q.eq('faculty', sp.fac);
+  if (facs.some((f) => f.key === sp?.fac)) q = q.eq('faculty', sp.fac);
   if (/^(p|[1-4]|sec[1-3]|prep3)$/.test(sp?.year || '')) q = q.eq('study_year', sp.year);
   if (term) q = q.or(`full_name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%,student_code.ilike.%${term}%`);
   const { data: students } = await q;
@@ -104,7 +106,7 @@ export default async function Students({ searchParams }) {
           {(!pickTrack || pickTrack.kind === 'uni') && (
             <select name="fac" defaultValue={sp?.fac || ''} aria-label={t('Faculty', 'الكلية')}>
               <option value="">{t('All faculties', 'كل الكليات')}</option>
-              {FACULTIES.map((f) => <option key={f} value={f}>{facultyLabel(f, t)}</option>)}
+              {facs.map((f) => <option key={f.key} value={f.key}>{facultyLabel(f.key, t, facs)}</option>)}
             </select>
           )}
           <select name="year" defaultValue={sp?.year || ''} aria-label={t('Year', 'السنة')}>

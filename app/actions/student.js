@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireStudent } from '@/lib/auth';
+import { isFaculty } from '@/lib/faculties';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createIntention, paymobEnabled } from '@/lib/paymob';
 import { termPrice } from '@/lib/util';
@@ -32,7 +33,9 @@ export async function setStudy(fd) {
   const { sb, user, profile } = await requireStudent();
   const { data: u } = profile.university_id ? await sb.from('universities').select('kind').eq('id', profile.university_id).maybeSingle() : { data: null };
   if (u?.kind === 'uni') {
-    const faculty = ['cs', 'science', 'eng'].includes(fd.get('faculty')) ? String(fd.get('faculty')) : null;
+    // the faculty decides which courses the student sees, so once it is set only the academy changes it
+    const asked = String(fd.get('faculty') || '').slice(0, 20);
+    const faculty = profile.faculty || ((await isFaculty(asked)) ? asked : null);
     const y = String(fd.get('study_year') || '');
     const study_year = ['1', '2', '3', '4'].includes(y) || (y === 'p' && faculty === 'eng') ? y : null;
     await sb.from('profiles').update({ faculty, study_year }).eq('id', user.id);

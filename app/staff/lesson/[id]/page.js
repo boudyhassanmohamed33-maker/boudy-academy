@@ -17,13 +17,14 @@ export default async function EditLesson({ params, searchParams }) {
   const { sb } = await requireTeacher();
   const { data: lesson } = await sb.from('lessons').select('*, subjects(id, name, color, teacher_id, universities(name, kind))').eq('id', id).single();
   if (!lesson || !(await canManage(sb, lesson.subject_id))) notFound();
-  const [{ data: links }, { data: items }, { data: revs }, { data: exams }, { count: newSubs }, { count: allSubs }] = await Promise.all([
+  const [{ data: links }, { data: items }, { data: revs }, { data: exams }, { count: newSubs }, { count: allSubs }, { count: funN }] = await Promise.all([
     sb.from('lesson_videos').select('video_url, solution_url, pdf_url, solution_pdf_url').eq('lesson_id', id).maybeSingle(),
     sb.from('content_items').select('id, kind, title, file_path, position, content_item_links(url)').eq('lesson_id', id).order('position').order('created_at'),
     sb.from('reviews').select('id, kind, title').eq('lesson_id', id).order('position'),
     sb.from('exams').select('id, title, published').eq('lesson_id', id).order('created_at'),
     sb.from('lesson_submissions').select('id', { count: 'exact', head: true }).eq('lesson_id', id).eq('status', 'sent'),
     sb.from('lesson_submissions').select('id', { count: 'exact', head: true }).eq('lesson_id', id),
+    sb.from('fun_activities').select('id', { count: 'exact', head: true }).eq('lesson_id', id),
   ]);
   const list = (items || []).map((x) => ({ id: x.id, kind: x.kind, title: x.title, file_path: x.file_path, has_link: !!(x.content_item_links?.url || x.content_item_links?.[0]?.url) }));
   const school = ['school', 'prep'].includes(lesson.subjects?.universities?.kind);
@@ -52,6 +53,9 @@ export default async function EditLesson({ params, searchParams }) {
           <Slot label={t('Exams', 'الامتحانات')} count={exams?.length || 0}>
             {(exams || []).map((e) => <Link key={e.id} className="btn sm ghost" style={{ color: 'var(--ink)', borderWidth: 1 }} href={`/staff/exams/${e.id}`}>{e.title}{e.published ? '' : ` (${t('draft', 'مسودة')})`}</Link>)}
             <Link className="btn sm" href={`/staff/exams?subject=${lesson.subject_id}&lesson=${lesson.id}`}>{t('Add exam', 'إضافة امتحان')}</Link>
+          </Slot>
+          <Slot label={school ? t('Fun activities (English games, questions)', 'الأنشطة الممتعة (ألعاب إنجليزي وأسئلة)') : t('Fun activities (questions, labs)', 'الأنشطة الممتعة (أسئلة ومعامل تفاعلية)')} count={funN || 0}>
+            <Link className="btn sm" href={`/staff/lesson/${lesson.id}/fun`}>{t('Open', 'فتح')}</Link>
           </Slot>
           {school && <p className="small mut" style={{ margin: '8px 0 0' }}>{t('School students open the next lesson only after taking this lesson\'s exam.', 'طلاب المدارس لا يفتحون الدرس التالي إلا بعد أداء امتحان هذا الدرس.')}</p>}
           <div className="slotrow">

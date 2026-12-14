@@ -3,12 +3,14 @@ import { redirect } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
 import { myTeachingIds } from '@/lib/staff';
 import { getT } from '@/lib/lang';
+import { getFaculties } from '@/lib/faculties';
 import { initials, since } from '@/lib/util';
 import { trackName, sortTracks, courseScope } from '@/lib/tracks';
 import { togglePin } from '@/app/actions/pins';
 import Avatar from '@/components/Avatar';
 import ModeSwitch from '@/components/ModeSwitch';
 import PushSetup from '@/components/PushSetup';
+import FacultySwitch, { inFaculty } from '@/components/FacultySwitch';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'My teaching' };
@@ -22,6 +24,8 @@ export default async function TeachHome({ searchParams }) {
   const { sb, user, profile } = await requireStaff();
   if (profile.role !== 'admin') redirect('/staff');
   const { lang, t } = await getT();
+  const facs = await getFaculties();
+  const fac = facs.some((f) => f.key === sp?.fac) ? sp.fac : '';
   const ids = await myTeachingIds(sb, user);
   const in_ = ids.length ? ids : [NONE];
   const now = new Date().toISOString();
@@ -49,7 +53,7 @@ export default async function TeachHome({ searchParams }) {
   for (const o of ovs || []) if (o.state !== 'locked') put(o.student_id, o.subject_id);
   for (const s of subsNow || []) put(s.student_id, s.subject_id);
 
-  const list = subs || [];
+  const list = (subs || []).filter((s) => inFaculty(s, fac));
   const pinned = new Set((pins || []).map((p) => p.subject_id));
   const pinnedList = (pins || []).map((p) => list.find((s) => s.id === p.subject_id)).filter(Boolean);
   const count = {};
@@ -92,6 +96,8 @@ export default async function TeachHome({ searchParams }) {
         <Link href="/staff/lesson/new" className="add"><b>+</b><span>{t('New lesson', 'درس جديد')}</span></Link>
       </div>
 
+      <FacultySwitch t={t} facs={facs} current={fac} base="/staff/teach" params={{ track: track?.id || '' }} admin />
+
       <h3 style={{ marginTop: 22 }}>{t('Pinned courses', 'الكورسات المثبتة')}</h3>
       {pinnedList.length ? <div className="pinlist">{pinnedList.map(row)}</div>
         : <p className="mut small">{t('Pin the courses you are working on now to reach them quickly from here.', 'ثبّت الكورسات التي تعمل عليها الآن للوصول إليها بسرعة من هنا.')}</p>}
@@ -99,7 +105,7 @@ export default async function TeachHome({ searchParams }) {
       {track ? (
         <>
           <h3 style={{ marginTop: 22 }}>
-            <Link href="/staff/teach" className="mut" style={{ textDecoration: 'none' }}>{t('Universities', 'الجامعات')}</Link> ‹ {trackName(track, t)}
+            <Link href={fac ? `/staff/teach?fac=${fac}` : '/staff/teach'} className="mut" style={{ textDecoration: 'none' }}>{t('Universities', 'الجامعات')}</Link> ‹ {trackName(track, t)}
           </h3>
           {inTrack.length ? <div className="pinlist">{inTrack.map(row)}</div> : (
             <div className="empty"><h3>{t('No courses of yours here', 'لا توجد كورسات لك هنا')}</h3>
@@ -112,7 +118,7 @@ export default async function TeachHome({ searchParams }) {
           <h3 style={{ marginTop: 22 }}>{t('Universities', 'الجامعات')}</h3>
           <div className="tracklist" style={{ marginTop: 8 }}>
             {tracks.map((u) => (
-              <Link key={u.id} className="trackrow" href={`/staff/teach?track=${u.id}`}>
+              <Link key={u.id} className="trackrow" href={`/staff/teach?track=${u.id}${fac ? `&fac=${fac}` : ''}`}>
                 <b>{trackName(u, t)}</b>
                 <span className="mut small">{count[u.id] || 0} {t('courses', 'كورس')} ›</span>
               </Link>

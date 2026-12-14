@@ -1,131 +1,98 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
-import { setLessonLink } from '@/app/actions/manage';
-import ActForm from '@/components/ActForm';
 import { getT } from '@/lib/lang';
-import { trackName } from '@/lib/tracks';
-import { fmtEGP } from '@/lib/util';
+import { cairo, cairoDate, fmtEGP } from '@/lib/util';
+import TaskCard from './TaskCard';
+import SwitchedJobs from './Jobs';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'My tasks' };
 
-const NONE = '00000000-0000-0000-0000-000000000000';
-
-// An assistant's jobs that the admin switched on: lesson PDFs, homework solution videos, grading essays.
+// "My tasks" for every team member: the tasks the admin gave this person only, the finished ones with their
+// amounts and review, and what has been paid. An assistant's ongoing switched-on jobs stay below.
 export default async function MyTasks({ searchParams }) {
   const { lang, t } = await getT();
   const { sb, user, profile } = await requireStaff();
-  if (profile.role !== 'assistant') notFound();
+  if (!['assistant', 'manager', 'teacher', 'admin'].includes(profile.role)) notFound();
   const sp = await searchParams;
-  const { data: perms } = await sb.from('staff_permissions').select('can_upload_pdf, can_upload_video, can_grade').eq('staff_id', user.id).maybeSingle();
-  const pdf = !!perms?.can_upload_pdf, video = !!perms?.can_upload_video, grade = !!perms?.can_grade;
-  if (!pdf && !video && !grade) {
-    return <div className="band"><div className="wrap"><h2>{t('My tasks', 'مهامي')}</h2><div className="empty"><h3>{t('Nothing switched on yet', 'لم يتم تفعيل أي مهمة بعد')}</h3><p className="mut">{t('The admin turns on what you can do (lesson PDFs, solution videos, grading).', 'المدير هو من يفعّل المهام المتاحة لك (ملفات PDF للدروس، فيديوهات الحل، التصحيح).')}</p></div></div></div>;
-  }
-  const { data: mine } = await sb.from('staff_subjects').select('subject_id').eq('staff_id', user.id);
-  const ids = (mine || []).map((x) => x.subject_id);
-  const { data: subs } = await sb.from('subjects').select('id, name, universities(name, kind)').in('id', ids.length ? ids : [NONE]).order('name');
-  const pick = (subs || []).find((s) => s.id === sp?.subject) || subs?.[0];
-  const [{ data: lessons }, { data: links }] = pick && (pdf || video)
-    ? await Promise.all([
-      sb.from('lessons').select('id, position, title').eq('subject_id', pick.id).order('position'),
-      sb.from('lesson_videos').select('lesson_id, pdf_url, solution_url, solution_pdf_url, lessons!inner(subject_id)').eq('lessons.subject_id', pick.id),
-    ])
-    : [{ data: [] }, { data: [] }];
-  const cur = Object.fromEntries((links || []).map((l) => [l.lesson_id, l]));
-  const { data: ups } = (pdf || video)
-    ? await sb.from('assistant_uploads').select('id, field, status, bonus, note, created_at, decided_at, lessons(title), subjects(name)').eq('staff_id', user.id).order('created_at', { ascending: false }).limit(40)
-    : { data: [] };
-  const kindName = (f) => (f === 'video' ? t('Solution video', 'فيديو حل') : f === 'solpdf' ? t('Solution PDF', 'PDF حل') : t('Lecture PDF', 'PDF محاضرة'));
-  const day = (d) => new Date(d).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
-  const place = (s) => (trackName(s.universities, t) || '');
+  const [{ data: tasks }, { data: bal }, { data: payouts }] = await Promise.all([
+    sb.rpc('my_tasks'),
+    sb.rpc('staff_balance', { p_staff: user.id }),
+    sb.from('pay_ledger').select('id, amount, note, created_at').eq('staff_id', user.id).eq('kind', 'payout').order('created_at', { ascending: false }).limit(12),
+  ]);
+  const list = Array.isArray(tasks) ? tasks : [];
+  const now = Date.now();
+  const open = list.filter((x) => x.status === 'open' || x.status === 'returned');
+  const later = open.filter((x) => new Date(x.starts_at).getTime() > now);
+  const current = open.filter((x) => new Date(x.starts_at).getTime() <= now);
+  const finished = list.filter((x) => x.status === 'done' || x.status === 'approved');
+  const whenOf = (x) => {
+    if (!x.due_at) return null;
+    const late = new Date(x.due_at).getTime() < now;
+    return { late, text: late ? t(`Was due ${cairo(x.due_at, lang)}`, `كان موعدها ${cairo(x.due_at, lang)}`) : t(`Due ${cairo(x.due_at, lang)}`, `الموعد النهائي ${cairo(x.due_at, lang)}`) };
+  };
+  const balance = Number(bal || 0);
   return (
-    <div className="band"><div className="wrap" style={{ maxWidth: 'none' }}>
-      <h2>{t('My tasks', 'مهامي')}</h2>
-      <p className="small mut">
-        {t('Switched on for you:', 'المفعّل لك:')}{' '}{[pdf && t('lecture PDFs and solution PDFs', 'ملفات PDF للمحاضرات والحلول'), video && t('section and homework solution videos', 'فيديوهات حل السكشن والواجب'), grade && t('grading essays', 'تصحيح الإجابات المقالية')].filter(Boolean).join(lang === 'ar' ? '، ' : ', ')}.
-        {(pdf || video) && <>{' '}{t('Each new link you add goes to the admin for review, and he may write you a bonus for it.', 'كل رابط جديد تضيفه يراجعه المدير، وقد يكتب لك مكافأة عليه.')}</>}
-        {grade && <>{' '}{t('Essays to mark are in', 'الإجابات المقالية المطلوب تصحيحها في')}{' '}<Link href="/staff/exams">{t('Exams', 'الاختبارات')}</Link>.</>}
-      </p>
-      {!subs?.length ? <div className="empty"><h3>{t('No courses assigned', 'لا توجد كورسات مسندة')}</h3><p className="mut">{t('The admin adds you to a course from the Team page.', 'المدير يضيفك إلى كورس من صفحة الفريق.')}</p></div> : (
+    <div className="band"><div className="wrap" style={{ maxWidth: 860 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <h2 style={{ margin: 0 }}>{t('My tasks', 'مهامي')}</h2>
+        {profile.role === 'admin' && <Link className="btn sm dark" href="/staff/work">{t('Assign tasks', 'إسناد المهام')}</Link>}
+      </div>
+      <div className="minicounts" style={{ marginTop: 12 }}>
+        <span><b>{current.length}</b><span>{t('To do now', 'مطلوبة الآن')}</span></span>
+        <span><b>{finished.length}</b><span>{t('Finished', 'منجزة')}</span></span>
+        <span><b>{fmtEGP(Math.max(0, balance), lang)}</b><span>{t('Amount due to you', 'المستحق لك')}</span></span>
+      </div>
+
+      <h3 style={{ marginTop: 22 }}>{t('To do', 'المطلوب')}</h3>
+      {current.length ? <div className="tasklist">{current.map((x) => <TaskCard key={x.id} task={x} when={whenOf(x)} />)}</div>
+        : <p className="mut small">{t('No tasks right now. New tasks from the admin appear here, and only you see them.', 'لا توجد مهام الآن. المهام الجديدة من المدير تظهر هنا، ولا يراها غيرك.')}</p>}
+      {later.length > 0 && (
         <>
-          <div className="chips" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0 16px' }}>
-            {subs.map((s) => (
-              <Link key={s.id} href={`/staff/tasks?subject=${s.id}`} className={`btn sm ${s.id === pick?.id ? 'dark' : 'ghost'}`} style={s.id === pick?.id ? undefined : { color: 'var(--ink)' }}>{s.name} · {place(s)}</Link>
+          <h3 style={{ marginTop: 22 }}>{t('Coming up', 'مهام قادمة')}</h3>
+          <div className="tasklist">
+            {later.map((x) => (
+              <div className="taskcard soon" key={x.id}>
+                <b>{x.title}</b>
+                <span className="small mut">{t('Starts', 'تبدأ')} {cairo(x.starts_at, lang)}{x.due_at ? ` · ${t('ends', 'تنتهي')} ${cairo(x.due_at, lang)}` : ''}</span>
+              </div>
             ))}
           </div>
-          {(pdf || video) && (
-            <>
-              <div className="panel small" style={{ marginBottom: 14 }}>
-                {pdf && <p style={{ margin: '0 0 6px' }}><b>{t('Lecture or solution PDF:', 'ملف PDF للمحاضرة أو للحل:')}</b>{' '}{t('upload the file to Google Drive, set sharing to "Anyone with the link", then paste the link here.', 'ارفع الملف على Google Drive، واجعل المشاركة «أي شخص لديه الرابط»، ثم الصق الرابط هنا.')}</p>}
-                {video && <p style={{ margin: 0 }}><b>{t('Solution video:', 'فيديو الحل:')}</b>{' '}{t('upload it to YouTube as', 'ارفعه على يوتيوب كـ')}{' '}<b>{t('Unlisted', 'غير مدرج (Unlisted)')}</b>{' '}{t('(not Public, not Private), then paste the YouTube link here.', '(ليس عامًا ولا خاصًا)، ثم الصق رابط يوتيوب هنا.')}</p>}
-              </div>
-              {!lessons?.length ? <p className="mut">{t('This course has no lessons yet.', 'لا توجد دروس في هذا الكورس بعد.')}</p> : (
-                <div style={{ display: 'grid', gap: 12 }}>
-                  {lessons.map((l) => (
-                    <div className="panel" key={l.id}>
-                      <h3 style={{ margin: '0 0 8px' }}>{l.position}. {l.title}</h3>
-                      <div className="row2">
-                        {pdf && (
-                          <ActForm action={setLessonLink} submit={t('Save PDF link', 'حفظ رابط PDF')}>
-                            <input type="hidden" name="lesson_id" value={l.id} /><input type="hidden" name="field" value="pdf" />
-                            <label className="f">{t('Lecture PDF (Google Drive link)', 'PDF المحاضرة (رابط Google Drive)')}
-                              <input name="url" defaultValue={cur[l.id]?.pdf_url || ''} placeholder="https://drive.google.com/file/d/…" dir="ltr" maxLength={500} />
-                            </label>
-                          </ActForm>
-                        )}
-                        {pdf && (
-                          <ActForm action={setLessonLink} submit={t('Save solution PDF link', 'حفظ رابط PDF الحل')}>
-                            <input type="hidden" name="lesson_id" value={l.id} /><input type="hidden" name="field" value="solpdf" />
-                            <label className="f">{t('Solution PDF (Google Drive link)', 'PDF الحل (رابط Google Drive)')}
-                              <input name="url" defaultValue={cur[l.id]?.solution_pdf_url || ''} placeholder="https://drive.google.com/file/d/…" dir="ltr" maxLength={500} />
-                            </label>
-                          </ActForm>
-                        )}
-                        {video && (
-                          <ActForm action={setLessonLink} submit={t('Save video link', 'حفظ رابط الفيديو')}>
-                            <input type="hidden" name="lesson_id" value={l.id} /><input type="hidden" name="field" value="video" />
-                            <label className="f">{t('Section or homework solution video (YouTube, Unlisted)', 'فيديو حل السكشن أو الواجب (يوتيوب، غير مدرج)')}
-                              <input name="url" defaultValue={cur[l.id]?.solution_url || ''} placeholder="https://youtu.be/…" dir="ltr" maxLength={500} />
-                            </label>
-                          </ActForm>
-                        )}
-                      </div>
-                      <p className="small mut" style={{ margin: '6px 0 0' }}>{t('Leave a box empty and save to remove that link.', 'اترك الخانة فارغة واحفظ لحذف ذلك الرابط.')}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
         </>
       )}
-      {(pdf || video) && (
-        <div style={{ marginTop: 24 }}>
-          <h3>{t('My uploads and bonuses', 'ما رفعته والمكافآت')}</h3>
-          {!ups?.length ? <p className="mut small">{t('Nothing yet. Links you add above show here with the admin\'s review.', 'لا يوجد شيء بعد. الروابط التي تضيفها بالأعلى تظهر هنا مع مراجعة المدير.')}</p> : (
-            <div className="tablewrap"><table className="acct">
-              <thead><tr><th>{t('Date', 'التاريخ')}</th><th>{t('Course', 'الكورس')}</th><th>{t('Lecture', 'المحاضرة')}</th><th>{t('Type', 'النوع')}</th><th>{t('Review', 'المراجعة')}</th></tr></thead>
-              <tbody>
-                {ups.map((u) => (
-                  <tr key={u.id}>
-                    <td>{day(u.created_at)}</td>
-                    <td>{u.subjects?.name || ''}</td>
-                    <td>{u.lessons?.title || ''}</td>
-                    <td>{kindName(u.field)}</td>
-                    <td>
-                      {u.status === 'waiting' && <span className="tag">{t('Waiting for review', 'بانتظار المراجعة')}</span>}
-                      {u.status === 'rewarded' && <span className="tag ok"><b>{t('Bonus', 'مكافأة')} + {fmtEGP(u.bonus, lang)}</b></span>}
-                      {u.status === 'no_bonus' && <span className="tag">{t('Reviewed, no bonus', 'تمت المراجعة بدون مكافأة')}</span>}
-                      {u.note && <div className="small mut">{u.note}</div>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
-          )}
-        </div>
+
+      <h3 style={{ marginTop: 22 }}>{t('Finished tasks', 'المهام المنجزة')}</h3>
+      {!finished.length ? <p className="mut small">{t('Nothing finished yet.', 'لا توجد مهام منجزة بعد.')}</p> : (
+        <div className="tablewrap"><table className="acct">
+          <thead><tr><th>{t('Task', 'المهمة')}</th><th>{t('Finished', 'تاريخ الإنجاز')}</th><th>{t('Timing', 'الالتزام بالموعد')}</th><th>{t('Review', 'المراجعة')}</th><th>{t('Amount', 'المبلغ')}</th></tr></thead>
+          <tbody>
+            {finished.map((x) => (
+              <tr key={x.id}>
+                <td>{x.title}</td>
+                <td>{x.done_at ? cairo(x.done_at, lang) : ''}</td>
+                <td>{x.due_at ? (x.late ? <span className="tag bad">{t('Late', 'متأخرة')}</span> : <span className="tag ok">{t('On time', 'في الموعد')}</span>) : '—'}</td>
+                <td>{x.status === 'approved' ? <span className="tag ok">{t('Accepted', 'مقبولة')}</span> : <span className="tag">{t('Waiting for review', 'بانتظار المراجعة')}</span>}{x.review_note ? <div className="small mut">{x.review_note}</div> : null}</td>
+                <td><b>{Number(x.amount) > 0 ? fmtEGP(x.amount, lang) : '—'}</b></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
       )}
+
+      <h3 style={{ marginTop: 22 }}>{t('Payouts received', 'المبالغ المستلمة')}</h3>
+      {!payouts?.length ? <p className="mut small">{t('No payouts recorded yet.', 'لم تُسجل مبالغ مستلمة بعد.')}</p> : (
+        <div className="tablewrap"><table className="acct">
+          <thead><tr><th>{t('Date', 'التاريخ')}</th><th>{t('Amount received', 'المبلغ المستلم')}</th><th>{t('Note', 'ملاحظة')}</th></tr></thead>
+          <tbody>
+            {payouts.map((p) => (
+              <tr key={p.id}><td>{cairoDate(p.created_at, lang)}</td><td><b>{fmtEGP(p.amount, lang)}</b> <span className="tag ok">{t('Paid', 'تم الصرف')}</span></td><td>{p.note || ''}</td></tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+
+      {profile.role === 'assistant' && <SwitchedJobs sp={sp} />}
     </div></div>
   );
 }

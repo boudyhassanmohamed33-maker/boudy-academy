@@ -1,6 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { requireAdmin, requireAdminOrManager } from '@/lib/auth';
+import { isFaculty } from '@/lib/faculties';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,7 +26,7 @@ export async function setStudentPackage(_p, fd) {
   const { data: u } = UUID.test(uni) ? await sb.from('universities').select('id, kind').eq('id', uni).maybeSingle() : { data: null };
   if (!u) return { error: 'Choose a track.' };
   const fac = String(fd.get('faculty') || ''), y = String(fd.get('study_year') || '');
-  const faculty = u.kind === 'uni' && ['cs', 'science', 'eng'].includes(fac) ? fac : null;
+  const faculty = u.kind === 'uni' && (await isFaculty(fac)) ? fac : null;
   const study_year = u.kind === 'prep' ? 'prep3'
     : u.kind === 'school' ? (['sec1', 'sec2', 'sec3'].includes(y) ? y : null)
       : ['1', '2', '3', '4'].includes(y) || (y === 'p' && faculty === 'eng') ? y : null;

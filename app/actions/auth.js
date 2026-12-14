@@ -8,6 +8,7 @@ import { siteUrl as site } from '@/lib/site';
 import { LANG_COOKIE, normLang, pick } from '@/lib/i18n';
 import { homeFor } from '@/lib/roles';
 import { normPhone, okPhone, okEmail } from '@/lib/phone';
+import { isFaculty } from '@/lib/faculties';
 
 const langNow = async () => normLang((await cookies()).get(LANG_COOKIE)?.value);
 const SEC = { sec1: 'Grade 1', sec2: 'Grade 2', sec3: 'Grade 3' };
@@ -60,8 +61,9 @@ export async function signUp(_prev, fd) {
     const { data: u } = uni ? await ad.from('universities').select('id').eq('id', uni).eq('kind', 'uni').maybeSingle() : { data: null };
     if (!u) return bad('university_id', 'Please choose your university.', 'برجاء اختيار الجامعة.');
     university_id = u.id;
-    faculty = ['cs', 'science', 'eng'].includes(fd.get('faculty')) ? String(fd.get('faculty')) : '';
-    // faculty and year are optional; the preparatory year exists only in engineering
+    faculty = String(fd.get('faculty') || '').slice(0, 20);
+    if (!(await isFaculty(faculty))) return bad('faculty', 'Please choose your faculty.', 'برجاء اختيار الكلية.');
+    // the year is optional; the preparatory year exists only in engineering
     study_year = String(fd.get('study_year') || '');
     if (!(['1', '2', '3', '4'].includes(study_year) || (study_year === 'p' && faculty === 'eng'))) study_year = '';
   }
@@ -105,6 +107,10 @@ export async function signUp(_prev, fd) {
     const path = `${data.user.id}/${crypto.randomUUID()}.${photo.kind}`;
     const up = await ad.storage.from('avatars').upload(path, photo.buf, { contentType: photo.kind === 'png' ? 'image/png' : 'image/jpeg', upsert: false });
     if (!up.error) await ad.from('profiles').update({ avatar_path: path }).eq('id', data.user.id);
+  }
+  // a promo code for this new student (one set for their email / number, or a random one) - shown on their dashboard
+  if (data?.user?.id) {
+    try { await ad.rpc('offer_promo', { p_student: data.user.id }); } catch { /* a promo never stops a sign-up */ }
   }
   if (!data.session) return { ok: t('We have sent you an email. Please open it and follow the link to activate your account.', 'أرسلنا إليك رسالة على بريدك الإلكتروني، برجاء فتحها والضغط على الرابط لتفعيل حسابك.'), email };
   // the dashboard opens with the welcome celebration and the student code

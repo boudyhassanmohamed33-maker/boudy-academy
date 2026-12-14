@@ -8,7 +8,10 @@ import { missingDetails } from '@/lib/profile';
 import Icon from '@/components/Icon';
 import Ar from '@/components/Ar';
 import { getT } from '@/lib/lang';
+import { getFaculties } from '@/lib/faculties';
 import PushSetup from '@/components/PushSetup';
+import PromoCard from '@/components/PromoCard';
+import { firstWhatsApp } from '@/lib/support';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Dashboard' };
@@ -20,14 +23,18 @@ export default async function Dashboard() {
   if (isSales(profile)) redirect('/sales');
   if (!profile.university_id) redirect('/universities');
   const { lang, t } = await getT();
+  await getFaculties(); // names of added faculties for the labels below
   const now = new Date().toISOString();
-  const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }, { data: un }] = await Promise.all([
+  const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }, { data: un }, { data: promos0 }] = await Promise.all([
     sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
     sb.from('access_overrides').select('subject_id, state').eq('student_id', user.id).is('lesson_id', null),
     sb.from('subscriptions').select('subject_id').eq('student_id', user.id).lte('starts_at', now).gte('ends_at', now),
     sb.from('chats').select('id, title, status, waiting_since, last_message_at, subjects(name)').eq('student_id', user.id).order('last_message_at', { ascending: false }).limit(5),
     sb.rpc('my_unread'),
+    sb.rpc('my_promos'),
   ]);
+  const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable).slice(0, 3);
+  const wa = promos.length ? await firstWhatsApp(sb).catch(() => null) : null;
   const u = (Array.isArray(un) ? un[0] : un) || {};
   const unread = (Number(u.academy) || 0) + (Number(u.replies) || 0);
   const locked = new Set((ovs || []).filter((o) => o.state === 'locked').map((o) => o.subject_id));
@@ -49,6 +56,8 @@ export default async function Dashboard() {
         <div className="rule" />
       </section>
       <PushSetup compact />
+      <Link className="funlink" href="/fun">⭐ {t('Points & prizes: answer the games in your lessons and win prizes', 'النقاط والجوائز: أجب على الألعاب في دروسك واكسب الجوائز')} <Icon n="arrow" className="i flipx" /></Link>
+      {promos.length > 0 && <div className="promolist">{promos.map((p) => <PromoCard key={p.promo_id} p={p} wa={wa} code={profile.student_code} />)}</div>}
       {uni?.kind === 'uni' && (!profile.faculty || !profile.study_year) && (
         <p className="panel">{t('Choose your faculty and year so you see the right courses.', 'اختر كليتك وفرقتك لتظهر لك الكورسات المناسبة.')} <Link href="/universities?t=year">{t('Choose now', 'اختر الآن')}</Link></p>
       )}

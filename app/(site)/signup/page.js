@@ -7,6 +7,7 @@ import { Logo } from '@/components/Marks';
 import Icon from '@/components/Icon';
 import SignupForm from './SignupForm';
 import { sortTracks } from '@/lib/tracks';
+import { activeFaculties } from '@/lib/faculties';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Create an account' };
@@ -18,6 +19,7 @@ export default async function SignupPage({ searchParams }) {
   const { lang, t } = await getT();
   const sp = await searchParams;
   // university names only (visitors cannot read the table themselves)
+  const facs = await activeFaculties();
   const { data: unis } = await supabaseAdmin().from('universities').select('id, name, short, kind, position').eq('kind', 'uni').order('position').order('name');
   const cards = [
     ['video', t('Recorded lessons', 'شروحات مسجلة'), t('Watch any time, as often as you need.', 'شاهد في أي وقت وبالعدد الذي تحتاجه.')],
@@ -42,7 +44,7 @@ export default async function SignupPage({ searchParams }) {
         </section>
         <section className="panel sform">
           <h2>{t('Registration form', 'نموذج التسجيل')}</h2>
-          <SignupForm lang={lang} unis={sortTracks(unis)} startTrack={sp?.track} />
+          <SignupForm lang={lang} unis={sortTracks(unis)} facs={facs.map(({ key, name_en, name_ar }) => ({ key, name_en, name_ar }))} startTrack={sp?.track} />
         </section>
       </div>
     </div>

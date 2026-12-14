@@ -2,10 +2,10 @@
 import { useActionState, useState } from 'react';
 import { setStudentPackage } from '@/app/actions/signups';
 import { useT } from '@/components/LangCtx';
-import { trackName, facultyLabel, yearLabel, FACULTIES, UNI_YEARS, SCHOOL_YEARS } from '@/lib/tracks';
+import { trackName, facultyLabel, yearLabel, BUILTIN_FACULTIES, UNI_YEARS, SCHOOL_YEARS } from '@/lib/tracks';
 
 // the admin changes a student's package: track, faculty and year
-export default function PackageForm({ id, tracks, uni: u0, faculty: f0, year: y0 }) {
+export default function PackageForm({ id, tracks, faculties, uni: u0, faculty: f0, year: y0 }) {
   const t = useT();
   const [st, act, pending] = useActionState(setStudentPackage, null);
   const [uni, setUni] = useState(u0 || '');
@@ -24,7 +24,8 @@ export default function PackageForm({ id, tracks, uni: u0, faculty: f0, year: y0
         {kind === 'uni' && (
           <select name="faculty" value={fac} onChange={(e) => setFac(e.target.value)} aria-label={t('Faculty', 'الكلية')}>
             <option value="">{t('Faculty', 'الكلية')}</option>
-            {FACULTIES.map((f) => <option key={f} value={f}>{facultyLabel(f, t)}</option>)}
+            {(faculties?.length ? faculties : BUILTIN_FACULTIES).map((f) => <option key={f.key} value={f.key}>{facultyLabel(f.key, t, faculties)}</option>)}
+            {fac && !(faculties?.length ? faculties : BUILTIN_FACULTIES).some((f) => f.key === fac) && <option value={fac}>{facultyLabel(fac, t, faculties)}</option>}
           </select>
         )}
         {years.length > 0 && (
