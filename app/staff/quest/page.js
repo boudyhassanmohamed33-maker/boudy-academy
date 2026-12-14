@@ -1,0 +1,210 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { getMe } from '@/lib/auth';
+import { isTeacher, isAdmin } from '@/lib/roles';
+import { getT } from '@/lib/lang';
+import { scopeSubjects } from '@/lib/staff';
+import { trackName, sortTracks } from '@/lib/tracks';
+import { ACADEMY, worldOf, worldParam } from '@/lib/quest/world';
+import { THEMES, THEME_LABEL } from '@/lib/quest/engine';
+import { saveQuestion, deleteQuestion, importQuestions, saveQuestLevel, deleteQuestLevel, moveQuestLevel, saveQuestSettings } from '@/app/actions/quest';
+import ActForm from '@/components/ActForm';
+import ConfirmButton from '@/components/Confirm';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'BoUdy Quest' };
+
+const SHOW = 80;
+
+// BoUdy Quest for the team: the admin runs the academy world (and sets the points and the prize);
+// each teacher runs a world for each of his courses: its question bank, its hand-made levels and its top players.
+export default async function QuestAdmin({ searchParams }) {
+  const { t } = await getT();
+  const { sb, user, profile } = await getMe();
+  if (!user || !(isTeacher(profile) || isAdmin(profile))) notFound();
+  const admin = isAdmin(profile);
+  const sp = await searchParams;
+  const [{ data: subs }, { data: tracks0 }, { data: fs }, { data: top0 }] = await Promise.all([
+    scopeSubjects(sb.from('subjects').select('id, name, university_id').order('name').limit(1000), sb, user, profile),
+    sb.from('universities').select('id, name, short, kind, position').limit(200),
+    admin ? sb.from('fun_settings').select('quest_points, quest_prize, quest_prize_until').maybeSingle() : { data: null },
+    sb.rpc('quest_top'),
+  ]);
+  const tracks = sortTracks(tracks0 || []);
+  const tname = Object.fromEntries(tracks.map((u) => [u.id, trackName(u, t)]));
+  const worlds = [...(admin ? [{ id: ACADEMY, name: t('BoUdy Academy (all students)', 'أكاديمية BoUdy (كل الطلاب)') }] : []),
+    ...(subs || []).map((s) => ({ id: s.id, name: s.name, track: tname[s.university_id] }))];
+  const head = (
+    <>
+      <Link className="back" href="/staff" style={{ color: 'var(--mut)' }}>{t('‹ Dashboard', '‹ لوحة التحكم')}</Link>
+      <h2>{t('BoUdy Quest', 'تحدّي BoUdy')}</h2>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('A jump-and-climb game with no end. Question doors stop the student along the way; a wrong or late answer, a fall, fire or an enemy sends them back to level 1. Levels get longer and harder by themselves; you add the questions and, if you like, your own first levels.', 'لعبة قفز وتسلّق بلا نهاية. تظهر أبواب الأسئلة للطالب أثناء اللعب، والإجابة الخاطئة أو المتأخرة أو السقوط أو النار أو الأعداء تعيده إلى المستوى 1. المستويات تطول وتصعب تلقائيًا، وأنت تضيف الأسئلة، ويمكنك إضافة مستوياتك الأولى بنفسك.')}</p>
+    </>
+  );
+  if (!worlds.length) return <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>{head}<p className="panel mut">{t('You have no courses yet.', 'لا توجد لديك كورسات بعد.')}</p></div></div>;
+  const want = worldOf(sp?.w);
+  const cur = worlds.find((w) => w.id === want) || worlds[0];
+  const wq = worldParam(cur.id);
+  const academy = cur.id === ACADEMY;
+  const scope = (q) => (academy ? q.is('subject_id', null) : q.eq('subject_id', cur.id));
+  const [{ data: qs, count }, { data: levels }] = await Promise.all([
+    scope(sb.from('quest_questions').select('id, question, options, answer, explain, seconds, active, asked, right_n, university_id', { count: 'exact' }))
+      .order('created_at', { ascending: false }).limit(SHOW),
+    scope(sb.from('quest_levels').select('id, position, title, theme, difficulty, question_id, active')).order('position').order('created_at').order('id'),
+  ]);
+  const questions = qs || [];
+  const top = (Array.isArray(top0) ? top0 : []).filter((r) => r.world === cur.id);
+  const W = <input type="hidden" name="world" value={cur.id} />;
+  const TrackSel = ({ v }) => academy ? (
+    <label className="f">{t('For which students', 'لأي طلاب')}
+      <select name="track" defaultValue={v || ''}><option value="">{t('All tracks', 'كل المسارات')}</option>{tracks.map((u) => <option key={u.id} value={u.id}>{trackName(u, t)}</option>)}</select></label>
+  ) : null;
+  const QForm = ({ q }) => {
+    const opts = [...(q?.options || []), '', '', '', '', '', ''].slice(0, 6);
+    return (
+      <ActForm action={saveQuestion} submit={q ? t('Save', 'حفظ') : t('Add question', 'إضافة السؤال')}>
+        {W}{q && <input type="hidden" name="id" value={q.id} />}
+        <label className="f">{t('Question', 'السؤال')}<textarea name="question" required maxLength={600} rows={2} defaultValue={q?.question || ''} dir="auto" /></label>
+        <p className="small mut" style={{ margin: '4px 0' }}>{t('Choices (2 to 6). Tick the right one.', 'الاختيارات (من 2 إلى 6). حدّد الإجابة الصحيحة.')}</p>
+        <div className="qchoices">
+          {opts.map((o, i) => (
+            <label key={i} className="qchoice">
+              <input type="radio" name="answer" value={i} defaultChecked={q ? q.answer === i : i === 0} aria-label={t(`Choice ${i + 1} is right`, `الاختيار ${i + 1} صحيح`)} />
+              <input name={`opt${i}`} defaultValue={o} maxLength={300} required={i < 2} placeholder={t(`Choice ${i + 1}`, `الاختيار ${i + 1}`)} dir="auto" />
+            </label>
+          ))}
+        </div>
+        <div className="row2">
+          <label className="f">{t('Explanation after answering (optional)', 'الشرح بعد الإجابة (اختياري)')}<input name="explain" defaultValue={q?.explain || ''} maxLength={600} dir="auto" /></label>
+          <label className="f">{t('Time to answer (seconds)', 'وقت الإجابة (بالثواني)')}<input name="seconds" type="number" min="5" max="300" defaultValue={q?.seconds || 30} required dir="ltr" /></label>
+        </div>
+        <div className="row2">
+          <TrackSel v={q?.university_id} />
+          <label className="f">{t('Used in the game', 'مستخدم في اللعبة')}<select name="active" defaultValue={q && !q.active ? 'off' : 'on'}><option value="on">{t('Yes', 'نعم')}</option><option value="off">{t('No (hidden)', 'لا (مخفي)')}</option></select></label>
+        </div>
+      </ActForm>
+    );
+  };
+  return (
+    <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>
+      {head}
+
+      {admin && (
+        <details className="panel" open={!fs?.quest_prize}>
+          <summary><b>{t('Points and prize (all worlds)', 'النقاط والجائزة (كل العوالم)')}</b></summary>
+          <ActForm action={saveQuestSettings} submit={t('Save', 'حفظ')}>
+            <div className="row2">
+              <label className="f">{t('Points for each new level a student reaches', 'النقاط عن كل مستوى جديد يصل إليه الطالب')}<input name="quest_points" type="number" min="0" max="1000" defaultValue={fs?.quest_points ?? 10} dir="ltr" /></label>
+              <label className="f">{t('Prize end date (empty = no end)', 'تاريخ انتهاء الجائزة (فارغ = بلا نهاية)')}<input name="prize_until" type="date" defaultValue={fs?.quest_prize_until || ''} dir="ltr" /></label>
+            </div>
+            <label className="f">{t('Prize text shown to students (empty = no banner)', 'نص الجائزة الظاهر للطلاب (فارغ = بلا إعلان)')}
+              <input name="prize" maxLength={300} defaultValue={fs?.quest_prize || ''} dir="auto" placeholder={t('A big prize for the student who reaches the highest level this month!', 'جائزة كبيرة للطالب الذي يصل إلى أعلى مستوى هذا الشهر!')} /></label>
+            <p className="small mut" style={{ margin: '4px 0 0' }}>{t('Students see it above the game, with a line that it goes to whoever reaches the highest level in the ranking. The game has no end, so word the prize for the highest level, not for finishing.', 'يراه الطلاب أعلى اللعبة مع سطر يوضح أنها لمن يصل إلى أعلى مستوى في الترتيب. اللعبة بلا نهاية، لذلك اجعل الجائزة لأعلى مستوى وليس لإنهاء اللعبة.')}</p>
+          </ActForm>
+        </details>
+      )}
+
+      <nav className="qworlds" aria-label={t('Worlds', 'العوالم')}>
+        {worlds.map((w) => (
+          <Link key={w.id} href={`/staff/quest?w=${worldParam(w.id)}`} className={`tag ${w.id === cur.id ? 'or' : ''}`} aria-current={w.id === cur.id ? 'page' : undefined}>{w.name}{w.track ? ` · ${w.track}` : ''}</Link>
+        ))}
+      </nav>
+
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '10px 0' }}>
+        <h3 style={{ margin: 0 }}>{cur.name}</h3>
+        <Link className="btn sm ghost" href={`/staff/quest/try?w=${wq}`}>{t('Try the game', 'جرّب اللعبة')}</Link>
+      </div>
+      {!academy && (count || 0) === 0 && <p className="panel mut">{t('Students see this course\'s world only after you add at least one question.', 'يرى الطلاب عالم هذا الكورس بعد أن تضيف سؤالًا واحدًا على الأقل.')}</p>}
+
+      <h3>{t('Top players', 'أفضل اللاعبين')}</h3>
+      {!top.length ? <p className="panel mut">{t('No one has played yet.', 'لم يلعب أحد بعد.')}</p> : (
+        <div style={{ overflowX: 'auto' }}><table className="acct"><thead><tr>
+          <th>#</th><th>{t('Code', 'الكود')}</th><th>{t('Student', 'الطالب')}</th>{academy && <th>{t('Track', 'المسار')}</th>}<th>{t('Best level', 'أعلى مستوى')}</th><th>{t('Games', 'المحاولات')}</th>
+        </tr></thead><tbody>
+          {top.map((r, i) => (
+            <tr key={r.student_id}><td>{i + 1}</td><td><code dir="ltr">{r.code || '—'}</code></td><td><Link href={`/staff/students/${r.student_id}`}>{r.name || '—'}</Link></td>{academy && <td>{r.track || '—'}</td>}<td dir="ltr">{r.best}</td><td dir="ltr">{r.runs}</td></tr>
+          ))}
+        </tbody></table></div>
+      )}
+
+      <h3>{t('Question bank', 'بنك الأسئلة')} <span className="tag">{count || 0}</span></h3>
+      <details className="panel">
+        <summary><b>{t('Add one question', 'إضافة سؤال')}</b></summary>
+        <QForm />
+      </details>
+      <details className="panel">
+        <summary><b>{t('Add many questions (paste or file)', 'إضافة أسئلة كثيرة (لصق أو ملف)')}</b></summary>
+        <ActForm action={importQuestions} submit={t('Add the questions', 'إضافة الأسئلة')}>
+          {W}
+          <div className="qformat small">
+            <p style={{ margin: '0 0 4px' }}><b>{t('Text: ', 'نص: ')}</b>{t('one question per block, with an empty line between questions. First line = the question; then one choice per line; put * before the right choice. Optional: a line "= explanation" and a line "time: 45".', 'كل سؤال في مجموعة أسطر، وسطر فارغ بين كل سؤال والذي بعده. السطر الأول = السؤال، ثم كل اختيار في سطر، وضع * قبل الإجابة الصحيحة. اختياري: سطر «= الشرح» وسطر «الوقت: 45».')}</p>
+            <pre dir="auto">{t('What is the unit of force?\n- Joule\n* Newton\n- Watt\n= Force is measured in newtons.\ntime: 30', 'ما وحدة قياس القوة؟\n- جول\n* نيوتن\n- وات\n= القوة تقاس بالنيوتن.\nالوقت: 30')}</pre>
+            <p style={{ margin: '6px 0 4px' }}><b>{t('CSV / Excel: ', 'ملف CSV / إكسل: ')}</b>{t('save the sheet as CSV with these columns in order: question, right answer, wrong 1, wrong 2, wrong 3, wrong 4, explanation, seconds. Empty cells are fine; a header row is skipped.', 'احفظ الشيت بصيغة CSV بهذه الأعمدة بالترتيب: السؤال، الإجابة الصحيحة، خطأ 1، خطأ 2، خطأ 3، خطأ 4، الشرح، الثواني. الخانات الفارغة مقبولة، وصف العناوين يتم تخطيه.')}</p>
+          </div>
+          <label className="f">{t('Paste here', 'الصق هنا')}<textarea name="text" rows={6} dir="auto" /></label>
+          <div className="row2">
+            <label className="f">{t('Or choose a file (.txt or .csv, up to 2 MB)', 'أو اختر ملفًا (‎.txt أو ‎.csv، حتى 2 ميجابايت)')}<input name="file" type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
+            <label className="f">{t('Time for questions without a time (seconds)', 'الوقت للأسئلة التي ليس لها وقت (بالثواني)')}<input name="seconds" type="number" min="5" max="300" defaultValue={30} required dir="ltr" /></label>
+          </div>
+          <TrackSel />
+        </ActForm>
+      </details>
+      {questions.length > 0 && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          {count > questions.length && <p className="small mut" style={{ margin: 0 }}>{t(`Showing the newest ${questions.length} of ${count}.`, `يظهر أحدث ${questions.length} من ${count}.`)}</p>}
+          {questions.map((q) => (
+            <details className="panel" key={q.id} style={{ opacity: q.active ? 1 : 0.6 }}>
+              <summary>
+                <span dir="auto">{q.question}</span>{' '}
+                <span className="small mut">· ✓ <span dir="auto">{q.options?.[q.answer]}</span> · ⏱ <span dir="ltr">{q.seconds}s</span>
+                  {q.asked > 0 && <> · {t(`${q.right_n}/${q.asked} right`, `${q.right_n}/${q.asked} صحيحة`)}</>}
+                  {academy && q.university_id && <> · {tname[q.university_id] || ''}</>}
+                  {!q.active && <> · {t('hidden', 'مخفي')}</>}</span>
+              </summary>
+              <QForm q={q} />
+              <form action={deleteQuestion} style={{ marginTop: 6 }}>{W}<input type="hidden" name="id" value={q.id} />
+                <ConfirmButton msg={t('Delete this question?', 'حذف هذا السؤال؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>
+            </details>
+          ))}
+        </div>
+      )}
+
+      <h3>{t('Your own levels (optional)', 'مستوياتك الخاصة (اختياري)')}</h3>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('These come first, in this order. After them the game makes new levels by itself, each longer and harder than the last, with no end.', 'تأتي هذه المستويات أولًا بهذا الترتيب، وبعدها تصنع اللعبة مستويات جديدة تلقائيًا، كل مستوى أطول وأصعب من الذي قبله، بلا نهاية.')}</p>
+      {(levels || []).map((l, i) => (
+        <div className="panel" key={l.id}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+            <b>{t(`Level ${i + 1}`, `المستوى ${i + 1}`)}</b>
+            <form action={moveQuestLevel}>{W}<input type="hidden" name="id" value={l.id} /><input type="hidden" name="dir" value="up" /><button className="btn sm ghost" disabled={i === 0} aria-label={t('Move up', 'تحريك لأعلى')}>▲</button></form>
+            <form action={moveQuestLevel}>{W}<input type="hidden" name="id" value={l.id} /><input type="hidden" name="dir" value="down" /><button className="btn sm ghost" disabled={i === levels.length - 1} aria-label={t('Move down', 'تحريك لأسفل')}>▼</button></form>
+            <Link className="btn sm ghost" href={`/staff/quest/try?w=${wq}&n=${i + 1}`}>{t('Try', 'جرّب')}</Link>
+            <form action={deleteQuestLevel}>{W}<input type="hidden" name="id" value={l.id} /><ConfirmButton msg={t('Delete this level?', 'حذف هذا المستوى؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>
+          </div>
+          <LevelForm l={l} />
+        </div>
+      ))}
+      <details className="panel">
+        <summary><b>{t('Add a level', 'إضافة مستوى')}</b></summary>
+        <LevelForm />
+      </details>
+    </div></div>
+  );
+
+  function LevelForm({ l }) {
+    return (
+      <ActForm action={saveQuestLevel} submit={l ? t('Save', 'حفظ') : t('Add level', 'إضافة المستوى')}>
+        {W}{l && <input type="hidden" name="id" value={l.id} />}
+        <div className="row2">
+          <label className="f">{t('Level name', 'اسم المستوى')}<input name="title" required maxLength={80} defaultValue={l?.title || ''} dir="auto" /></label>
+          <label className="f">{t('Place', 'المكان')}<select name="theme" defaultValue={l?.theme || 'grass'}>{THEMES.map((k) => <option key={k} value={k}>{THEME_LABEL[k][0]} {t(THEME_LABEL[k][1], THEME_LABEL[k][2])}</option>)}</select></label>
+        </div>
+        <div className="row2">
+          <label className="f">{t('Difficulty (1 easy to 10 hardest)', 'الصعوبة (1 سهل إلى 10 الأصعب)')}<input name="difficulty" type="number" min="1" max="10" defaultValue={l?.difficulty || 1} required dir="ltr" /></label>
+          <label className="f">{t('First question of this level (optional)', 'أول سؤال في هذا المستوى (اختياري)')}
+            <select name="question_id" defaultValue={l?.question_id || ''}><option value="">{t('Random from the bank', 'عشوائي من البنك')}</option>
+              {questions.map((q) => <option key={q.id} value={q.id}>{String(q.question || "").slice(0, 70)}</option>)}</select></label>
+        </div>
+      </ActForm>
+    );
+  }
+}
