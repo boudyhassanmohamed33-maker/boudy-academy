@@ -44,7 +44,7 @@ export default async function Quest({ searchParams }) {
           <div>
             <b dir="auto">{prize.quest_prize}</b>
             <p className="small" style={{ margin: '2px 0 0' }}>
-              {t('For the student who reaches the highest level in the ranking below.', 'للطالب الذي يصل إلى أعلى مستوى في الترتيب بالأسفل.')}
+              {t('For the student with the highest score in the ranking below.', 'للطالب صاحب أعلى نتيجة في الترتيب بالأسفل.')}
               {prize.quest_prize_until ? <> {t('Until', 'حتى')} <span dir="ltr">{String(prize.quest_prize_until)}</span>.</> : null}
             </p>
           </div>
@@ -58,21 +58,22 @@ export default async function Quest({ searchParams }) {
         </nav>
       )}
       <p className="small mut" style={{ margin: '6px 0 10px' }}>
-        {nameOf(cur)} · {t(`Your best: level ${Number(cur.best) || 0}`, `أفضل مستوى لك: ${Number(cur.best) || 0}`)}
-        {pts > 0 && <> · {t(`+${pts} points for each new level you reach`, `+${pts} نقطة عن كل مستوى جديد تصل إليه`)}</>}
+        {nameOf(cur)} · {t(`Your best score: ${Number(cur.best_score) || 0} (level ${Number(cur.best) || 0})`, `أعلى نتيجة لك: ${Number(cur.best_score) || 0} (المستوى ${Number(cur.best) || 0})`)}
+        {pts > 0 && <> · {t(`+${pts} shop points the first time you answer each question right`, `+${pts} نقطة في المتجر أول مرة تجيب فيها عن كل سؤال صح`)}</>}
         {Number(cur.questions) === 0 && <> · {t('Questions will be added soon.', 'ستُضاف الأسئلة قريبًا.')}</>}
       </p>
-      <QuestPlay key={cur.world} world={cur.world} best0={Number(cur.best) || 0} />
+      <p className="small mut" style={{ margin: '0 0 10px' }}>{t('Your score comes from the questions: each right answer in time gives 10 points, up to 5 more for answering fast, and 1 more for each level above level 1.', 'نتيجتك من الأسئلة: كل إجابة صحيحة في الوقت = 10 نقاط، وحتى 5 زيادة للإجابة السريعة، ونقطة زيادة عن كل مستوى بعد المستوى الأول.')}</p>
+      <QuestPlay key={cur.world} world={cur.world} best0={Number(cur.best) || 0} bestScore0={Number(cur.best_score) || 0} />
 
-      <h3>{t('Ranking: highest level', 'الترتيب: أعلى مستوى')}</h3>
-      <p className="small mut" style={{ marginTop: 0 }}>{t('Every student who has played, by student code. Beat a higher level and your code moves up.', 'كل الطلاب الذين لعبوا، بكود الطالب. تخطَّ مستوى أعلى ليرتفع كودك في الترتيب.')}</p>
+      <h3>{t('Ranking: highest score', 'الترتيب: أعلى نتيجة')}</h3>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('Every student who has played, by student code. Beat a higher score and your code moves up.', 'كل الطلاب الذين لعبوا، بكود الطالب. حقّق نتيجة أعلى ليرتفع كودك في الترتيب.')}</p>
       {!board.length ? <p className="panel mut">{t('No one has played yet. Be the first!', 'لم يلعب أحد بعد. كن الأول!')}</p> : (
         <ol className="board qboard">
           {board.map((r) => (
             <li key={`${r.rank}-${r.label}`} className={r.me ? 'me' : ''}>
               <span className="rk">{Number(r.rank) <= 3 ? ['🥇', '🥈', '🥉'][Number(r.rank) - 1] : `#${r.rank}`}</span>
               <span dir="ltr">{r.label}{r.me ? ` (${t('you', 'أنت')})` : ''}</span>
-              <b dir="ltr">{t(`Level ${r.best}`, `المستوى ${r.best}`)}</b>
+              <span><b dir="ltr">{Number(r.score) || 0}</b> <small className="mut">{t(`· level ${r.best}`, `· المستوى ${r.best}`)}</small></span>
             </li>
           ))}
         </ol>

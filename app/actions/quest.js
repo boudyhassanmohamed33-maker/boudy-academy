@@ -6,7 +6,8 @@ import { canManage } from '@/lib/staff';
 import { isAdmin } from '@/lib/roles';
 import { ACADEMY, isWorld } from '@/lib/quest/world';
 import { THEMES } from '@/lib/quest/engine';
-import { parseBank } from '@/lib/quest/importText';
+import { parseBank, picKey } from '@/lib/quest/importText';
+import { signMany } from '@/lib/media';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const str = (fd, k, n = 300) => String(fd.get(k) ?? '').trim().slice(0, n);
@@ -34,11 +35,21 @@ async function call(fn, args) {
 }
 
 export async function questBegin(world) { return call('quest_begin', { p_world: world }); }
-export async function questDoor(world) { return call('quest_door', { p_world: world }); }
+// a picture question: a short signed link, made only for the question now on the student's screen
+export async function questDoor(world) {
+  const r = await call('quest_door', { p_world: world });
+  const img = r.data?.question?.img;
+  if (r.data?.question) {
+    delete r.data.question.img;
+    if (img) r.data.question.imgUrl = (await signMany('quest-media', [img], 900))[img] || null;
+  }
+  return r;
+}
 export async function questAnswer(world, question, pick) {
   if (!UUID.test(String(question))) return { error: 'bad' };
   const r = await call('quest_answer', { p_world: world, p_question: question, p_pick: Number.isInteger(pick) ? pick : null });
   if (r.data && !r.data.ok) revalidatePath('/quest');
+  if (r.data?.fun) revalidatePath('/fun');
   return r;
 }
 export async function questClear(world, level) {
@@ -62,16 +73,21 @@ async function worldFor(fd, key = 'world') {
   return (await canManage(sb, w)) ? { sb, world: w, subject: w } : null;
 }
 const back = () => revalidatePath('/staff/quest');
+const PIC = /^(academy|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i;
+// a picture must sit in this world's own folder (academy/ or <course id>/)
+const picOf = (w, v) => { const p = String(v || '').trim(); return PIC.test(p) && p.startsWith(`${w.subject || 'academy'}/`) ? p : null; };
+async function dropPics(sb, paths) { const l = paths.filter(Boolean); if (l.length) { try { await sb.storage.from('quest-media').remove(l); } catch { /* best effort */ } } }
 
-function readQuestion(fd, t) {
+function readQuestion(fd, t, w) {
   const question = str(fd, 'question', 600);
+  const image = picOf(w, fd.get('image'));
   const all = [0, 1, 2, 3, 4, 5].map((i) => str(fd, `opt${i}`, 300));
   const picked = int(fd.get('answer'), 0, 5, 0);
   const options = all.filter(Boolean);
-  if (question.length < 2 || options.length < 2) return { error: t('Write the question and at least two choices.', 'اكتب السؤال واختيارين على الأقل.') };
+  if ((question.length < 2 && !image) || options.length < 2) return { error: t('Write the question (or add its picture) and at least two choices.', 'اكتب السؤال (أو أضف صورته) واختيارين على الأقل.') };
   if (!all[picked]) return { error: t('The choice marked as right is empty.', 'الاختيار المحدد كإجابة صحيحة فارغ.') };
   if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return { error: t('Two choices are the same.', 'يوجد اختياران متطابقان.') };
-  return { row: { question, options, answer: all.slice(0, picked).filter(Boolean).length,
+  return { row: { question, image, options, answer: all.slice(0, picked).filter(Boolean).length,
     explain: str(fd, 'explain', 600) || null, seconds: int(fd.get('seconds'), 5, 300, 30), active: fd.get('active') !== 'off' } };
 }
 const trackOf = (fd) => { const u = String(fd.get('track') || ''); return UUID.test(u) ? u : null; };
@@ -80,14 +96,17 @@ export async function saveQuestion(_p, fd) {
   const { t } = await getT();
   const w = await worldFor(fd);
   if (!w) return { error: t('Not allowed.', 'غير مسموح.') };
-  const r = readQuestion(fd, t);
+  const r = readQuestion(fd, t, w);
   if (r.error) return r;
   const row = { ...r.row, subject_id: w.subject, university_id: w.subject ? null : trackOf(fd) };
   const id = String(fd.get('id') || '');
+  let old = null;
+  if (UUID.test(id)) ({ data: old } = await w.sb.from('quest_questions').select('image').eq('id', id).maybeSingle());
   const { error } = UUID.test(id)
     ? await w.sb.from('quest_questions').update(row).eq('id', id)
     : await w.sb.from('quest_questions').insert(row);
   if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
+  if (old?.image && old.image !== row.image) await dropPics(w.sb, [old.image]);
   back();
   return { ok: t('Saved.', 'تم الحفظ.') };
 }
@@ -96,7 +115,10 @@ export async function deleteQuestion(fd) {
   const w = await worldFor(fd);
   if (!w) return;
   const id = String(fd.get('id') || '');
-  if (UUID.test(id)) await w.sb.from('quest_questions').delete().eq('id', id);
+  if (UUID.test(id)) {
+    const { data } = await w.sb.from('quest_questions').delete().eq('id', id).select('image');
+    await dropPics(w.sb, (data || []).map((x) => x.image));
+  }
   back();
 }
 
@@ -119,7 +141,16 @@ export async function importQuestions(_p, fd) {
   if (items.length > 1000) return { error: t('Up to 1000 questions at a time.', 'حتى 1000 سؤال في المرة الواحدة.') };
   const seconds = int(fd.get('seconds'), 5, 300, 30);
   const track = w.subject ? null : trackOf(fd);
-  const rows = items.map((q) => ({ ...q, seconds: q.seconds || seconds, subject_id: w.subject, university_id: track, active: true }));
+  // pictures chosen with the import were already uploaded from the phone: { file name: stored path }
+  let pics = {};
+  try { const j = JSON.parse(String(fd.get('images') || '{}')); if (j && typeof j === 'object') pics = j; } catch { pics = {}; }
+  const picBy = Object.fromEntries(Object.entries(pics).map(([k, v]) => [picKey(k), picOf(w, v)]).filter(([, v]) => v));
+  const rows = [];
+  items.forEach((q, i) => {
+    const image = q.image ? picBy[q.image] : null;
+    if (q.image && !image) { errors.push(t(`question ${i + 1}: picture "${q.image}" was not chosen`, `السؤال ${i + 1}: لم يتم اختيار الصورة «${q.image}»`)); return; }
+    rows.push({ ...q, image, seconds: q.seconds || seconds, subject_id: w.subject, university_id: track, active: true });
+  });
   for (let i = 0; i < rows.length; i += 200) {
     const { error } = await w.sb.from('quest_questions').insert(rows.slice(i, i + 200));
     if (error) return { error: t(`Saved ${i} questions, then stopped: `, `تم حفظ ${i} سؤال ثم توقف الحفظ: `) + error.message };

@@ -11,6 +11,12 @@ const fmt = (ms) => {
 };
 
 // The exam itself: answers are kept on this device while answering, and handed in automatically at the end
+// With the anti-cheating option on, the question text and choices can't be selected, copied, cut, dragged or
+// opened in the right-click / long-press menu. Typing, pasting and selecting inside the answer boxes still work.
+const typing = (el) => !!el?.closest?.('input, textarea, select, [contenteditable="true"]');
+const stop = (ev) => { if (!typing(ev.target)) ev.preventDefault(); };
+const NOCOPY = { onCopy: stop, onCut: stop, onContextMenu: stop, onDragStart: stop };
+
 export default function TakeExam({ examId, attemptId, studentId, deadline, questions, guard, ended, lang = 'en' }) {
   const ar = lang === 'ar';
   const t = (en, a) => (ar ? a : en);
@@ -62,7 +68,7 @@ export default function TakeExam({ examId, attemptId, studentId, deadline, quest
       <input type="hidden" name="attempt_id" value={attemptId} />
       {left !== null && <span className={`timer ${left < 5 * 60e3 ? 'low' : ''}`} role="timer" aria-live="off">{t('Time left', 'الوقت المتبقي')} <span dir="ltr">{fmt(left)}</span></span>}
       {questions.map((q, i) => (
-        <div className="qcard" key={q.id}>
+        <div className={`qcard${guard ? ' nocopy' : ''}`} key={q.id} {...(guard ? NOCOPY : {})}>
           <span className="qnum">{t('Question', 'سؤال')} {i + 1} · {q.points} {ar ? 'درجة' : q.points === 1 ? 'mark' : 'marks'}</span>
           <QuestionText text={q.body} guard={guard} />
           {q.img && <img className="qimg" src={q.img} alt={t('Question picture', 'صورة السؤال')} />}

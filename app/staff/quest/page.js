@@ -9,6 +9,9 @@ import { ACADEMY, worldOf, worldParam } from '@/lib/quest/world';
 import { THEMES, THEME_LABEL } from '@/lib/quest/engine';
 import { saveQuestion, deleteQuestion, importQuestions, saveQuestLevel, deleteQuestLevel, moveQuestLevel, saveQuestSettings } from '@/app/actions/quest';
 import ActForm from '@/components/ActForm';
+import ImagePick from '@/components/ImagePick';
+import QuestPics from '@/components/quest/QuestPics';
+import { signMany } from '@/lib/media';
 import ConfirmButton from '@/components/Confirm';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +41,7 @@ export default async function QuestAdmin({ searchParams }) {
     <>
       <Link className="back" href="/staff" style={{ color: 'var(--mut)' }}>{t('‹ Dashboard', '‹ لوحة التحكم')}</Link>
       <h2>{t('BoUdy Quest', 'تحدّي BoUdy')}</h2>
-      <p className="small mut" style={{ marginTop: 0 }}>{t('A jump-and-climb game with no end. Question doors stop the student along the way; a wrong or late answer, a fall, fire or an enemy sends them back to level 1. Levels get longer and harder by themselves; you add the questions and, if you like, your own first levels.', 'لعبة قفز وتسلّق بلا نهاية. تظهر أبواب الأسئلة للطالب أثناء اللعب، والإجابة الخاطئة أو المتأخرة أو السقوط أو النار أو الأعداء تعيده إلى المستوى 1. المستويات تطول وتصعب تلقائيًا، وأنت تضيف الأسئلة، ويمكنك إضافة مستوياتك الأولى بنفسك.')}</p>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('A jump-and-climb game with no end. Question doors stop the student along the way; a wrong or late answer, a fall, fire or an enemy sends them back to level 1. The score comes from the questions: each right answer in time gives 10, up to 5 more for a fast answer and 1 more for each level above 1 (up to 10). Levels get longer and harder by themselves; you add the questions and, if you like, your own first levels.', 'لعبة قفز وتسلّق بلا نهاية. تظهر أبواب الأسئلة للطالب أثناء اللعب، والإجابة الخاطئة أو المتأخرة أو السقوط أو النار أو الأعداء تعيده إلى المستوى 1. النتيجة من الأسئلة: كل إجابة صحيحة في الوقت = 10، وحتى 5 زيادة للإجابة السريعة، و1 زيادة عن كل مستوى بعد الأول (حتى 10). المستويات تطول وتصعب تلقائيًا، وأنت تضيف الأسئلة، ويمكنك إضافة مستوياتك الأولى بنفسك.')}</p>
     </>
   );
   if (!worlds.length) return <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>{head}<p className="panel mut">{t('You have no courses yet.', 'لا توجد لديك كورسات بعد.')}</p></div></div>;
@@ -48,11 +51,13 @@ export default async function QuestAdmin({ searchParams }) {
   const academy = cur.id === ACADEMY;
   const scope = (q) => (academy ? q.is('subject_id', null) : q.eq('subject_id', cur.id));
   const [{ data: qs, count }, { data: levels }] = await Promise.all([
-    scope(sb.from('quest_questions').select('id, question, options, answer, explain, seconds, active, asked, right_n, university_id', { count: 'exact' }))
+    scope(sb.from('quest_questions').select('id, question, image, options, answer, explain, seconds, active, asked, right_n, university_id', { count: 'exact' }))
       .order('created_at', { ascending: false }).limit(SHOW),
     scope(sb.from('quest_levels').select('id, position, title, theme, difficulty, question_id, active')).order('position').order('created_at').order('id'),
   ]);
   const questions = qs || [];
+  const folder = academy ? 'academy' : cur.id;
+  const pics = await signMany('quest-media', questions.map((q) => q.image), 3600);
   const top = (Array.isArray(top0) ? top0 : []).filter((r) => r.world === cur.id);
   const W = <input type="hidden" name="world" value={cur.id} />;
   const TrackSel = ({ v }) => academy ? (
@@ -64,7 +69,8 @@ export default async function QuestAdmin({ searchParams }) {
     return (
       <ActForm action={saveQuestion} submit={q ? t('Save', 'حفظ') : t('Add question', 'إضافة السؤال')}>
         {W}{q && <input type="hidden" name="id" value={q.id} />}
-        <label className="f">{t('Question', 'السؤال')}<textarea name="question" required maxLength={600} rows={2} defaultValue={q?.question || ''} dir="auto" /></label>
+        <label className="f">{t('Question (text, a picture, or both)', 'السؤال (نص أو صورة أو الاثنان)')}<textarea name="question" maxLength={600} rows={2} defaultValue={q?.question || ''} dir="auto" /></label>
+        <ImagePick name="image" bucket="quest-media" prefix={folder} label={t('Question picture', 'صورة السؤال')} initialPath={q?.image || ''} initialUrl={(q?.image && pics[q.image]) || ''} />
         <p className="small mut" style={{ margin: '4px 0' }}>{t('Choices (2 to 6). Tick the right one.', 'الاختيارات (من 2 إلى 6). حدّد الإجابة الصحيحة.')}</p>
         <div className="qchoices">
           {opts.map((o, i) => (
@@ -94,12 +100,12 @@ export default async function QuestAdmin({ searchParams }) {
           <summary><b>{t('Points and prize (all worlds)', 'النقاط والجائزة (كل العوالم)')}</b></summary>
           <ActForm action={saveQuestSettings} submit={t('Save', 'حفظ')}>
             <div className="row2">
-              <label className="f">{t('Points for each new level a student reaches', 'النقاط عن كل مستوى جديد يصل إليه الطالب')}<input name="quest_points" type="number" min="0" max="1000" defaultValue={fs?.quest_points ?? 10} dir="ltr" /></label>
+              <label className="f">{t('Shop points for each question a student answers right (once per question)', 'نقاط المتجر عن كل سؤال يجيبه الطالب صح (مرة واحدة لكل سؤال)')}<input name="quest_points" type="number" min="0" max="1000" defaultValue={fs?.quest_points ?? 10} dir="ltr" /></label>
               <label className="f">{t('Prize end date (empty = no end)', 'تاريخ انتهاء الجائزة (فارغ = بلا نهاية)')}<input name="prize_until" type="date" defaultValue={fs?.quest_prize_until || ''} dir="ltr" /></label>
             </div>
             <label className="f">{t('Prize text shown to students (empty = no banner)', 'نص الجائزة الظاهر للطلاب (فارغ = بلا إعلان)')}
-              <input name="prize" maxLength={300} defaultValue={fs?.quest_prize || ''} dir="auto" placeholder={t('A big prize for the student who reaches the highest level this month!', 'جائزة كبيرة للطالب الذي يصل إلى أعلى مستوى هذا الشهر!')} /></label>
-            <p className="small mut" style={{ margin: '4px 0 0' }}>{t('Students see it above the game, with a line that it goes to whoever reaches the highest level in the ranking. The game has no end, so word the prize for the highest level, not for finishing.', 'يراه الطلاب أعلى اللعبة مع سطر يوضح أنها لمن يصل إلى أعلى مستوى في الترتيب. اللعبة بلا نهاية، لذلك اجعل الجائزة لأعلى مستوى وليس لإنهاء اللعبة.')}</p>
+              <input name="prize" maxLength={300} defaultValue={fs?.quest_prize || ''} dir="auto" placeholder={t('A big prize for the highest score this month!', 'جائزة كبيرة لصاحب أعلى نتيجة هذا الشهر!')} /></label>
+            <p className="small mut" style={{ margin: '4px 0 0' }}>{t('Students see it above the game, with a line that it goes to whoever has the highest score in the ranking. The game has no end, so word the prize for the highest score, not for finishing.', 'يراه الطلاب أعلى اللعبة مع سطر يوضح أنها لصاحب أعلى نتيجة في الترتيب. اللعبة بلا نهاية، لذلك اجعل الجائزة لأعلى نتيجة وليس لإنهاء اللعبة.')}</p>
           </ActForm>
         </details>
       )}
@@ -119,10 +125,10 @@ export default async function QuestAdmin({ searchParams }) {
       <h3>{t('Top players', 'أفضل اللاعبين')}</h3>
       {!top.length ? <p className="panel mut">{t('No one has played yet.', 'لم يلعب أحد بعد.')}</p> : (
         <div style={{ overflowX: 'auto' }}><table className="acct"><thead><tr>
-          <th>#</th><th>{t('Code', 'الكود')}</th><th>{t('Student', 'الطالب')}</th>{academy && <th>{t('Track', 'المسار')}</th>}<th>{t('Best level', 'أعلى مستوى')}</th><th>{t('Games', 'المحاولات')}</th>
+          <th>#</th><th>{t('Code', 'الكود')}</th><th>{t('Student', 'الطالب')}</th>{academy && <th>{t('Track', 'المسار')}</th>}<th>{t('Best score', 'أعلى نتيجة')}</th><th>{t('Best level', 'أعلى مستوى')}</th><th>{t('Games', 'المحاولات')}</th>
         </tr></thead><tbody>
           {top.map((r, i) => (
-            <tr key={r.student_id}><td>{i + 1}</td><td><code dir="ltr">{r.code || '—'}</code></td><td><Link href={`/staff/students/${r.student_id}`}>{r.name || '—'}</Link></td>{academy && <td>{r.track || '—'}</td>}<td dir="ltr">{r.best}</td><td dir="ltr">{r.runs}</td></tr>
+            <tr key={r.student_id}><td>{i + 1}</td><td><code dir="ltr">{r.code || '—'}</code></td><td><Link href={`/staff/students/${r.student_id}`}>{r.name || '—'}</Link></td>{academy && <td>{r.track || '—'}</td>}<td dir="ltr"><b>{r.score}</b></td><td dir="ltr">{r.best}</td><td dir="ltr">{r.runs}</td></tr>
           ))}
         </tbody></table></div>
       )}
@@ -137,15 +143,16 @@ export default async function QuestAdmin({ searchParams }) {
         <ActForm action={importQuestions} submit={t('Add the questions', 'إضافة الأسئلة')}>
           {W}
           <div className="qformat small">
-            <p style={{ margin: '0 0 4px' }}><b>{t('Text: ', 'نص: ')}</b>{t('one question per block, with an empty line between questions. First line = the question; then one choice per line; put * before the right choice. Optional: a line "= explanation" and a line "time: 45".', 'كل سؤال في مجموعة أسطر، وسطر فارغ بين كل سؤال والذي بعده. السطر الأول = السؤال، ثم كل اختيار في سطر، وضع * قبل الإجابة الصحيحة. اختياري: سطر «= الشرح» وسطر «الوقت: 45».')}</p>
-            <pre dir="auto">{t('What is the unit of force?\n- Joule\n* Newton\n- Watt\n= Force is measured in newtons.\ntime: 30', 'ما وحدة قياس القوة؟\n- جول\n* نيوتن\n- وات\n= القوة تقاس بالنيوتن.\nالوقت: 30')}</pre>
-            <p style={{ margin: '6px 0 4px' }}><b>{t('CSV / Excel: ', 'ملف CSV / إكسل: ')}</b>{t('save the sheet as CSV with these columns in order: question, right answer, wrong 1, wrong 2, wrong 3, wrong 4, explanation, seconds. Empty cells are fine; a header row is skipped.', 'احفظ الشيت بصيغة CSV بهذه الأعمدة بالترتيب: السؤال، الإجابة الصحيحة، خطأ 1، خطأ 2، خطأ 3، خطأ 4، الشرح، الثواني. الخانات الفارغة مقبولة، وصف العناوين يتم تخطيه.')}</p>
+            <p style={{ margin: '0 0 4px' }}><b>{t('Text: ', 'نص: ')}</b>{t('one question per block, with an empty line between questions. First line = the question; then one choice per line; put * before the right choice. Optional: a line "= explanation", a line "time: 45" and a line "picture: q1.jpg" for a picture you choose below (with a picture, the question text may be left out).', 'كل سؤال في مجموعة أسطر، وسطر فارغ بين كل سؤال والذي بعده. السطر الأول = السؤال، ثم كل اختيار في سطر، وضع * قبل الإجابة الصحيحة. اختياري: سطر «= الشرح» وسطر «الوقت: 45» وسطر «صورة: q1.jpg» لصورة تختارها بالأسفل (مع الصورة يمكن ترك نص السؤال).')}</p>
+            <pre dir="auto">{t('What is the unit of force?\n- Joule\n* Newton\n- Watt\n= Force is measured in newtons.\ntime: 30\n\npicture: circuit1.jpg\n* 5 ohm\n- 10 ohm', 'ما وحدة قياس القوة؟\n- جول\n* نيوتن\n- وات\n= القوة تقاس بالنيوتن.\nالوقت: 30\n\nصورة: circuit1.jpg\n* 5 أوم\n- 10 أوم')}</pre>
+            <p style={{ margin: '6px 0 4px' }}><b>{t('CSV / Excel: ', 'ملف CSV / إكسل: ')}</b>{t('save the sheet as CSV with these columns in order: question, right answer, wrong 1, wrong 2, wrong 3, wrong 4, explanation, seconds, picture file name. Empty cells are fine; a header row is skipped.', 'احفظ الشيت بصيغة CSV بهذه الأعمدة بالترتيب: السؤال، الإجابة الصحيحة، خطأ 1، خطأ 2، خطأ 3، خطأ 4، الشرح، الثواني، اسم ملف الصورة. الخانات الفارغة مقبولة، وصف العناوين يتم تخطيه.')}</p>
           </div>
           <label className="f">{t('Paste here', 'الصق هنا')}<textarea name="text" rows={6} dir="auto" /></label>
           <div className="row2">
             <label className="f">{t('Or choose a file (.txt or .csv, up to 2 MB)', 'أو اختر ملفًا (‎.txt أو ‎.csv، حتى 2 ميجابايت)')}<input name="file" type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
             <label className="f">{t('Time for questions without a time (seconds)', 'الوقت للأسئلة التي ليس لها وقت (بالثواني)')}<input name="seconds" type="number" min="5" max="300" defaultValue={30} required dir="ltr" /></label>
           </div>
+          <QuestPics folder={folder} />
           <TrackSel />
         </ActForm>
       </details>
@@ -155,7 +162,7 @@ export default async function QuestAdmin({ searchParams }) {
           {questions.map((q) => (
             <details className="panel" key={q.id} style={{ opacity: q.active ? 1 : 0.6 }}>
               <summary>
-                <span dir="auto">{q.question}</span>{' '}
+                {q.image && <span aria-label={t('Picture question', 'سؤال بصورة')}>🖼️ </span>}<span dir="auto">{q.question || t('(picture only)', '(صورة فقط)')}</span>{' '}
                 <span className="small mut">· ✓ <span dir="auto">{q.options?.[q.answer]}</span> · ⏱ <span dir="ltr">{q.seconds}s</span>
                   {q.asked > 0 && <> · {t(`${q.right_n}/${q.asked} right`, `${q.right_n}/${q.asked} صحيحة`)}</>}
                   {academy && q.university_id && <> · {tname[q.university_id] || ''}</>}
@@ -202,7 +209,7 @@ export default async function QuestAdmin({ searchParams }) {
           <label className="f">{t('Difficulty (1 easy to 10 hardest)', 'الصعوبة (1 سهل إلى 10 الأصعب)')}<input name="difficulty" type="number" min="1" max="10" defaultValue={l?.difficulty || 1} required dir="ltr" /></label>
           <label className="f">{t('First question of this level (optional)', 'أول سؤال في هذا المستوى (اختياري)')}
             <select name="question_id" defaultValue={l?.question_id || ''}><option value="">{t('Random from the bank', 'عشوائي من البنك')}</option>
-              {questions.map((q) => <option key={q.id} value={q.id}>{String(q.question || "").slice(0, 70)}</option>)}</select></label>
+              {questions.map((q) => <option key={q.id} value={q.id}>{(q.image ? '🖼️ ' : '') + (String(q.question || '').slice(0, 70) || t('Picture question', 'سؤال بصورة'))}</option>)}</select></label>
         </div>
       </ActForm>
     );
