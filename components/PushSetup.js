@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useT } from '@/components/LangCtx';
+import { focusNote } from '@/lib/pushHelp';
 import { alertState, enablePush, savePush, testPush, pushOn, pushSupported, isIos, isStandalone, academyTone } from '@/lib/alertClient';
 
 // Phone notifications card (students and team). It always says where this device stands:
@@ -89,6 +90,7 @@ export default function PushSetup({ compact = false }) {
         <b>{title}</b>
         <small>{text}</small>
         {testMsg && <small>{testMsg}</small>}
+        {on && <small>{focusNote(t)}</small>}
       </div>
       <div className="pacts">
         {!on && !iosNeedsApp && st !== 'unsupported' && st !== 'denied' && (

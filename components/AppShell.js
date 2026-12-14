@@ -10,6 +10,7 @@ import MobileMenu from './MobileMenu';
 import BottomTabs from './BottomTabs';
 import TestBanner from './TestBanner';
 import SideToggle from './SideToggle';
+import PushPrompt from './PushPrompt';
 
 const TABS = ['/dashboard', '/subjects', '/exams', '/ask', '/account'];
 
@@ -54,6 +55,7 @@ export default async function AppShell({ profile, items, home, sub, me = '/accou
           </Link>
         </div>
         <main>{children}</main>
+        <PushPrompt />
       </div>
       {tabs && <BottomTabs items={tabs} label={t('Main', 'القائمة الرئيسية')} />}
     </div>

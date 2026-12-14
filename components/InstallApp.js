@@ -6,6 +6,8 @@ const DONE = 'boudyInstalled';
 const SKIP = 'boudyInstallSkip';
 const get = (s, k) => { try { return s.getItem(k); } catch { return null; } };
 const set = (s, k, v) => { try { s.setItem(k, v); } catch {} };
+// tells the notifications card that this card is gone, so it may show next
+const closed = () => { try { window.dispatchEvent(new Event('ba-install-closed')); } catch {} };
 
 const ShareIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5v10h14V11h-1" /></svg>
@@ -39,7 +41,7 @@ export default function InstallApp() {
     const android = /Android/i.test(ua);
     if (!ios && !android) return; // computers: no banner
     const onPrompt = (e) => { e.preventDefault(); setEvt(e); };
-    const onInstalled = () => { set(localStorage, DONE, '1'); setKind(null); };
+    const onInstalled = () => { set(localStorage, DONE, '1'); setKind(null); closed(); };
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);
     if (ios) {
@@ -56,25 +58,25 @@ export default function InstallApp() {
   }, [kind]);
 
   if (!kind) return null;
-  const hide = () => { set(sessionStorage, SKIP, '1'); setKind(null); };
+  const hide = () => { set(sessionStorage, SKIP, '1'); setKind(null); closed(); };
   const install = async () => {
     if (!evt) return;
     evt.prompt();
     const r = await evt.userChoice.catch(() => null);
     setEvt(null);
-    if (r?.outcome === 'accepted') { set(localStorage, DONE, '1'); setKind(null); }
+    if (r?.outcome === 'accepted') { set(localStorage, DONE, '1'); setKind(null); closed(); }
   };
 
   const steps = kind === 'android'
     ? [
       { i: <DotsIcon />, txt: t('Tap the menu ⋮ at the top of Chrome', 'اضغط على القائمة ⋮ أعلى متصفح Chrome') },
-      { i: <PlusIcon />, txt: t('Choose “Install app” or “Add to Home screen”', 'اختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية"') },
+      { i: <PlusIcon />, txt: t('Choose “Install app” (or “Add to Home screen” and keep the name BoUdy Academy)', 'اختر "تثبيت التطبيق" (أو "إضافة إلى الشاشة الرئيسية" مع ترك الاسم BoUdy Academy كما هو)') },
       { i: <img src="/icons/icon-192.png" alt="" width="18" height="18" />, txt: t('Open BoUdy Academy from your home screen', 'افتح BoUdy Academy من الشاشة الرئيسية') },
     ]
     : [
       { i: <ShareIcon />, txt: t('Tap the Share button in Safari', 'اضغط زر المشاركة في Safari') },
       { i: <PlusIcon />, txt: t('Scroll and tap “Add to Home Screen”', 'مرّر واضغط "إضافة إلى الشاشة الرئيسية"') },
-      { i: <img src="/icons/icon-192.png" alt="" width="18" height="18" />, txt: t('Tap “Add”, then open it from your home screen', 'اضغط "إضافة" ثم افتحه من الشاشة الرئيسية') },
+      { i: <img src="/icons/icon-192.png" alt="" width="18" height="18" />, txt: t('Keep the name BoUdy Academy, tap “Add”, then open it from your home screen', 'اترك الاسم BoUdy Academy كما هو، واضغط "إضافة" ثم افتحه من الشاشة الرئيسية') },
     ];
 
   return (
