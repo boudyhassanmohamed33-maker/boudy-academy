@@ -87,8 +87,8 @@ export default async function Sales() {
                   <label className="f">{t('Code', 'الكود')}<input name="code" maxLength={16} required dir="ltr" placeholder="RAMADAN20" style={{ textTransform: 'uppercase' }} /></label>
                   <label className="f">{t('Discount', 'الخصم')}
                     <span style={{ display: 'flex', gap: 6 }}>
-                      <input name="value" type="number" min="1" step="1" required dir="ltr" style={{ flex: 1 }} />
-                      <select name="type" defaultValue="percent"><option value="percent">%</option><option value="amount">EGP</option></select>
+                      <input name="value" type="number" min="1" step="1" required dir="ltr" placeholder="20" style={{ flex: 1 }} />
+                      <select name="type" defaultValue="percent" style={{ width: 'auto', flex: 'none' }} aria-label={t('Discount type', 'نوع الخصم')}><option value="percent">%</option><option value="amount">EGP</option></select>
                     </span></label>
                 </div>
                 <div className="row2">

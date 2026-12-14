@@ -71,7 +71,7 @@ export default async function FunAdmin() {
               </ActForm>
               <ActForm action={decideRedeem} submit={t('Decline (points back)', 'رفض (إرجاع النقاط)')} btn="btn sm ghost" style={{ display: 'flex', gap: 6, alignItems: 'end' }}>
                 <input type="hidden" name="id" value={r.id} /><input type="hidden" name="ok" value="0" />
-                <input name="note" maxLength={300} placeholder={t('Reason (optional)', 'السبب (اختياري)')} />
+                <input name="note" maxLength={300} placeholder={t('Reason (optional)', 'السبب (اختياري)')} style={{ flex: 1 }} />
               </ActForm>
             </div>
           </div>

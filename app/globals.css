@@ -122,7 +122,7 @@ header.tch nav a.on{background:#ffffff1a;color:#ffb066}
 .panel{border:1px solid var(--line);border-radius:20px;padding:20px;background:var(--soft)}
 label.f{display:grid;gap:6px;font-weight:700;margin-bottom:14px}
 label.f small{font-weight:400;color:var(--mut)}
-input[type=text],input[type=password],input[type=number],input[type=email],input[type=tel],select,textarea{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:inherit;min-height:44px}
+input:not([type]),input[type=text],input[type=password],input[type=number],input[type=email],input[type=tel],input[type=url],input[type=search],input[type=date],input[type=time],input[type=datetime-local],input[type=month],select,textarea{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:inherit;min-height:44px}
 input[type=file]{width:100%;padding:8px;border:1px dashed var(--line);border-radius:12px;background:var(--bg)}
 textarea{min-height:90px;resize:vertical}
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
