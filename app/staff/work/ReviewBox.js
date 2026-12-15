@@ -4,8 +4,9 @@ import { reviewTask, moveTaskDue } from '@/app/actions/tasks';
 import DateTimePick from '@/components/DateTimePick';
 import { useT } from '@/components/LangCtx';
 
-// Accept a finished task, or send it back with what needs fixing
-export function ReviewBox({ id }) {
+// Accept a finished task, or send it back with what needs fixing.
+// needAmount: the task has no amount yet, so accepting asks for it (0 allowed) and adds it to the member's dues.
+export function ReviewBox({ id, needAmount = false }) {
   const t = useT();
   const [st, act, pending] = useActionState(reviewTask, null);
   const [back, setBack] = useState(false);
@@ -14,8 +15,13 @@ export function ReviewBox({ id }) {
     <form action={act} style={{ display: 'grid', gap: 6 }}>
       <input type="hidden" name="id" value={id} />
       {back && <textarea name="note" rows={2} maxLength={500} required placeholder={t('What needs fixing', 'المطلوب تعديله')} />}
+      {needAmount && !back && (
+        <label className="f" style={{ margin: 0 }}>{t('Amount for this task (EGP)', 'مبلغ المهمة (ج.م)')}
+          <input name="amount" type="number" min="0" max="100000" step="1" inputMode="numeric" required placeholder="0" style={{ maxWidth: 160 }} />
+          <span className="small mut">{t('Added to the member’s dues and shown to them when you accept. 0 = no amount.', 'يُضاف إلى مستحقات العضو ويظهر له عند القبول. 0 = بدون مبلغ.')}</span></label>
+      )}
       <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {!back && <button className="btn sm" name="ok" value="1" disabled={pending}>✓ {t('Accept', 'قبول')}</button>}
+        {!back && <button className="btn sm" name="ok" value="1" disabled={pending}>✓ {needAmount ? t('Accept and add the amount', 'قبول وإضافة المبلغ') : t('Accept', 'قبول')}</button>}
         {!back ? <button type="button" className="btn sm ghost" style={{ color: 'var(--ink)' }} onClick={() => setBack(true)}>{t('Send back', 'إعادة للتعديل')}</button>
           : <>
             <button className="btn sm" name="ok" value="0" disabled={pending}>{t('Send back', 'إعادة للتعديل')}</button>

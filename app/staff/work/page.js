@@ -21,7 +21,7 @@ export default async function Work({ searchParams }) {
   const { sb } = await requireAdmin();
   const sp = await searchParams;
   const who = UUID.test(String(sp?.who || '')) ? sp.who : '';
-  let q = sb.from('staff_tasks').select('id, assignee, title, details, proof, lesson_id, lesson_field, grant_kind, starts_at, due_at, amount, status, proof_url, proof_path, proof_name, done_at, late, review_note, reviewed_at, created_at, lessons(title, subjects(name))')
+  let q = sb.from('staff_tasks').select('id, assignee, title, details, proof, lesson_id, lesson_field, grant_kind, starts_at, due_at, amount, amount_pending, status, proof_url, proof_path, proof_name, done_at, late, review_note, reviewed_at, created_at, lessons(title, subjects(name))')
     .order('created_at', { ascending: false }).limit(300);
   if (who) q = q.eq('assignee', who);
   const [{ data: team }, { data: subs }, { data: tasks }] = await Promise.all([
@@ -50,7 +50,8 @@ export default async function Work({ searchParams }) {
       <div className="top">
         <span><b>{x.title}</b><br /><span className="small mut"><Link href={`/staff/work?who=${x.assignee}`}>{nameOf(x)}</Link> · {roleLabel(personOf(x), lang)}</span></span>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {Number(x.amount) > 0 && <span className="tag or">{fmtEGP(x.amount, lang)}</span>}
+          {x.amount_pending ? (x.status === 'done' && <span className="tag bad">{t('Amount to set', 'يحتاج تحديد المبلغ')}</span>)
+            : Number(x.amount) > 0 && <span className="tag or">{fmtEGP(x.amount, lang)}</span>}
           {x.grant_kind === 'signups' && <span className="tag">{t('Following sign-ups', 'متابعة التسجيلات')}</span>}
         </span>
       </div>
@@ -62,7 +63,7 @@ export default async function Work({ searchParams }) {
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 1000 }}>
       <h2>{t('Tasks', 'المهام')}</h2>
-      <p className="small mut" style={{ marginTop: 0 }}>{t('Each task shows only to the person you give it to. They see the amount only after finishing, and it is added to their dues in Team pay.', 'كل مهمة تظهر لعضو الفريق المكلّف بها فقط، ولا يرى المبلغ إلا بعد الإنجاز، ويُضاف إلى مستحقاته في مستحقات الفريق.')}</p>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('Each task shows only to the person you give it to. When they finish it, you set its amount as you accept it. Only then is it added to their dues in Team pay and shown to them.', 'كل مهمة تظهر لعضو الفريق المكلّف بها فقط. بعد إنجازها تحدد مبلغها عند قبولها، وعندها فقط يُضاف إلى مستحقاته في مستحقات الفريق ويظهر له.')}</p>
       <WorkForm team={(team || []).map(({ id, full_name, email, role }) => ({ id, full_name, email, role }))} courses={ordered} who={who} />
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 22 }}>
@@ -82,7 +83,7 @@ export default async function Work({ searchParams }) {
                 {x.due_at ? (x.late ? <span className="tag bad">{t('Late', 'متأخرة')}</span> : <span className="tag ok">{t('On time', 'في الموعد')}</span>) : null}
                 {proofLink(x) && <> · {proofLink(x)}</>}
               </span>
-              <ReviewBox id={x.id} />
+              <ReviewBox id={x.id} needAmount={!!x.amount_pending} />
             </div>
           )))}
         </div>

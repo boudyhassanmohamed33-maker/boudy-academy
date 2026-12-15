@@ -4,7 +4,8 @@ import { createTask } from '@/app/actions/tasks';
 import DateTimePick from '@/components/DateTimePick';
 import { useT } from '@/components/LangCtx';
 
-// The admin's "New task" form: who, what, how it is handed in, from / until when and the amount.
+// The admin's "New task" form: who, what, how it is handed in and from / until when.
+// The amount is set later, when the admin accepts the finished task.
 export default function WorkForm({ team, courses, who = '' }) {
   const t = useT();
   const [st, act, pending] = useActionState(createTask, null);
@@ -73,9 +74,7 @@ export default function WorkForm({ team, courses, who = '' }) {
         <label className="f">{t('Starts (empty = now)', 'البداية (فارغ = الآن)')}<DateTimePick name="starts_at" /></label>
         <label className="f">{kind === 'signups' ? t('Ends', 'النهاية') : t('Due (optional)', 'الموعد النهائي (اختياري)')}<DateTimePick name="due_at" /></label>
       </div>
-      <label className="f" style={{ maxWidth: 260 }}>{t('Amount for this task (EGP)', 'مبلغ المهمة (ج.م)')}
-        <input name="amount" type="number" min="0" max="100000" step="1" defaultValue="0" inputMode="numeric" />
-        <span className="small mut">{t('The team member sees it only after finishing the task; it is added to their dues.', 'لا يظهر لعضو الفريق إلا بعد إنجاز المهمة، ويُضاف إلى مستحقاته.')}</span></label>
+      <p className="small mut" style={{ margin: 0 }}>{t('You set the amount after the task is done, when you accept it.', 'تحدد مبلغ المهمة بعد إنجازها، عند قبولها.')}</p>
       {st?.error && <p className="err" role="alert" style={{ margin: 0 }}>{st.error}</p>}
       {st?.ok && <p className="okmsg" role="status" style={{ margin: 0 }}>{st.ok}</p>}
       <button className="btn" disabled={pending}>{pending ? t('Saving…', 'جارٍ الحفظ…') : t('Assign task', 'إسناد المهمة')}</button>

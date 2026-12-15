@@ -12,7 +12,8 @@ const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 
 const refresh = () => { revalidatePath('/staff/work'); revalidatePath('/staff/tasks'); revalidatePath('/staff/pay'); };
 
-// The admin gives one team member a task: what to do, how to hand it in, from when / until when, and its amount.
+// The admin gives one team member a task: what to do, how to hand it in, from when / until when.
+// Its amount is set later, after the task is done (task_set_amount), and only then added to the person's dues.
 export async function createTask(_p, fd) {
   const { sb, user } = await requireAdmin();
   const { t } = await getT();
@@ -26,12 +27,10 @@ export async function createTask(_p, fd) {
   const startsTxt = str(fd, 'starts_at', 20), dueTxt = str(fd, 'due_at', 20);
   const starts = startsTxt ? cairoToISO(startsTxt) : new Date().toISOString();
   const due = dueTxt ? cairoToISO(dueTxt) : null;
-  const amount = Math.round(Number(fd.get('amount') || 0) * 100) / 100;
   if (!UUID.test(assignee)) return { error: t('Choose who does the task.', 'اختر عضو الفريق المكلّف بالمهمة.') };
   if (title.length < 2) return { error: t('Write the task title.', 'اكتب عنوان المهمة.') };
   if (!starts || (dueTxt && !due)) return { error: t('Check the dates.', 'راجع التواريخ.') };
   if (due && new Date(due) <= new Date(starts)) return { error: t('The end must be after the start.', 'يجب أن يكون الموعد النهائي بعد البداية.') };
-  if (!Number.isFinite(amount) || amount < 0 || amount > 100000) return { error: t('Check the amount.', 'راجع المبلغ.') };
   const { data: who } = await sb.from('profiles').select('id, role, full_name, blocked, removed_at').eq('id', assignee).maybeSingle();
   if (!who || who.blocked || who.removed_at || !['teacher', 'assistant', 'manager', 'admin'].includes(who.role)) {
     return { error: t('This person is not an active team member.', 'هذا الشخص ليس عضوًا نشطًا في الفريق.') };
@@ -49,7 +48,7 @@ export async function createTask(_p, fd) {
   }
   const { data, error } = await sb.from('staff_tasks').insert({
     assignee, title, details: details || null, proof: grant ? 'none' : proof, lesson_id, lesson_field, grant_kind: grant,
-    starts_at: starts, due_at: due, amount, created_by: user.id,
+    starts_at: starts, due_at: due, amount: 0, amount_pending: true, created_by: user.id,
   }).select('id').single();
   if (error) return { error: t('Could not save the task: ', 'تعذر حفظ المهمة: ') + error.message };
   after(() => pushTo([assignee], { title: 'مهمة جديدة · New task', body: title.slice(0, 140), url: '/staff/tasks', tag: `task-${data.id}` }));
@@ -102,7 +101,8 @@ export async function finishTask(id, url, path, name) {
   return { ok: true, amount: Number(data || 0) };
 }
 
-// the admin accepts the work, or sends it back with a note (its amount comes back off the balance)
+// the admin accepts the work (setting its amount first if it has none yet; 0 is allowed),
+// or sends it back with a note (an amount already added comes back off the balance)
 export async function reviewTask(_p, fd) {
   const { sb } = await requireAdmin();
   const { t } = await getT();
@@ -111,9 +111,19 @@ export async function reviewTask(_p, fd) {
   const note = str(fd, 'note', 500);
   if (!UUID.test(id)) return { error: t('Unknown task.', 'مهمة غير معروفة.') };
   if (!ok && !note) return { error: t('Write what needs fixing.', 'اكتب المطلوب تعديله.') };
-  const { data: tk } = await sb.from('staff_tasks').select('assignee, title').eq('id', id).maybeSingle();
+  const { data: tk } = await sb.from('staff_tasks').select('assignee, title, amount_pending').eq('id', id).maybeSingle();
+  let added = 0;
+  if (ok && tk?.amount_pending) {
+    const raw = str(fd, 'amount', 12).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    const amount = Math.round(Number(raw) * 100) / 100;
+    if (raw === '' || !Number.isFinite(amount) || amount < 0 || amount > 100000) return { error: t('Write the amount for this task (0 or more).', 'اكتب مبلغ المهمة (0 أو أكثر).') };
+    const { error: e1 } = await sb.rpc('task_set_amount', { p_id: id, p_amount: amount });
+    if (e1 && !String(e1.message || '').includes('already set')) return { error: t('Could not save the amount.', 'تعذر حفظ المبلغ.') };
+    if (!e1) added = amount;
+  }
   const { error } = await sb.rpc('task_review', { p_id: id, p_ok: ok, p_note: note || null });
   if (error) return { error: t('Could not save the review.', 'تعذر حفظ المراجعة.') };
+  if (tk && added > 0) after(() => pushTo([tk.assignee], { title: 'أُضيف مبلغ مهمة · Task amount added', body: `${String(tk.title || '').slice(0, 120)} · ${added} ج.م`, url: '/staff/tasks', tag: `task-${id}` }));
   if (tk && !ok) after(() => pushTo([tk.assignee], { title: 'مهمة تحتاج تعديل · Task sent back', body: String(tk.title || '').slice(0, 140), url: '/staff/tasks', tag: `task-${id}` }));
   refresh();
   return { ok: ok ? t('Accepted.', 'تم القبول.') : t('Sent back for fixing.', 'أُعيدت للتعديل.') };

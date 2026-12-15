@@ -1521,3 +1521,9 @@ body:has(.install) .pushask{display:none}
 .qguard{display:contents}
 .qguard .acx-t{color:#a9bdd0;border-bottom-color:rgba(255,255,255,.2);text-align:center;max-width:560px;margin-inline:auto}
 .qq .qbody{white-space:pre-wrap;unicode-bidi:plaintext}
+
+/* round 25: manual deduction box on a team member's pay card */
+.dedbox{margin-top:10px}
+.dedbox>summary{list-style:none;display:inline-flex;cursor:pointer;color:var(--bad,#c62828)!important;border-color:currentColor}
+.dedbox>summary::-webkit-details-marker{display:none}
+.dedbox[open]>summary{margin-bottom:8px}
