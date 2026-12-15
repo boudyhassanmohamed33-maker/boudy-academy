@@ -160,7 +160,7 @@ export async function savePrize(_p, fd) {
   const cost = int(fd.get('cost'), 0, 1000000, 0);
   const stockRaw = String(fd.get('stock') ?? '').trim();
   if (title.length < 2) return { error: t('Write the prize name.', 'اكتب اسم الجائزة.') };
-  if (cost < 1) return { error: t('Write the price in points.', 'اكتب السعر بالنقاط.') };
+  if (cost < 1) return { error: t('Write the price in streaks.', 'اكتب السعر بالاستريكات.') };
   const row = { title, details: str(fd, 'details', 500) || null, cost, stock: stockRaw === '' ? null : int(stockRaw, 0, 100000, 0), active: fd.get('active') !== 'off' };
   const id = String(fd.get('id') || '');
   const { error } = UUID.test(id) ? await sb.from('fun_prizes').update(row).eq('id', id) : await sb.from('fun_prizes').insert(row);
@@ -185,7 +185,7 @@ export async function decideRedeem(_p, fd) {
   const { error } = await sb.rpc('fun_decide', { p_id: String(fd.get('id') || ''), p_ok: ok, p_note: str(fd, 'note', 300) });
   if (error) return { error: t('Could not save.', 'تعذر الحفظ.') };
   revalidatePath('/staff/fun');
-  return { ok: ok ? t('Marked as given.', 'تم تسجيل التسليم.') : t('Declined; the points went back to the student.', 'تم الرفض، وعادت النقاط إلى الطالب.') };
+  return { ok: ok ? t('Marked as given.', 'تم تسجيل التسليم.') : t('Declined; the streaks went back to the student.', 'تم الرفض، وعادت الاستريكات إلى الطالب.') };
 }
 
 // ---------- the admin: per-track switch and the points rules ----------
@@ -226,7 +226,7 @@ export async function redeemPrize(_p, fd) {
   const { error } = await sb.rpc('fun_redeem', { p_prize: String(fd.get('id') || '') });
   if (error) {
     const m = String(error.message || '');
-    return { error: m.includes('enough') ? t('You do not have enough points for this prize yet.', 'نقاطك لا تكفي لهذه الجائزة بعد.') : m.includes('sold') ? t('This prize has run out.', 'نفدت هذه الجائزة.') : t('Could not send the request.', 'تعذر إرسال الطلب.') };
+    return { error: m.includes('enough') ? t('You do not have enough streaks for this prize yet.', 'استريكاتك لا تكفي لهذه الجائزة بعد.') : m.includes('sold') ? t('This prize has run out.', 'نفدت هذه الجائزة.') : t('Could not send the request.', 'تعذر إرسال الطلب.') };
   }
   revalidatePath('/fun');
   return { ok: t('Request sent! Your teacher will hand you the prize.', 'تم إرسال الطلب! سيسلمك المدرس الجائزة.') };

@@ -7,7 +7,7 @@ import { redeemPrize } from '@/app/actions/fun';
 import ActForm from '@/components/ActForm';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Points & prizes' };
+export const metadata = { title: 'Streaks & prizes' };
 
 // The student's points, streak, badges, the weekly ranking of their courses and the prize shop.
 export default async function Fun() {
@@ -29,14 +29,14 @@ export default async function Fun() {
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <Link className="back" href="/dashboard" style={{ color: 'var(--mut)' }}>{t('‹ Home', '‹ الرئيسية')}</Link>
-      <h2>{t('Points & prizes', 'النقاط والجوائز')}</h2>
+      <h2>{t('Streaks & prizes', 'الاستريكات والجوائز')}</h2>
       <div className="funstats">
-        <div><b>{Number(me.total) || 0}</b><span>{t('Points won', 'نقاط مكتسبة')}</span></div>
+        <div><b>🔥 {Number(me.total) || 0}</b><span>{t('Streaks won', 'استريكات مكتسبة')}</span></div>
         <div><b>{Number(me.week) || 0}</b><span>{t('This week', 'هذا الأسبوع')}</span></div>
-        <div><b>🔥 {Number(me.streak) || 0}</b><span>{t('Days in a row', 'أيام متتالية')}</span></div>
+        <div><b>📅 {Number(me.streak) || 0}</b><span>{t('Days in a row', 'أيام متتالية')}</span></div>
         <div><b>{Number(me.correct) || 0}</b><span>{t('Right answers', 'إجابات صحيحة')}</span></div>
       </div>
-      <p className="small mut">{t('Win points by answering the questions and games in your lessons (right from the first try), by watching lessons and by handing in homework. Come back every day to keep your streak.', 'اكسب النقاط بالإجابة على الأسئلة والألعاب في دروسك (صحيحة من أول مرة)، وبمشاهدة الدروس وتسليم الواجبات. ادخل كل يوم لتحافظ على أيامك المتتالية.')}</p>
+      <p className="small mut">{t('Win streaks by answering the questions and games in your lessons (right from the first try), by watching lessons, handing in homework, passing exams, the BoUdy Quest game, duels and inviting friends. Each teacher sets how many. Come back every day to keep your days in a row.', 'اكسب الاستريكات بالإجابة على الأسئلة والألعاب في دروسك (صحيحة من أول مرة)، وبمشاهدة الدروس وتسليم الواجبات، والنجاح في الامتحانات، ولعبة تحدّي BoUdy، والتحديات، ودعوة أصحابك. كل مدرس يحدد العدد. ادخل كل يوم لتحافظ على أيامك المتتالية.')}</p>
 
       <h3>{t('Badges', 'الشارات')}</h3>
       <div className="badges">
@@ -62,9 +62,9 @@ export default async function Fun() {
 
       <h3>{t('Prize shop', 'متجر الجوائز')}</h3>
       {(wallets || []).length > 0 && (
-        <p className="small">{t('Your points with each teacher:', 'نقاطك مع كل مدرس:')} {(wallets || []).map((w) => <span key={w.teacher_id} className="tag" style={{ marginInlineEnd: 6 }}>{w.teacher_name || t('Teacher', 'المدرس')}: <b dir="ltr">{w.balance}</b></span>)}</p>
+        <p className="small">{t('Your streaks with each teacher:', 'استريكاتك مع كل مدرس:')} {(wallets || []).map((w) => <span key={w.teacher_id} className="tag" style={{ marginInlineEnd: 6 }}>{w.teacher_name || t('Teacher', 'المدرس')}: <b dir="ltr">{w.balance}</b></span>)}</p>
       )}
-      {!prizes.length && <p className="panel mut">{t('Your teachers have not added prizes yet. Keep collecting points!', 'لم يضف مدرسوك جوائز بعد. استمر في جمع النقاط!')}</p>}
+      {!prizes.length && <p className="panel mut">{t('Your teachers have not added prizes yet. Keep collecting streaks!', 'لم يضف مدرسوك جوائز بعد. استمر في جمع الاستريكات!')}</p>}
       <div className="prizes">
         {prizes.map((p) => {
           const can = Number(p.balance) >= p.cost;
@@ -73,12 +73,12 @@ export default async function Fun() {
               <div className="prizetop"><span aria-hidden="true">🎁</span><b>{p.title}</b></div>
               {p.details ? <p className="small" style={{ margin: '4px 0' }}>{p.details}</p> : null}
               <p className="small mut" style={{ margin: '4px 0' }}>{p.teacher_name}{p.stock !== null ? ` · ${t(`${p.stock} left`, `متبقٍ ${p.stock}`)}` : ''}</p>
-              <div className="prizecost">⭐ {p.cost} <span className="small mut">/ {t('you have', 'معك')} {Number(p.balance) || 0}</span></div>
+              <div className="prizecost">🔥 {p.cost} <span className="small mut">/ {t('you have', 'معك')} {Number(p.balance) || 0}</span></div>
               {can ? (
-                <ActForm action={redeemPrize} submit={t('Get it', 'احصل عليها')} confirm={t(`Use ${p.cost} points for "${p.title}"?`, `استخدام ${p.cost} نقطة للحصول على «${p.title}»؟`)}>
+                <ActForm action={redeemPrize} submit={t('Get it', 'احصل عليها')} confirm={t(`Use ${p.cost} streaks for "${p.title}"?`, `استخدام ${p.cost} استريك للحصول على «${p.title}»؟`)}>
                   <input type="hidden" name="id" value={p.id} />
                 </ActForm>
-              ) : <p className="small mut" style={{ margin: 0 }}>{t(`${p.cost - (Number(p.balance) || 0)} more points`, `باقي ${p.cost - (Number(p.balance) || 0)} نقطة`)}</p>}
+              ) : <p className="small mut" style={{ margin: 0 }}>{t(`${p.cost - (Number(p.balance) || 0)} more streaks`, `باقي ${p.cost - (Number(p.balance) || 0)} استريك`)}</p>}
             </div>
           );
         })}
@@ -89,8 +89,8 @@ export default async function Fun() {
           <h3>{t('My prize requests', 'طلبات جوائزي')}</h3>
           <table className="acct"><tbody>
             {mine.map((r) => (
-              <tr key={r.id}><td>{r.prize_title}</td><td dir="ltr">⭐ {r.cost}</td>
-                <td><span className={`tag ${r.status === 'approved' ? 'ok' : r.status === 'declined' ? 'bad' : 'or'}`}>{r.status === 'approved' ? t('Received', 'تم الاستلام') : r.status === 'declined' ? t('Declined, points returned', 'مرفوض وعادت النقاط') : t('Waiting for your teacher', 'في انتظار المدرس')}</span>{r.note ? ` ${r.note}` : ''}</td>
+              <tr key={r.id}><td>{r.prize_title}</td><td dir="ltr">🔥 {r.cost}</td>
+                <td><span className={`tag ${r.status === 'approved' ? 'ok' : r.status === 'declined' ? 'bad' : 'or'}`}>{r.status === 'approved' ? t('Received', 'تم الاستلام') : r.status === 'declined' ? t('Declined, streaks returned', 'مرفوض وعادت الاستريكات') : t('Waiting for your teacher', 'في انتظار المدرس')}</span>{r.note ? ` ${r.note}` : ''}</td>
                 <td className="small mut">{cairo(r.created_at, lang)}</td></tr>
             ))}
           </tbody></table>

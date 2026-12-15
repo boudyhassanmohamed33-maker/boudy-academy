@@ -4,7 +4,8 @@ import { makeCoAdmin, removeCoAdmin } from '@/app/actions/coadmin';
 import { getT } from '@/lib/lang';
 import { getFaculties } from '@/lib/faculties';
 import { requireAdminOrManager } from '@/lib/auth';
-import { savePermissions } from '@/app/actions/manage';
+import { savePermissions, saveManagerPerms, resetManagerLessons } from '@/app/actions/manage';
+import { MGR_PERMS, mgrOn } from '@/lib/mgr';
 import { fmtEGP } from '@/lib/util';
 import { setStaffActive, removeStaff } from '@/app/actions/staff';
 import { staffName, roleLabel } from '@/lib/roles';
@@ -29,7 +30,7 @@ export default async function Team({ searchParams }) {
   const monthAgo = new Date(Date.now() - 30 * 864e5).toISOString();
   const weekAgo = Date.now() - 7 * 864e5;
   const now = new Date(Date.now() + 6e4).toISOString();
-  const [{ data: staff }, { data: subs }, { data: links }, { data: replies }, { data: waiting }, { data: ended }, { data: contacts }, { data: perms }, { data: s7 }, { data: s30 }, { data: ledger }] = await Promise.all([
+  const [{ data: staff }, { data: subs }, { data: links }, { data: replies }, { data: waiting }, { data: ended }, { data: contacts }, { data: perms }, { data: mperms }, { data: s7 }, { data: s30 }, { data: ledger }] = await Promise.all([
     sb.from('profiles').select('id, full_name, email, phone, student_code, role, staff_track, blocked, avatar_path, is_test').in('role', ['teacher', 'assistant', 'admin', 'manager', 'sales']).is('removed_at', null).order('role').order('full_name'),
     sb.from('subjects').select('id, name, level, faculty, published, university_id, universities(id, name, kind, position)').order('name'),
     sb.from('staff_subjects').select('staff_id, subject_id'),
@@ -38,11 +39,13 @@ export default async function Team({ searchParams }) {
     sb.from('chats').select('ended_by').eq('status', 'ended').gte('ended_at', monthAgo).limit(5000),
     sb.from('team_contacts').select('id, name, job, phone, note').order('name'),
     sb.from('staff_permissions').select('staff_id, can_upload_pdf, can_grade, can_upload_video, session_price'),
+    sb.from('manager_perms').select('staff_id, perms'),
     sb.rpc('staff_stats', { p_from: new Date(weekAgo).toISOString(), p_to: now }),
     sb.rpc('staff_stats', { p_from: monthAgo, p_to: now }),
     sb.from('pay_ledger').select('staff_id, kind, amount').limit(20000),
   ]);
   const permOf = Object.fromEntries((perms || []).map((p) => [p.staff_id, p]));
+  const mpOf = Object.fromEntries((mperms || []).map((p) => [p.staff_id, p.perms]));
   const st7 = Object.fromEntries((s7 || []).map((x) => [x.staff_id, x]));
   const st30 = Object.fromEntries((s30 || []).map((x) => [x.staff_id, x]));
   const bal = {};
@@ -168,6 +171,26 @@ export default async function Team({ searchParams }) {
                 ) : (
                   <span className="small mut">{t('Tasks:', 'المهام:')} {[permOf[m.id]?.can_upload_pdf && t('PDFs', 'ملفات PDF'), permOf[m.id]?.can_grade && t('grading', 'التصحيح'), permOf[m.id]?.can_upload_video && t('solution videos', 'فيديوهات الحل')].filter(Boolean).join('، ') || t('chats only', 'المحادثات فقط')}</span>
                 ))}
+                {m.role === 'manager' && admin && (
+                  <details className="mgrperms">
+                    <summary className="small"><b>{t('What this admin assistant can open', 'ما يستطيع هذا المساعد الإداري فتحه')}</b> · {MGR_PERMS.filter((p) => mgrOn(mpOf[m.id], p.key)).length}/{MGR_PERMS.length}</summary>
+                    <form action={saveManagerPerms} className="perms">
+                      <input type="hidden" name="staff_id" value={m.id} />
+                      <span className="small mut">{t('What you switch off disappears from their menu and its pages close. The last two are your own powers and start off.', 'ما تغلقه يختفي من قائمته وتُغلق صفحاته. آخر بندين من صلاحياتك أنت ويبدآن مغلقين.')}</span>
+                      {MGR_PERMS.map((p) => (
+                        <label key={p.key}><input type="checkbox" name={`p_${p.key}`} defaultChecked={mgrOn(mpOf[m.id], p.key)} />{' '}{t(p.en, p.ar)}</label>
+                      ))}
+                      <button className="btn sm">{t('Save switches', 'حفظ الصلاحيات')}</button>
+                    </form>
+                    {mgrOn(mpOf[m.id], 'lesson_view') && (
+                      <form action={resetManagerLessons} style={{ marginTop: 6 }}>
+                        <input type="hidden" name="staff_id" value={m.id} />
+                        <span className="small mut">{t('Each lesson opens for them once (3 hours from the first open). ', 'كل حصة تُفتح له مرة واحدة (3 ساعات من أول فتح). ')}</span>
+                        <button className="btn sm ghost" style={{ color: 'var(--ink)' }}>{t('Give every lesson once more', 'السماح بمشاهدة كل الحصص مرة أخرى')}</button>
+                      </form>
+                    )}
+                  </details>
+                )}
                 <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {['teacher', 'assistant', 'admin'].includes(m.role) && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/review?who=${m.id}`}>{t('Chats', 'المحادثات')}</Link>}
                   {m.role === 'assistant' && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/shifts#s-${m.id}`}>{t('Working hours', 'مواعيد العمل')}</Link>}

@@ -13,6 +13,7 @@ import { parseBank, picKey } from '@/lib/quest/importText';
 import { signMany } from '@/lib/media';
 
 const UUID = /^[0-9a-f-]{36}$/i;
+const PRIZE_PIC = /^academy\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i;
 const str = (fd, k, n = 300) => String(fd.get(k) ?? '').trim().slice(0, n);
 const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 
@@ -222,10 +223,48 @@ export async function saveQuestSettings(_p, fd) {
     quest_points: int(fd.get('quest_points'), 0, 1000, 10),
     quest_prize: str(fd, 'prize', 300) || null,
     quest_prize_until: /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : null,
+    quest_prize_image: PRIZE_PIC.test(String(fd.get('prize_image') || '')) ? String(fd.get('prize_image')) : null,
   }).eq('id', true);
   if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
-  revalidatePath('/staff/quest'); revalidatePath('/quest');
+  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard');
   return { ok: t('Saved.', 'تم الحفظ.') };
+}
+
+// ---------------------------------------------------------------- more prizes (the admin): for the whole academy or one course
+export async function saveQuestPrize(_p, fd) {
+  const { sb } = await requireAdmin();
+  const { t } = await getT();
+  const id = String(fd.get('id') || '');
+  const scope = String(fd.get('scope') || '');
+  const until = String(fd.get('until') || '');
+  const pic = String(fd.get('image') || '').trim();
+  const title = str(fd, 'title', 160);
+  if (!title) return { error: t('Write the prize.', 'اكتب الجائزة.') };
+  if (scope && !UUID.test(scope)) return { error: t('Choose the course again.', 'اختر الكورس مرة أخرى.') };
+  const row = {
+    subject_id: scope || null,
+    place: int(fd.get('place'), 1, 10, 1),
+    title,
+    details: str(fd, 'details', 600) || null,
+    image_path: PRIZE_PIC.test(pic) ? pic : null,
+    until: /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : null,
+    live: fd.get('live') !== 'off',
+  };
+  const { error } = UUID.test(id)
+    ? await sb.from('quest_prizes').update(row).eq('id', id)
+    : await sb.from('quest_prizes').insert(row);
+  if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
+  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard');
+  return { ok: t('Saved. Students see it on the game page.', 'تم الحفظ. يراها الطلاب في صفحة اللعبة.') };
+}
+// show / hide / delete
+export async function questPrizeAction(fd) {
+  const { sb } = await requireAdmin();
+  const id = String(fd.get('id') || ''); const act = String(fd.get('act') || '');
+  if (!UUID.test(id)) return;
+  if (act === 'del') await sb.from('quest_prizes').delete().eq('id', id);
+  else if (act === 'on' || act === 'off') await sb.from('quest_prizes').update({ live: act === 'on' }).eq('id', id);
+  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard');
 }
 
 // ---------------------------------------------------------------- paid game entry (students with no course)
@@ -326,4 +365,45 @@ export async function rivalAction(fd) {
   else if (act === 'go') await sb.from('quest_rivals').update({ waiting: false, stepped_at: now }).eq('id', id);
   else if (act === 'del') await sb.from('quest_rivals').delete().eq('id', id);
   revalidatePath('/staff/quest'); revalidatePath('/quest');
+}
+
+// ---------------------------------------------------------------- the course's teacher (or the admin): streaks for his game, and the duels
+export async function saveCourseStreaks(_p, fd) {
+  const { sb } = await requireTeacher();
+  const { t } = await getT();
+  const subject = String(fd.get('world') || '');
+  if (!UUID.test(subject)) return { error: t('Choose the course again.', 'اختر الكورس مرة أخرى.') };
+  const q = String(fd.get('quest_streaks') ?? '').trim();
+  const { error } = await sb.rpc('set_course_streaks', {
+    p_subject: subject,
+    p_quest: q === '' ? null : int(q, 0, 1000, 0),
+    p_duels: fd.get('duels_on') === 'on',
+    p_duel: int(fd.get('duel_streaks'), 0, 1000, 5),
+  });
+  if (error) return { error: /not allowed/.test(error.message) ? t('Only the course teacher can change this.', 'هذا الإعداد لمدرس الكورس فقط.') : t('Could not save. Run the round 28 SQL file first.', 'تعذر الحفظ. شغّل ملف SQL الخاص بالتحديث 28 أولًا.') };
+  revalidatePath('/staff/quest'); revalidatePath('/duels'); revalidatePath('/quest');
+  return { ok: t('Saved.', 'تم الحفظ.') };
+}
+
+// the visitor leaves the free game (the join details show after this)
+export async function questLeave(world) {
+  const r = await call('quest_leave', { p_world: world });
+  revalidatePath('/quest');
+  return r;
+}
+
+// the admin: the transfer numbers shown to students (cash wallets, InstaPay), the lines at the doors of the free game, and its lives
+export async function saveJoinSettings(_p, fd) {
+  const { sb } = await requireAdmin();
+  const { t } = await getT();
+  const pitch = String(fd.get('pitch') || '').split('\n').map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 20).join('\n');
+  const { error } = await sb.from('fun_settings').update({
+    pay_cash: str(fd, 'pay_cash', 300) || null,
+    pay_instapay: str(fd, 'pay_instapay', 300) || null,
+    quest_pitch: pitch || null,
+    trial_lives: int(fd.get('trial_lives'), 1, 10, 3),
+  }).eq('id', true);
+  if (error) return { error: t('Could not save. Run the round 28 SQL file first.', 'تعذر الحفظ. شغّل ملف SQL الخاص بالتحديث 28 أولًا.') };
+  revalidatePath('/staff/quest-pass'); revalidatePath('/quest'); revalidatePath('/support');
+  return { ok: t('Saved.', 'تم الحفظ.') };
 }

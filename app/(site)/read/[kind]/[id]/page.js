@@ -19,11 +19,14 @@ export default async function Read({ params }) {
   let print = null;
   if (f.subjectId && profile.role === 'student') {
     // printing is asked for and approved one PDF file at a time (an older whole-course approval still counts)
-    const [{ data: fileReq }, { data: courseReq }] = await Promise.all([
+    // school and 3rd prep students print freely (no request)
+    const [{ data: fileReq }, { data: courseReq }, { data: free }] = await Promise.all([
       sb.from('print_requests').select('status').eq('student_id', user.id).eq('file_kind', kind).eq('file_id', id).maybeSingle(),
       sb.from('print_requests').select('status').eq('student_id', user.id).eq('subject_id', f.subjectId).is('file_id', null).eq('status', 'approved').maybeSingle(),
+      sb.rpc('print_free', { p_subject: f.subjectId }),
     ]);
-    print = { kind, id, can: fileReq?.status === 'approved' || !!courseReq, status: fileReq?.status || null };
+    print = free === true ? { kind, id, can: true, free: true, status: null }
+      : { kind, id, can: fileReq?.status === 'approved' || !!courseReq, status: fileReq?.status || null };
   }
   return (
     <div className="band readband" style={{ paddingTop: 12 }}>

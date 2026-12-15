@@ -12,6 +12,8 @@ export default function SiteHeader({ lang = 'en' }) {
     <header>
       <div className="bar">
         <Logo href="/" />
+        {/* phones: signing in stays one tap away, outside the folded menu */}
+        <Link className="btn sm hdr-login" href="/login">{t('Sign in', 'تسجيل الدخول')}</Link>
         <MobileMenu label={t('Menu', 'القائمة')} closeLabel={t('Close menu', 'إغلاق القائمة')} id="pubmenu">
         <nav aria-label={t('Main', 'القائمة')} className="pubnav">
           <Link href="/">{t('Home', 'الرئيسية')}</Link>

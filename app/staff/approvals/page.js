@@ -1,4 +1,5 @@
 import { requireAdminOrManager } from '@/lib/auth';
+import RequestGuide from '@/components/RequestGuide';
 import { decideRequest, withdrawRequest } from '@/app/actions/approvals';
 import { REQUEST_KINDS } from '@/lib/requests';
 import { cairo } from '@/lib/util';
@@ -34,6 +35,7 @@ export default async function Approvals() {
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <h2>{admin ? t('Approvals', 'الموافقات') : t('My requests', 'طلباتي')}</h2>
+      {!admin && <RequestGuide kind="approvals" />}
       <p className="small mut">{admin
         ? t('Changes asked for by the admin team. Nothing changes until you approve it.', 'تغييرات طلبها فريق الإدارة. لا يتغير شيء حتى توافق عليه.')
         : t('Your changes wait here until the admin approves them.', 'تنتظر تغييراتك هنا حتى يوافق عليها المدير.')}</p>

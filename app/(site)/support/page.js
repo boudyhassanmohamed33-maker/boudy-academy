@@ -14,6 +14,8 @@ export default async function Support() {
   const { t } = await getT();
   const { data } = await sb.from('support_contacts').select('id, kind, label, number').order('position').order('created_at');
   const list = data || [];
+  // round 28: where to transfer (cash wallets, InstaPay), set by the admin in Game entry requests
+  const { data: pay } = await sb.from('fun_settings').select('pay_cash, pay_instapay').eq('id', true).maybeSingle();
   const whats = list.filter((c) => c.kind === 'whatsapp');
   const phones = list.filter((c) => c.kind === 'phone');
   const Row = ({ c }) => (
@@ -29,6 +31,16 @@ export default async function Support() {
       {!list.length && <div className="panel"><p className="mut" style={{ margin: 0 }}>{t('Support numbers will appear here soon.', 'ستظهر أرقام الدعم هنا قريبًا.')}</p></div>}
       {whats.length > 0 && <><h3>{t('WhatsApp', 'واتساب')}</h3><div className="supps">{whats.map((c) => <Row key={c.id} c={c} />)}</div></>}
       {phones.length > 0 && <><h3>{t('Phone', 'الهاتف')}</h3><div className="supps">{phones.map((c) => <Row key={c.id} c={c} />)}</div></>}
+      {(pay?.pay_cash || pay?.pay_instapay) && (
+        <>
+          <h3>{t('Transfer numbers', 'أرقام التحويل')}</h3>
+          <div className="panel">
+            {pay.pay_cash && <p style={{ margin: '0 0 6px' }}>{t('Cash wallets', 'محافظ الكاش')}: <b dir="auto">{pay.pay_cash}</b></p>}
+            {pay.pay_instapay && <p style={{ margin: 0 }}>{t('InstaPay', 'إنستاباي')}: <b dir="auto">{pay.pay_instapay}</b></p>}
+            <p className="small mut" style={{ margin: '8px 0 0' }}>{t('After transferring, send the screenshot to the academy on WhatsApp.', 'بعد التحويل أرسل صورة التحويل للأكاديمية على واتساب.')}</p>
+          </div>
+        </>
+      )}
       <p className="small mut" style={{ marginTop: 18 }}>{t('For questions about a lesson, use Questions inside the course.', 'للأسئلة عن درس معين، استخدم صفحة الأسئلة داخل الكورس.')}</p>
     </div></div>
   );

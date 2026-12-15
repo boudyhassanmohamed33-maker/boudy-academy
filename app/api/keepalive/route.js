@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { lateNotify } from '@/lib/late';
+import { after } from 'next/server';
 
 // Vercel calls this once a day (see vercel.json). It runs one tiny database read, so the free
 // Supabase project sees activity every day and is not paused after a quiet week.
@@ -13,5 +15,10 @@ export async function GET(request) {
   }
   const { error } = await supabaseAdmin().from('universities').select('id').limit(1);
   if (error) return NextResponse.json({ ok: false }, { status: 500 });
+  // once a day: students late on a lesson deadline (warning, parent e-mail, then on hold)
+  try {
+    const { data: late } = await supabaseAdmin().rpc('late_scan');
+    if (Array.isArray(late) && late.length) after(() => lateNotify(late));
+  } catch {}
   return NextResponse.json({ ok: true, at: new Date().toISOString() });
 }

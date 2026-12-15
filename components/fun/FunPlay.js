@@ -31,7 +31,7 @@ export default function FunPlay({ a, preview = false }) {
   const left = words.map((w, i) => i).filter((i) => !line.includes(i));
   const status = res
     ? <div className={`funres ${res.correct ? 'ok' : 'bad'}`} role="status">
-        {res.correct ? <>✓ {t('Correct!', 'إجابة صحيحة!')}{res.points > 0 ? <b className="funpts"> +{res.points} ⭐</b> : null}</> : <>✗ {t('Not quite.', 'ليست صحيحة.')}</>}
+        {res.correct ? <>✓ {t('Correct!', 'إجابة صحيحة!')}{res.points > 0 ? <b className="funpts"> +{res.points} 🔥</b> : null}</> : <>✗ {t('Not quite.', 'ليست صحيحة.')}</>}
         {!res.correct && a.kind === 'order' && sol.sentence ? <> {t('The sentence:', 'الجملة:')} <b dir="auto">{sol.sentence}</b></> : null}
         {!res.correct && a.kind === 'spell' && sol.word ? <> {t('The word:', 'الكلمة:')} <b dir="ltr">{sol.word}</b></> : null}
         {!res.correct && a.kind === 'truefalse' ? <> {t('The answer is', 'الإجابة')} <b>{sol.answer ? t('True', 'صح') : t('False', 'خطأ')}</b></> : null}
@@ -44,7 +44,7 @@ export default function FunPlay({ a, preview = false }) {
       <div className="funhead">
         <span className="tag">{t(...(KIND_LABEL[a.kind] || ['Activity', 'نشاط']))}</span>
         {a.title ? <b>{a.title}</b> : null}
-        {a.points > 0 && <span className="funpts small">{a.done ? (a.correct ? `✓ ${t('points won', 'تم كسب النقاط')}` : t('answered', 'تمت الإجابة')) : `⭐ ${a.points}`}</span>}
+        {a.points > 0 && <span className="funpts small">{a.done ? (a.correct ? `✓ ${t('streaks won', 'تم كسب الاستريكات')}` : t('answered', 'تمت الإجابة')) : `🔥 ${a.points}`}</span>}
         {preview && <span className="tag or">{t('Preview (nothing is saved)', 'معاينة (لا يُحفظ شيء)')}</span>}
       </div>
 

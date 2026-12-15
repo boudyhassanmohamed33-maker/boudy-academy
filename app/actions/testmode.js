@@ -17,25 +17,32 @@ const TEST_KINDS = {
   sales: { role: 'sales', name: 'Test Sales' },
 };
 const RET = 'ba-test-ret';
-const HOURS = 4;
+const HOURS = 12;   // a test session can last a whole working day
 const kindOf = (fd) => (Object.hasOwn(TEST_KINDS, String(fd.get('kind'))) ? String(fd.get('kind')) : null);
 const sign = (v) => crypto.createHmac('sha256', String(process.env.SUPABASE_SERVICE_ROLE_KEY || '')).update('test-return:' + v).digest('hex');
 
+// The admin's own test account of this kind; else any test account of this kind (one made by another admin
+// login, or before test_owner was kept), so it can still be used and deleted from here.
 async function findTest(ad, adminId, kind) {
-  const { data } = await ad.from('profiles').select('id, email, role, full_name').eq('is_test', true).eq('test_owner', adminId).eq('role', TEST_KINDS[kind].role).limit(1);
-  return data?.[0] || null;
+  const { data } = await ad.from('profiles').select('id, email, role, full_name, test_owner').eq('is_test', true).eq('role', TEST_KINDS[kind].role).is('removed_at', null).order('created_at').limit(10);
+  const list = data || [];
+  return list.find((p) => p.test_owner === adminId) || list[0] || null;
 }
 
 // Signs this browser in as the account with this email (one-time link made on the server, never sent anywhere)
 async function signInAs(email) {
   const ad = supabaseAdmin();
-  const { data, error } = await ad.auth.admin.generateLink({ type: 'magiclink', email });
-  const hash = data?.properties?.hashed_token;
-  if (error || !hash) return false;
-  const sb = await supabaseServer();
-  let r = await sb.auth.verifyOtp({ token_hash: hash, type: 'email' });
-  if (r.error) r = await sb.auth.verifyOtp({ token_hash: hash, type: 'magiclink' });
-  return !r.error;
+  // two tries: a one-time link can fail once when the sign-in service is slow
+  for (let i = 0; i < 2; i++) {
+    const { data, error } = await ad.auth.admin.generateLink({ type: 'magiclink', email });
+    const hash = data?.properties?.hashed_token;
+    if (error || !hash) continue;
+    const sb = await supabaseServer();
+    let r = await sb.auth.verifyOtp({ token_hash: hash, type: 'email' });
+    if (r.error) r = await sb.auth.verifyOtp({ token_hash: hash, type: 'magiclink' });
+    if (!r.error) return true;
+  }
+  return false;
 }
 
 // The track (Thanaweya Amma or one university) and, for a teacher or an assistant, the courses.
@@ -98,9 +105,14 @@ export async function deleteTestAccount(fd) {
   const t = await findTest(ad, user.id, kind);
   if (t) {
     const { error } = await ad.auth.admin.deleteUser(t.id);
-    if (error) await ad.from('profiles').update({ blocked: true }).eq('id', t.id).eq('is_test', true);
+    // the sign-in account can't always be deleted (its work is linked to it): then it is removed, so it leaves
+    // the team list and every list, and can't sign in
+    if (error) await ad.from('profiles').update({ blocked: true, removed_at: new Date().toISOString() }).eq('id', t.id).eq('is_test', true);
+    await ad.from('staff_subjects').delete().eq('staff_id', t.id);
   }
   revalidatePath('/staff/test');
+  revalidatePath('/staff/team');
+  revalidatePath('/staff/work');
 }
 
 // Shows the student welcome (with the code and confetti) to the test student again
@@ -132,11 +144,13 @@ export async function backToAdmin() {
   const store = await cookies();
   const raw = store.get(RET)?.value || '';
   const [nonce, mac] = raw.split('.');
+  // the way back is gone (older than 12 hours, or opened in another browser): sign the test account out and
+  // say so on the sign-in page, so the admin signs in with his own account
   const fail = async () => {
     store.delete(RET);
     const sb = await supabaseServer();
     await sb.auth.signOut();
-    redirect('/login');
+    redirect('/login?test=ended');
   };
   if (!/^[a-f0-9]{64}$/.test(nonce || '') || !mac || !crypto.timingSafeEqual(Buffer.from(sign(nonce)), Buffer.from(mac.padEnd(64, '0').slice(0, 64)))) return fail();
   const { user, profile } = await getMe();

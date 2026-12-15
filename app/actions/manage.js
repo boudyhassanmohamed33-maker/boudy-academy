@@ -6,6 +6,7 @@ import { parseVideoUrl, parseDriveFile, driveFileUrl } from '@/lib/video';
 import { after } from 'next/server';
 import { pushTo } from '@/lib/push';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { MGR_PERMS } from '@/lib/mgr';
 
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 const money = (fd, k) => { const n = Number(String(fd.get(k) ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0; };
@@ -84,6 +85,27 @@ export async function savePermissions(fd) {
     staff_id, can_upload_pdf: fd.get('can_upload_pdf') === 'on', can_grade: fd.get('can_grade') === 'on',
     can_upload_video: fd.get('can_upload_video') === 'on', updated_at: new Date().toISOString(),
   });
+  revalidatePath('/staff/team');
+}
+
+// ---------- the admin opens or closes each part for an admin assistant (what is off disappears from his menu) ----------
+export async function saveManagerPerms(fd) {
+  const { sb } = await requireAdmin();
+  const staff_id = str(fd, 'staff_id', 60);
+  const { data: who } = await sb.from('profiles').select('role').eq('id', staff_id).maybeSingle();
+  if (who?.role !== 'manager') return;
+  const perms = Object.fromEntries(MGR_PERMS.map((p) => [p.key, fd.get(`p_${p.key}`) === 'on']));
+  await sb.from('manager_perms').upsert({ staff_id, perms, updated_at: new Date().toISOString() });
+  revalidatePath('/staff/team');
+  revalidatePath('/staff', 'layout');
+}
+
+// the admin gives the admin assistant his one view of every lesson again
+export async function resetManagerLessons(fd) {
+  const { sb } = await requireAdmin();
+  const staff_id = str(fd, 'staff_id', 60);
+  if (!/^[0-9a-f-]{36}$/i.test(staff_id)) return;
+  await sb.rpc('manager_lesson_reset', { p_staff: staff_id });
   revalidatePath('/staff/team');
 }
 

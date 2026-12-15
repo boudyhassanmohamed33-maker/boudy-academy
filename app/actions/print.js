@@ -50,7 +50,7 @@ export async function spendPrint(kind, fileId) {
 // The admin, or the course's teacher, approves, declines, or takes back print access for one file
 export async function decidePrint(fd) {
   const { sb, user, profile } = await getMe();
-  if (!user || !(isAdmin(profile) || isTeacher(profile))) return;
+  if (!user || !profile || profile.blocked || !(isAdmin(profile) || isTeacher(profile) || profile.role === 'manager')) return;
   const id = String(fd.get('id') || '');
   const to = fd.get('to') === 'approved' ? 'approved' : 'rejected';
   if (!UUID.test(id)) return;

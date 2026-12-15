@@ -563,6 +563,9 @@ table.calc tr.tot td{font-weight:800;border-bottom:0;font-size:17px}
 .reqact input{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg);color:inherit}
 .perms{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
 .perms label{display:inline-flex;gap:6px;align-items:center;font-size:14px}
+.mgrperms{border-top:1px dashed var(--line);padding-top:6px}
+.mgrperms summary{cursor:pointer;padding:4px 0}
+.mgrperms .perms{border-top:0;margin-top:0}
 /* support page */
 .supps{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .supp{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--soft);color:var(--ink);text-decoration:none}
@@ -767,6 +770,7 @@ a.ccard:focus-visible{outline:3px solid var(--or);outline-offset:3px}
 .hamb.open span:nth-child(2){opacity:0}
 .hamb.open span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 .pmenu{display:contents}
+.hdr-login{display:none}
 .pmshade{display:none}
 .mpill,.mtool{display:none}
 .btabs{display:none}
@@ -779,6 +783,7 @@ a.ccard:focus-visible{outline:3px solid var(--or);outline-offset:3px}
   header .logo img.lav{height:36px}
   header .logo{gap:6px;padding:2px 6px}
   header .hamb{display:inline-flex}
+  header .hdr-login{display:inline-flex;margin-inline-start:auto;white-space:nowrap;min-height:44px}
   header .pmenu{display:none}
   header .pmenu.open{display:flex;flex-direction:column;gap:14px;position:absolute;top:100%;left:0;right:0;z-index:25;padding:14px 16px 20px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 18px 30px #0002;max-height:calc(100dvh - 70px);overflow:auto}
   header .pmenu .pubnav{order:0;flex-direction:column;flex-basis:auto;overflow:visible;gap:2px}
@@ -917,9 +922,10 @@ a.ccard:focus-visible{outline:3px solid var(--or);outline-offset:3px}
 .player.yt{outline:none;user-select:none;-webkit-user-select:none}
 .player.yt .ythost,.player.yt .ythost>div,.player.yt .ythost iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .player.yt .ytshield{position:absolute;inset:0;z-index:1;cursor:pointer}
-.player.yt .ytcover{position:absolute;inset:0;z-index:3;display:grid;place-items:center;border:0;padding:16px;background:radial-gradient(circle at 50% 50%,#0b3a4a,#011820);color:#fff;cursor:pointer;font:inherit}
-.player.yt .ytbig{display:grid;place-items:center;width:84px;height:84px;border-radius:50%;background:var(--or);font-size:34px;padding-inline-start:6px;box-shadow:0 10px 30px #0006}
-.player.yt .ytmsg{max-width:420px;text-align:center;font-weight:700;line-height:1.6}
+.player .ytcover{position:absolute;inset:0;z-index:3;display:grid;place-items:center;border:0;padding:16px;background:radial-gradient(circle at 50% 50%,#0b3a4a,#011820);color:#fff;cursor:pointer;font:inherit}
+.player .ytbig{display:grid;place-items:center;width:84px;height:84px;border-radius:50%;background:var(--or);font-size:34px;padding-inline-start:6px;box-shadow:0 10px 30px #0006}
+.player .ytmsg{max-width:420px;text-align:center;font-weight:700;line-height:1.6}
+.player .noviews{cursor:default;z-index:6}
 .player.yt .yttopband{position:absolute;top:0;left:0;right:0;height:18%;min-height:54px;z-index:2;background:linear-gradient(#011820,#011820e6 60%,transparent);pointer-events:none}
 .player.yt .ytctl{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:26px 12px 8px;background:linear-gradient(transparent,#011820f2 55%);color:#fff;transition:opacity .25s;opacity:0;pointer-events:none}
 .player.yt.ctlon .ytctl{opacity:1;pointer-events:auto}
@@ -1440,6 +1446,8 @@ body:has(.install) .pushask{display:none}
 .qbtn.jump:active{background:#ff9a45}
 @media (hover:hover) and (pointer:fine){.qpad{padding:6px 10px}.qbtn{height:44px}}
 @media (max-width:420px){.qhide{display:none}}
+.qbtn.dash{background:rgba(110,231,255,.28)}.qbtn.hit{background:rgba(255,214,90,.28)}.qbtn.slide{background:rgba(255,255,255,.2)}
+@media (max-width:460px){.qpad{padding:8px 6px;gap:6px}.qpad>div{gap:5px}.qbtn{width:46px;height:54px;font-size:1.25rem;border-radius:14px}.qbtn.jump{width:62px}}
 .qprize{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;margin:8px 0 12px;background:light-dark(#fff1de,#3a2400);color:light-dark(#5a2a00,#ffd9b0);border:2px solid #f07a1a}
 .qprize>span{font-size:2rem}
 .qworlds{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
@@ -1600,3 +1608,73 @@ body:has(.install) .pushask{display:none}
 .qwins{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 .qwins li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .qwins li>span{flex:1}
+/* round 28: BoUdy Quest prizes */
+.qprizes{display:grid;gap:12px;margin:8px 0 14px}
+.qbig{display:flex;gap:14px;align-items:center;padding:14px;border-radius:16px;background:light-dark(#fff1de,#3a2400);color:light-dark(#5a2a00,#ffd9b0);border:2px solid #f07a1a;flex-wrap:wrap}
+.qbigimg{width:132px;height:132px;object-fit:cover;border-radius:14px;flex:none;background:#fff}
+.qbigic{font-size:3rem;flex:none}
+.qbigtx{display:grid;gap:4px;flex:1;min-width:200px}
+.qbigtx .tag{justify-self:start}
+.qbigt{font-size:1.25rem}
+.qpgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.qpcard{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
+.qpcard.course{border-color:light-dark(#9cc3ff,#2b4f86)}
+.qpimg{width:76px;height:76px;object-fit:cover;border-radius:12px;flex:none;background:#fff}
+.qpic{font-size:2.2rem;flex:none}
+.qptx{display:grid;gap:4px;min-width:0}
+.qptx .tag,.qptx .btn{justify-self:start}
+.tag.qcourse{background:light-dark(#e6f0ff,#14305a);color:light-dark(#123d7a,#cfe1ff)}
+.qlead{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.qlead .qav{width:26px;height:26px}
+.qme{color:light-dark(#1a7a2e,#8fe3a0)}
+/* round 28: real-life application */
+.realapps{display:grid;gap:10px;margin:16px 0}
+.realapps h3{margin:0}
+.realcard{display:flex;gap:14px;align-items:flex-start;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--soft);flex-wrap:wrap}
+.realimg{width:180px;max-width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;flex:none;background:#fff}
+.realtx{display:grid;gap:6px;flex:1;min-width:220px}
+.realtx p{margin:0;white-space:pre-line;line-height:1.7}
+.realtx .btn{justify-self:start}
+.realpick{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.realless{display:grid;gap:4px;max-height:260px;overflow:auto;padding-inline-start:18px}
+/* round 28: "what to do" guide under each request */
+.reqguide{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card,#fff8);margin:8px 0}
+.reqguide summary{cursor:pointer;font-weight:700;font-size:14px}
+.reqguide ol{margin:8px 0 2px;padding-inline-start:22px;font-size:14px;line-height:1.7}
+.viewlimit{text-align:center;max-width:560px;margin:12px auto}
+/* round 28: invite a friend */
+.sharelink{display:grid;gap:8px}
+.sharelink code{display:block;padding:8px 10px;border-radius:10px;background:var(--bg2,rgba(0,0,0,.05));overflow-wrap:anywhere;font-size:13px}
+.invboard{list-style:none;padding:8px 12px;margin:0;display:grid;gap:6px;counter-reset:ib}
+.invboard li{display:flex;align-items:center;gap:10px;counter-increment:ib}
+.invboard li::before{content:counter(ib);min-width:1.4em;font-weight:800;color:var(--mut)}
+.invboard li span{flex:1}
+.invboard li.me{font-weight:800}
+/* round 28: duels */
+.duelcourse{display:flex;justify-content:space-between;align-items:center;gap:10px;text-decoration:none;color:inherit}
+.duelrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.duelwall .win{color:var(--ok,#1a7f37)}
+.duelplay{display:grid;gap:12px}
+.duelhead{display:flex;justify-content:space-between;font-weight:800}
+.dueltime{height:8px;border-radius:99px;background:var(--line,rgba(0,0,0,.1));overflow:hidden}
+.dueltime i{display:block;height:100%;background:var(--or,#f07a1a);transition:width 1s linear}
+.dueltime i.low{background:#d33}
+.duelimg{max-width:100%;max-height:260px;border-radius:12px;object-fit:contain;justify-self:center}
+.duelopts{display:grid;gap:8px}
+.duelopts .btn{justify-content:flex-start;text-align:start;white-space:normal}
+.duelopts .btn.right{border-color:#1a7f37;background:rgba(26,127,55,.12)}
+.duelopts .btn.wrong{border-color:#d33;background:rgba(221,51,51,.12)}
+.duelres{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.duelres p{margin:0}
+.duelfinal{text-align:center}.duelfinal.won{background:light-dark(#fff1de,#3a2400)}
+/* round 28: the free game */
+.qleave{border:0;border-radius:99px;padding:3px 10px;font-weight:800;background:rgba(0,0,0,.35);color:#fff;cursor:pointer}
+.qpitch{font-weight:800;font-size:1.05em;background:rgba(255,200,90,.18);border-radius:12px;padding:8px 10px;margin:6px 0}
+.qpaynums{display:grid;gap:2px;margin-top:4px}
+.qjoin>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+.qjoin>summary::before{content:'🎟️'}
+.qjoin[open]>summary{margin-bottom:8px}
+/* round 28: welcome after signing in */
+.hifx{position:fixed;inset:0;z-index:70;pointer-events:none;overflow:hidden}
+.hitoast{position:absolute;top:18px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:99px;background:var(--bg);color:var(--ink);font-weight:800;box-shadow:0 10px 30px #0004;animation:cwpop .45s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.hitoast{animation:none}}

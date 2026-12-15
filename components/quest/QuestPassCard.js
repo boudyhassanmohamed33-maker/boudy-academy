@@ -5,7 +5,7 @@ import { requestQuestPass } from '@/app/actions/quest';
 
 // Paid game entry for a student with no course: how much, where to transfer, "I sent it", and where to send the screenshot.
 // proof: { href, text } set by the admin (a link or a number), or null.
-export default function QuestPassCard({ price, wallet, proof, pending }) {
+export default function QuestPassCard({ price, wallet, cash = '', instapay = '', proof, pending }) {
   const t = useT();
   const [st, act, busy] = useActionState(requestQuestPass, null);
   const waiting = pending || !!st?.ok;
@@ -35,7 +35,13 @@ export default function QuestPassCard({ price, wallet, proof, pending }) {
       ) : (
         <form action={act} className="cform">
           <ol className="small qpass-steps">
-            <li>{t(`Transfer ${price} EGP by InstaPay or a mobile wallet`, `حوّل ${price} جنيه عن طريق إنستاباي أو المحفظة`)}{wallet ? <>: <b dir="auto">{wallet}</b></> : '.'}</li>
+            <li>{t(`Transfer ${price} EGP by InstaPay or a mobile wallet`, `حوّل ${price} جنيه عن طريق إنستاباي أو المحفظة`)}{!cash && !instapay && wallet ? <>: <b dir="auto">{wallet}</b></> : (cash || instapay) ? ':' : '.'}
+              {(cash || instapay) && (
+                <span className="qpaynums">
+                  {cash && <span>{t('Cash wallets', 'محافظ الكاش')}: <b dir="auto">{cash}</b></span>}
+                  {instapay && <span>{t('InstaPay', 'إنستاباي')}: <b dir="auto">{instapay}</b></span>}
+                </span>
+              )}</li>
             <li>{t('Press "I sent the transfer".', 'اضغط «أرسلت التحويل».')}</li>
             <li>{t('Send the transfer screenshot; the team opens the game for you after checking it.', 'أرسل صورة التحويل، وسيفتح لك الفريق اللعبة بعد المراجعة.')}</li>
           </ol>

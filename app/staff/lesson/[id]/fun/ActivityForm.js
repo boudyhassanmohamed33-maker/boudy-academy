@@ -5,13 +5,13 @@ import { useT } from '@/components/LangCtx';
 import { KIND_LABEL, LAB_LABEL, PLACE_LABEL, LABS } from '@/lib/fun';
 
 // Add or edit one activity. a = the stored row (with its answer) when editing.
-export default function ActivityForm({ lessonId, a = null, school = false }) {
+export default function ActivityForm({ lessonId, a = null, school = false, defPlace = 'after' }) {
   const t = useT();
   const [st, act, pending] = useActionState(saveActivity, null);
   const ref = useRef(null);
   const d = a?.data || {};
   const [kind, setKind] = useState(KIND_LABEL[a?.kind] ? a.kind : 'quiz');
-  const [place, setPlace] = useState(PLACE_LABEL[a?.place] ? a.place : 'after');
+  const [place, setPlace] = useState(PLACE_LABEL[a?.place] ? a.place : (PLACE_LABEL[defPlace] ? defPlace : 'after'));
   useEffect(() => { if (st?.reset) ref.current?.reset(); }, [st]);
   const kinds = school ? ['quiz', 'truefalse', 'match', 'order', 'spell'] : ['quiz', 'truefalse', 'match', 'lab', 'order', 'spell'];
   const at = a?.at_sec || 0;
@@ -41,7 +41,7 @@ export default function ActivityForm({ lessonId, a = null, school = false }) {
       )}
       <div className="row2">
         <label className="f">{t('Title (optional)', 'العنوان (اختياري)')}<input name="title" maxLength={160} defaultValue={a?.title || ''} /></label>
-        <label className="f">{t('Points for a right first answer', 'النقاط للإجابة الصحيحة من أول مرة')}<input name="points" type="number" min="0" max="1000" defaultValue={a?.points ?? 10} dir="ltr" /></label>
+        <label className="f">{t('Streaks for a right first answer', 'الاستريكات للإجابة الصحيحة من أول مرة')}<input name="points" type="number" min="0" max="1000" defaultValue={a?.points ?? 10} dir="ltr" /></label>
       </div>
 
       {kind === 'quiz' && (

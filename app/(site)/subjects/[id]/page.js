@@ -109,6 +109,10 @@ export default async function SubjectPage({ params, searchParams }) {
     return waiting.sort((a, b) => pos[b.lesson_id] - pos[a.lesson_id])[0] || null;
   };
   const openCount = (lessons || []).filter((l) => acc.lessonOpen(l)).length;
+  // which lessons have a real-life application (titles stay on the lesson's own page)
+  const { data: realRows } = lessonIds.length ? await ad.from('real_apps').select('lesson_ids').eq('subject_id', id).eq('live', true).limit(300) : { data: [] };
+  const realAll = (realRows || []).some((r) => !(r.lesson_ids || []).length);
+  const realSet = new Set((realRows || []).flatMap((r) => r.lesson_ids || []));
 
   return (
     <>
@@ -239,6 +243,7 @@ export default async function SubjectPage({ params, searchParams }) {
                           <Items of={l.id} />
                           {(examsOf[l.id] || []).map((e) => <Link key={e.id} href={`/exams/${e.id}`}>📝 {e.title}{doneEx.has(e.id) ? ' ✓' : ''}</Link>)}
                           {(school || l.ask_submit) && <Link href={`/lesson/${l.id}/submit`}>📤 {t('Hand in', 'التسليم')}</Link>}
+                          {(realAll || realSet.has(l.id)) && <Link href={`/lesson/${l.id}/real`}>🌍 {t('Real-life application', 'التطبيق العملي')}</Link>}
                         </>
                       )}
                     </div>

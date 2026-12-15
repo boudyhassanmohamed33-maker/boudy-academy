@@ -41,7 +41,7 @@ export default async function FunAdmin() {
         <input type="hidden" name="id" value={p.id} />
         <div className="row2">
           <label className="f">{t('Prize', 'الجائزة')}<input name="title" defaultValue={p.title} required maxLength={120} /></label>
-          <label className="f">{t('Price in points', 'السعر بالنقاط')}<input name="cost" type="number" min="1" defaultValue={p.cost} required dir="ltr" /></label>
+          <label className="f">{t('Price in streaks', 'السعر بالاستريكات')}<input name="cost" type="number" min="1" defaultValue={p.cost} required dir="ltr" /></label>
         </div>
         <div className="row2">
           <label className="f">{t('Details (optional)', 'التفاصيل (اختياري)')}<input name="details" defaultValue={p.details || ''} maxLength={500} /></label>
@@ -57,19 +57,19 @@ export default async function FunAdmin() {
     <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>
       <Link className="back" href="/staff" style={{ color: 'var(--mut)' }}>{t('‹ Dashboard', '‹ لوحة التحكم')}</Link>
       <h2>{t('Fun learning & prizes', 'التعلم الممتع والجوائز')}</h2>
-      <p className="small mut" style={{ marginTop: 0 }}>{t('Students win points in your courses by answering the lesson activities, watching lessons and handing in homework. They spend the points on your prizes. No prize shows to students until you add one.', 'يكسب الطلاب نقاطًا في كورساتك بالإجابة على أنشطة الدروس ومشاهدة الدروس وتسليم الواجبات، ويستخدمون النقاط في جوائزك. لا تظهر أي جائزة للطلاب حتى تضيفها.')}</p>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('Students win streaks in your courses by answering the lesson activities, watching lessons and handing in homework. They spend the streaks on your prizes. No prize shows to students until you add one.', 'يكسب الطلاب نقاطًا في كورساتك بالإجابة على أنشطة الدروس ومشاهدة الدروس وتسليم الواجبات، ويستخدمون الاستريكات في جوائزك. لا تظهر أي جائزة للطلاب حتى تضيفها.')}</p>
 
       <h3>{t('Prize requests', 'طلبات الجوائز')} {waiting.length > 0 && <span className="tag or">{waiting.length} {t('waiting', 'في الانتظار')}</span>}</h3>
       {!waiting.length && <p className="panel mut">{t('No requests waiting.', 'لا توجد طلبات في الانتظار.')}</p>}
       <div style={{ display: 'grid', gap: 8 }}>
         {waiting.map((r) => (
           <div className="panel" key={r.id}>
-            <p style={{ margin: '0 0 6px' }}><b>{r.prize_title}</b> · ⭐ {r.cost} · <Link href={`/staff/students/${r.student_id}`}>{r.student_name || t('Student', 'طالب')}</Link>{r.student_code ? <> · <code dir="ltr">{r.student_code}</code></> : null}{admin && r.teacher_name ? <> · {t('Teacher', 'المدرس')}: {r.teacher_name}</> : null} · <span className="mut small">{cairo(r.created_at, lang)}</span></p>
+            <p style={{ margin: '0 0 6px' }}><b>{r.prize_title}</b> · 🔥 {r.cost} · <Link href={`/staff/students/${r.student_id}`}>{r.student_name || t('Student', 'طالب')}</Link>{r.student_code ? <> · <code dir="ltr">{r.student_code}</code></> : null}{admin && r.teacher_name ? <> · {t('Teacher', 'المدرس')}: {r.teacher_name}</> : null} · <span className="mut small">{cairo(r.created_at, lang)}</span></p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <ActForm action={decideRedeem} submit={t('Handed over', 'تم التسليم')} style={{ display: 'flex', gap: 6, alignItems: 'end' }}>
                 <input type="hidden" name="id" value={r.id} /><input type="hidden" name="ok" value="1" />
               </ActForm>
-              <ActForm action={decideRedeem} submit={t('Decline (points back)', 'رفض (إرجاع النقاط)')} btn="btn sm ghost" style={{ display: 'flex', gap: 6, alignItems: 'end' }}>
+              <ActForm action={decideRedeem} submit={t('Decline (streaks back)', 'رفض (إرجاع الاستريكات)')} btn="btn sm ghost" style={{ display: 'flex', gap: 6, alignItems: 'end' }}>
                 <input type="hidden" name="id" value={r.id} /><input type="hidden" name="ok" value="0" />
                 <input name="note" maxLength={300} placeholder={t('Reason (optional)', 'السبب (اختياري)')} style={{ flex: 1 }} />
               </ActForm>
@@ -79,7 +79,7 @@ export default async function FunAdmin() {
       </div>
       {done.length > 0 && (
         <details style={{ marginTop: 10 }}><summary>{t('Earlier requests', 'طلبات سابقة')} ({done.length})</summary>
-          <table className="acct"><thead><tr><th>{t('Prize', 'الجائزة')}</th><th>{t('Student', 'الطالب')}</th><th>{t('Points', 'النقاط')}</th><th>{t('Result', 'النتيجة')}</th></tr></thead>
+          <table className="acct"><thead><tr><th>{t('Prize', 'الجائزة')}</th><th>{t('Student', 'الطالب')}</th><th>{t('Points', 'الاستريكات')}</th><th>{t('Result', 'النتيجة')}</th></tr></thead>
             <tbody>{done.map((r) => <tr key={r.id}><td>{r.prize_title}</td><td>{r.student_name}{r.student_code ? ` · ${r.student_code}` : ''}</td><td dir="ltr">{r.cost}</td><td><span className={`tag ${r.status === 'approved' ? 'ok' : 'bad'}`}>{r.status === 'approved' ? t('Handed over', 'تم التسليم') : t('Declined', 'مرفوض')}</span>{r.note ? ` ${r.note}` : ''}</td></tr>)}</tbody></table>
         </details>
       )}
@@ -91,7 +91,7 @@ export default async function FunAdmin() {
         <ActForm action={savePrize} submit={t('Add prize', 'إضافة الجائزة')}>
           <div className="row2">
             <label className="f">{t('Prize', 'الجائزة')}<input name="title" required maxLength={120} placeholder={t('e.g. A printed summary', 'مثال: ملخص مطبوع')} /></label>
-            <label className="f">{t('Price in points', 'السعر بالنقاط')}<input name="cost" type="number" min="1" required dir="ltr" placeholder="200" /></label>
+            <label className="f">{t('Price in streaks', 'السعر بالاستريكات')}<input name="cost" type="number" min="1" required dir="ltr" placeholder="200" /></label>
           </div>
           <div className="row2">
             <label className="f">{t('Details (optional)', 'التفاصيل (اختياري)')}<input name="details" maxLength={500} /></label>
@@ -111,8 +111,8 @@ export default async function FunAdmin() {
           <div className="panel">
             <ActForm action={saveFunSettings}>
               <div className="row2">
-                <label className="f">{t('Points for watching a lesson (first play)', 'نقاط مشاهدة الدرس (أول تشغيل)')}<input name="watch_points" type="number" min="0" max="1000" defaultValue={settings?.watch_points ?? 5} dir="ltr" /></label>
-                <label className="f">{t('Points for a homework hand-in', 'نقاط تسليم الواجب')}<input name="homework_points" type="number" min="0" max="1000" defaultValue={settings?.homework_points ?? 10} dir="ltr" /></label>
+                <label className="f">{t('Streaks for watching a lesson (first play)', 'استريكات مشاهدة الدرس (أول تشغيل)')}<input name="watch_points" type="number" min="0" max="1000" defaultValue={settings?.watch_points ?? 5} dir="ltr" /></label>
+                <label className="f">{t('Streaks for a homework hand-in', 'استريكات تسليم الواجب')}<input name="homework_points" type="number" min="0" max="1000" defaultValue={settings?.homework_points ?? 10} dir="ltr" /></label>
               </div>
               <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" name="show_names" defaultChecked={!!settings?.show_names} />{t('Show first names in the weekly ranking (otherwise student codes)', 'إظهار الأسماء الأولى في ترتيب الأسبوع (وإلا يظهر كود الطالب)')}</label>
             </ActForm>

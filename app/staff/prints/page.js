@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import { requireTeacher } from '@/lib/auth';
+import RequestGuide from '@/components/RequestGuide';
+import { notFound } from 'next/navigation';
+import { getMe } from '@/lib/auth';
 import { decidePrint } from '@/app/actions/print';
 import { getT } from '@/lib/lang';
 import { cairo } from '@/lib/util';
@@ -12,7 +14,9 @@ export const metadata = { title: 'Print requests' };
 // approves or declines. One approval = one print: after printing, the request shows as "Printed" and a second print
 // needs a new request and a new approval. Clicking the student opens the full profile.
 export default async function Prints({ searchParams }) {
-  const { sb } = await requireTeacher();
+  const { sb, user, profile } = await getMe();
+  if (!user || !profile || profile.blocked || !['admin', 'teacher', 'manager'].includes(profile.role)) notFound();
+  if (profile.role === 'manager') { const { data: on } = await sb.rpc('manager_can', { p_key: 'prints' }); if (!on) notFound(); }
   const { lang, t } = await getT();
   const sp = await searchParams;
   const show = ['approved', 'used', 'rejected'].includes(sp?.show) ? sp.show : 'pending';
@@ -23,6 +27,7 @@ export default async function Prints({ searchParams }) {
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <h2>{t('Print requests', 'طلبات الطباعة')}</h2>
+      <RequestGuide kind="print" />
       <p className="small mut">{t('Printing is closed by default. A student asks for one PDF file; one approval allows printing that file once. To print again, the student asks again and needs a new approval. Every printed page carries their student code. The admin and the course teacher can decide. Click the student to see the full profile.',
         'الطباعة مغلقة افتراضيًا. الموافقة تتيح طباعة الملف المطلوب مرة واحدة فقط، وللطباعة مرة أخرى يرسل الطالب طلبًا جديدًا ويحتاج موافقة جديدة. تحمل كل صفحة كود الطالب. يحق للأدمن ومدرس الكورس الموافقة. اضغط على الطالب لعرض بياناته كاملة.')}</p>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0 16px', flexWrap: 'wrap' }}>

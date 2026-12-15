@@ -62,8 +62,17 @@ export async function saveExam(_p, fd) {
     anti_cheat: fd.get('anti_cheat') === 'on', show_answers: fd.get('show_answers') === 'on',
   }).eq('id', exam);
   if (error) return { error: 'Could not save: ' + error.message };
+  // round 28: streaks for passing and the pass mark (kept apart so the save above works before the SQL file runs)
+  let r28 = '';
+  if (fd.has('streaks')) {
+    const streaks = Math.max(0, Math.min(1000, parseInt(String(fd.get('streaks') || '0'), 10) || 0));
+    const pass_pct = Math.max(1, Math.min(100, parseInt(String(fd.get('pass_pct') || '50'), 10) || 50));
+    const { error: e2 } = await sb.from('exams').update({ streaks, pass_pct }).eq('id', exam);
+    if (e2) r28 = ' (Streaks and pass mark were not saved: run the round 28 SQL file first.)';
+  }
   revalidatePath(`/staff/exams/${exam}`);
   revalidatePath('/staff/exams');
+  if (r28) return { error: 'Settings saved.' + r28 };
   return { ok: published ? 'Saved. Students with access to this course can see the exam.' : 'Saved as a draft. Students cannot see it yet.' };
 }
 

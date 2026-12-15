@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import RequestGuide from '@/components/RequestGuide';
+import ActForm from '@/components/ActForm';
+import { setParentEmail } from '@/app/actions/mail';
 import { requireAdminOrManager } from '@/lib/auth';
 import { decideSignup } from '@/app/actions/signups';
 import { cairo } from '@/lib/util';
@@ -21,7 +24,7 @@ export default async function Signups({ searchParams }) {
   const sp = await searchParams;
   const show = sp?.show === 'rejected' ? 'rejected' : 'pending';
   const { data: rows } = await sb.from('profiles')
-    .select('id, full_name, phone, whatsapp, email, guardian_name, guardian_phone, school_name, city, study_year, faculty, student_code, avatar_path, created_at, universities(name, kind)')
+    .select('id, full_name, phone, whatsapp, email, parent_email, guardian_name, guardian_phone, school_name, city, study_year, faculty, student_code, avatar_path, created_at, universities(name, kind)')
     .eq('role', 'student').eq('approval', show).is('removed_at', null).order('created_at').limit(200);
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>
@@ -43,6 +46,13 @@ export default async function Signups({ searchParams }) {
               <div className="small"><a href={`tel:${r.phone}`} dir="ltr">{r.phone}</a>{r.phone && <> · <a href={waLink(r.whatsapp || r.phone)} target="_blank" rel="noopener noreferrer">WhatsApp{r.whatsapp && r.whatsapp !== r.phone ? <> <span dir="ltr">{r.whatsapp}</span></> : null}</a></>} · <span dir="ltr">{r.email}</span></div>
               {(r.guardian_name || r.guardian_phone) && <div className="small mut">{t('Guardian', 'ولي الأمر')}: {r.guardian_name} {r.guardian_phone && <><a href={`tel:${r.guardian_phone}`} dir="ltr">{r.guardian_phone}</a> · <a href={waLink(r.guardian_phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></>}</div>}
               <div className="small mut">{t('Signed up', 'سجّل')} {cairo(r.created_at, lang)}</div>
+              <RequestGuide kind={['prep', 'school'].includes(r.universities?.kind) ? r.universities.kind : 'uni'} />
+              {['prep', 'school'].includes(r.universities?.kind) && (
+                <ActForm action={setParentEmail} submit={t('Save parent e-mail', 'حفظ بريد ولي الأمر')}>
+                  <input type="hidden" name="id" value={r.id} />
+                  <input name="parent_email" type="email" maxLength={200} defaultValue={r.parent_email || ''} dir="ltr" placeholder="parent@example.com" aria-label={t('Parent e-mail', 'بريد ولي الأمر')} />
+                </ActForm>
+              )}
             </div>
             {(
               <span style={{ display: 'flex', gap: 6 }}>

@@ -12,6 +12,9 @@ import { getFaculties } from '@/lib/faculties';
 import PushSetup from '@/components/PushSetup';
 import PromoCard from '@/components/PromoCard';
 import { firstWhatsApp } from '@/lib/support';
+import { lateCheck } from '@/lib/late';
+import { cookies } from 'next/headers';
+import WelcomeFx from '@/components/WelcomeFx';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Dashboard' };
@@ -22,17 +25,21 @@ export default async function Dashboard() {
   if (isStaff(profile)) redirect('/staff');
   if (isSales(profile)) redirect('/sales');
   if (!profile.university_id) redirect('/universities');
+  // a lesson deadline passed: warning, parent e-mail, then on hold (the database decides; one small query)
+  if (await lateCheck(sb, user.id)) redirect('/on-hold');
   const { lang, t } = await getT();
   await getFaculties(); // names of added faculties for the labels below
   const now = new Date().toISOString();
-  const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }, { data: un }, { data: promos0 }] = await Promise.all([
+  const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }, { data: un }, { data: promos0 }, { data: prizes0 }] = await Promise.all([
     sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
     sb.from('access_overrides').select('subject_id, state').eq('student_id', user.id).is('lesson_id', null),
     sb.from('subscriptions').select('subject_id').eq('student_id', user.id).lte('starts_at', now).gte('ends_at', now),
     sb.from('chats').select('id, title, status, waiting_since, last_message_at, subjects(name)').eq('student_id', user.id).order('last_message_at', { ascending: false }).limit(5),
     sb.rpc('my_unread'),
     sb.rpc('my_promos'),
+    sb.rpc('quest_prize_list'),
   ]);
+  const prizes = Array.isArray(prizes0) ? prizes0 : [];
   const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable && !p.done).slice(0, 3);
   const wa = promos.length ? await firstWhatsApp(sb).catch(() => null) : null;
   const u = (Array.isArray(un) ? un[0] : un) || {};
@@ -46,8 +53,10 @@ export default async function Dashboard() {
   const first = (profile.full_name || '').trim().split(/\s+/)[0];
   const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(new Date()));
   const greet = hour < 12 ? t('Good morning', 'صباح الخير') : hour < 18 ? t('Good afternoon', 'مساء الخير') : t('Good evening', 'مساء الخير');
+  const hi = profile.role === 'student' && (await cookies()).get('ba-hi')?.value === '1';
   return (
     <>
+      {hi && <WelcomeFx name={first || ''} />}
       <section className="welcome">
         <div className="eyebrow2">{greet}</div>
         <h1>{t('Welcome back', 'أهلًا بعودتك')}{first ? <>{t(', ', '، ')}<em>{first}</em></> : ''}</h1>
@@ -56,7 +65,11 @@ export default async function Dashboard() {
         <div className="rule" />
       </section>
       <PushSetup compact />
-      <Link className="funlink" href="/fun">⭐ {t('Points & prizes: answer the games in your lessons and win prizes', 'النقاط والجوائز: أجب على الألعاب في دروسك واكسب الجوائز')} <Icon n="arrow" className="i flipx" /></Link>
+      <Link className="funlink" href="/fun">🔥 {t('Streaks & prizes: answer the games in your lessons and win prizes', 'الاستريكات والجوائز: أجب على الألعاب في دروسك واكسب الجوائز')} <Icon n="arrow" className="i flipx" /></Link>
+      {prizes.length > 0 && (
+        <Link className="funlink qfunlink" href="/quest">🏆 {t('BoUdy Quest prizes', 'جوائز تحدّي BoUdy')}: <span dir="auto">{prizes[0].title}</span>
+          {prizes.length > 1 ? t(` and ${prizes.length - 1} more`, prizes.length === 2 ? ' وجائزة أخرى' : ` وجوائز أخرى (${prizes.length - 1})`) : ''} <Icon n="arrow" className="i flipx" /></Link>
+      )}
       {promos.length > 0 && <div className="promolist">{promos.map((p) => <PromoCard key={p.promo_id} p={p} wa={wa} code={profile.student_code} />)}</div>}
       {uni?.kind === 'uni' && (!profile.faculty || !profile.study_year) && (
         <p className="panel">{t('Choose your faculty and year so you see the right courses.', 'اختر كليتك وفرقتك لتظهر لك الكورسات المناسبة.')} <Link href="/universities?t=year">{t('Choose now', 'اختر الآن')}</Link></p>

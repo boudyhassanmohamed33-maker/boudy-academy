@@ -10,6 +10,8 @@ import { activeFaculties, getFaculties } from '@/lib/faculties';
 import PackageForm from './PackageForm';
 import ActForm from '@/components/ActForm';
 import { setParentEmail } from '@/app/actions/mail';
+import { reopenLate } from '@/app/actions/late';
+import RequestGuide from '@/components/RequestGuide';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Student details' };
@@ -27,7 +29,7 @@ export default async function StudentDetail({ params }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const boss = profile.role === 'admin' || profile.role === 'manager';
   const { data: st } = await sb.from('profiles')
-    .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, max_devices, lang, created_at, universities(name, short, kind)')
+    .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, max_devices, lang, created_at, late_hold, universities(name, short, kind)')
     .eq('id', id).eq('role', 'student').maybeSingle();
   if (!st || (st.removed_at && profile.role !== 'admin')) notFound();
 
@@ -40,6 +42,8 @@ export default async function StudentDetail({ params }) {
     sb.from('exam_attempts').select('id, status, total, auto_score, max_score, submitted_at, late, exams(title, subjects(name))').eq('student_id', id).order('submitted_at', { ascending: false, nullsFirst: true }).limit(60),
     sb.from('chats').select('id, title, status, last_message_at, subject_id').eq('student_id', id).order('last_message_at', { ascending: false }).limit(60),
   ]);
+  // lessons this student is late on (deadline passed, not watched to the end)
+  const { data: late } = await sb.from('lesson_late').select('lesson_id, warned_at, held_at, mailed_at, lessons(title, subjects(name))').eq('student_id', id).is('cleared_at', null).order('warned_at', { ascending: false }).limit(20);
   // promo codes shown to this student (the admin and the admin team see them)
   const { data: promos } = boss ? await sb.from('promo_offers').select('offered_at, redeemed_at, promo_codes(code, discount_kind, discount, active, expires_at, subjects(name))').eq('student_id', id).order('offered_at', { ascending: false }).limit(20) : { data: [] };
   let lastSignIn = null;
@@ -74,6 +78,19 @@ export default async function StudentDetail({ params }) {
         </div>
         {!st.removed_at && <Link className="btn sm" href={`/staff/students?s=${st.id}`}>{t('Manage access', 'إدارة الوصول')}</Link>}
       </div>
+
+      {(st.late_hold || (late || []).length > 0) && (
+        <div className="panel" style={{ borderColor: st.late_hold ? 'var(--bad, #b3261e)' : undefined, marginBottom: 14 }}>
+          <h3 style={{ marginTop: 0 }}>{st.late_hold ? t('⛔ Account on hold for being late', '⛔ الحساب موقوف بسبب التأخير') : t('⏰ Late on lessons', '⏰ متأخر في حصص')}</h3>
+          <ul className="small" style={{ margin: '0 0 8px' }}>
+            {(late || []).map((x) => <li key={x.lesson_id}>{x.lessons?.title}{x.lessons?.subjects?.name ? ` · ${x.lessons.subjects.name}` : ''} · {t('warned', 'تنبيه')} {cairo(x.warned_at, lang)}{x.held_at ? ` · ${t('on hold', 'إيقاف')} ${cairo(x.held_at, lang)}` : ''}{x.mailed_at ? ` · ${t('parent e-mailed', 'تم إبلاغ ولي الأمر')}` : ''}</li>)}
+          </ul>
+          <RequestGuide kind="late" />
+          <ActForm action={reopenLate} submit={t('Reopen the account', 'إعادة فتح الحساب')} confirm={t('Reopen this account? The late lessons will not count again.', 'إعادة فتح الحساب؟ لن تُحتسب هذه الحصص المتأخرة مرة أخرى.')}>
+            <input type="hidden" name="id" value={st.id} />
+          </ActForm>
+        </div>
+      )}
 
       <div className="two">
         <div className="panel">

@@ -213,12 +213,15 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
       const u = await spendPrint(print?.kind, print?.id);
       if (!u?.ok) {
         holder.remove();
+        if (print?.free) { setPmsg(t('Printing did not work. Please try again.', 'لم تنجح الطباعة، برجاء المحاولة مرة أخرى.')); return; }
         setPstatus('used');
         setPmsg(t('This print approval has already been used. Ask again to print once more.', 'تم استخدام موافقة الطباعة هذه بالفعل. اطلب مرة أخرى لتطبع مرة جديدة.'));
         return;
       }
-      setPstatus('used');
-      setPmsg(t('This approval was for one print. To print again, send a new request.', 'هذه الموافقة لطباعة واحدة. للطباعة مرة أخرى أرسل طلبًا جديدًا.'));
+      if (!print?.free) {
+        setPstatus('used');
+        setPmsg(t('This approval was for one print. To print again, send a new request.', 'هذه الموافقة لطباعة واحدة. للطباعة مرة أخرى أرسل طلبًا جديدًا.'));
+      }
       document.body.appendChild(holder);
       document.documentElement.classList.add('rprinting');
       await new Promise((r) => setTimeout(r, 300));

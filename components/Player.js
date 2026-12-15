@@ -32,14 +32,36 @@ const fmt = (s) => {
 };
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
-function useViews(lessonId) {
+function useViews(lessonId, onBlocked) {
   const played = useRef(false);
-  const send = useCallback((kind) => {
-    if (!lessonId) return;
-    fetch('/api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lessonId, kind }), keepalive: true }).catch(() => {});
+  const done = useRef(false);
+  const send = useCallback(async (kind) => {
+    if (!lessonId) return null;
+    try {
+      const r = await fetch('/api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lessonId, kind }), keepalive: true });
+      return r.status === 200 ? await r.json() : null;
+    } catch { return null; }
   }, [lessonId]);
-  useEffect(() => { played.current = false; send('open'); }, [send]);
-  return useCallback(() => { if (!played.current) { played.current = true; send('play'); } }, [send]);
+  useEffect(() => { played.current = false; done.current = false; send('open'); }, [send]);
+  // the first start of this visit counts one view; no views left = the video stops and the page offers a request
+  const play = useCallback(() => {
+    if (played.current) return;
+    played.current = true;
+    send('play').then((j) => { if (j?.blocked) onBlocked?.(); });
+  }, [send, onBlocked]);
+  // watched to the end: the lesson counts as done (the deadline is met and the admin is told)
+  const finish = useCallback(() => { if (!done.current) { done.current = true; send('done'); } }, [send]);
+  return { play, finish };
+}
+
+function NoViews() {
+  const t = useT();
+  return (
+    <div className="ytcover noviews" role="alert">
+      <span className="ytmsg">{t('You have used all the views of this video. Refresh the page to ask the academy for more.', 'استخدمت كل مرات المشاهدة لهذا الفيديو. حدّث الصفحة لطلب مشاهدات إضافية من الأكاديمية.')}
+        <br /><button type="button" className="btn sm" style={{ marginTop: 10 }} onClick={() => window.location.reload()}>{t('Refresh', 'تحديث الصفحة')}</button></span>
+    </div>
+  );
 }
 
 // stops: activities that pause the video at their time (YouTube only); renderStop draws one of them
@@ -48,15 +70,35 @@ export default function Player({ src, yt, start = 0, title, mark, lessonId, stop
   return <FramePlayer src={src} title={title} mark={mark} lessonId={lessonId} />;
 }
 
+// Google Drive and other players: the frame loads only after "Start", so the start counts one view;
+// the provider does not tell the page when the video ends, so the student presses "I finished watching".
 function FramePlayer({ src, title, mark, lessonId }) {
-  useViews(lessonId);
+  const t = useT();
+  const [blocked, setBlocked] = useState(false);
+  const [on, setOn] = useState(!lessonId);
+  const [fin, setFin] = useState(false);
+  const { play, finish } = useViews(lessonId, () => setBlocked(true));
   return (
-    <div className="player">
-      <iframe src={src} title={title} loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
-        allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
-      <div className="guard" aria-hidden="true" />
-      {mark ? <div className="wm" aria-hidden="true">{mark}</div> : null}
-    </div>
+    <>
+      <div className="player">
+        {on && !blocked && <iframe src={src} title={title} loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />}
+        <div className="guard" aria-hidden="true" />
+        {mark ? <div className="wm" aria-hidden="true">{mark}</div> : null}
+        {!on && !blocked && (
+          <button type="button" className="ytcover" onClick={() => { setOn(true); play(); }} aria-label={t('Play', 'تشغيل')}>
+            <span className="ytbig" aria-hidden="true">▶</span>
+          </button>
+        )}
+        {blocked && <NoViews />}
+      </div>
+      {lessonId && on && !blocked && (
+        <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end' }}>
+          {fin ? <span className="okmsg small">{t('Marked as watched. Well done!', 'تم تسجيل المشاهدة. أحسنت!')}</span>
+            : <button type="button" className="btn sm ghost" style={{ color: 'var(--ink)' }} onClick={() => { finish(); setFin(true); }}>✓ {t('I finished watching', 'أنهيت المشاهدة')}</button>}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -65,7 +107,8 @@ function YouTubePlayer({ id, start, title, mark, lessonId, stops, renderStop }) 
   const box = useRef(null);
   const host = useRef(null);
   const yp = useRef(null);
-  const onPlay = useViews(lessonId);
+  const [blocked, setBlocked] = useState(false);
+  const { play: onPlay, finish } = useViews(lessonId, useCallback(() => { setBlocked(true); try { yp.current?.pauseVideo(); } catch {} }, []));
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [state, setState] = useState(-1); // -1 not started, 0 ended, 1 playing, 2 paused, 3 buffering
@@ -110,6 +153,7 @@ function YouTubePlayer({ id, start, title, mark, lessonId, stops, renderStop }) 
             if (dead) return;
             setState(e.data);
             if (e.data === 1) { setStarted(true); onPlay(); setDur(e.target.getDuration() || 0); }
+            if (e.data === 0) finish();
           },
           onPlaybackRateChange: (e) => { if (!dead) setRate(e.data); },
           onError: () => { if (!dead) setFailed(true); },
@@ -220,6 +264,7 @@ function YouTubePlayer({ id, start, title, mark, lessonId, stops, renderStop }) 
         </button>
       )}
       {started && state === 2 && <div className="yttopband" aria-hidden="true" />}
+      {blocked && <NoViews />}
       {mark ? <div className="wm" aria-hidden="true">{mark}</div> : null}
       {stop && (
         <div className="funstop" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>

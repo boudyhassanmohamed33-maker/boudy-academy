@@ -42,7 +42,10 @@ export default async function StaffSubjects({ searchParams }) {
   }
   const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
   const ordered = sortTracks([...tracks.values()].map((g) => ({ ...g.u, g }))).map((x) => x.g);
-  const open = ordered.find((g) => g.u.id === sp?.track) || (ordered.length === 1 ? ordered[0] : null);
+  // a teacher of both 3rd prep and Thanaweya Amma starts on 3rd prep
+  const prepFirst = !all && !sp?.track && ordered.length > 1 && ordered.every((g) => g.u.kind === 'prep' || g.u.kind === 'school')
+    ? ordered.find((g) => g.u.kind === 'prep') : null;
+  const open = ordered.find((g) => g.u.id === sp?.track) || (ordered.length === 1 ? ordered[0] : prepFirst || null);
   const card = (s) => (
     <div className="sub" key={s.id}>
       <i className="wmk mk" aria-hidden="true" />

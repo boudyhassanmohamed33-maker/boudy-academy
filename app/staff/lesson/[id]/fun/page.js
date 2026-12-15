@@ -13,15 +13,17 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Lesson activities' };
 
 // The teacher's activities for one lesson: questions, English games and labs, before / inside / after the video.
-export default async function LessonFun({ params }) {
+export default async function LessonFun({ params, searchParams }) {
   const { t } = await getT();
   const { id } = await params;
+  const sp = await searchParams;
+  const defPlace = ['before', 'during', 'after'].includes(sp?.place) ? sp.place : 'after';
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { sb } = await requireTeacher();
   const { data: lesson } = await sb.from('lessons').select('id, title, subject_id, fun_on, subjects(name, universities(kind, fun_off))').eq('id', id).maybeSingle();
   if (!lesson || !(await canManage(sb, lesson.subject_id))) notFound();
   const [{ data: rows }, { data: pub }, { data: tries }] = await Promise.all([
-    sb.from('fun_activities').select('id, kind, place, at_sec, title, data, points, live, source, position, created_at').eq('lesson_id', id)
+    sb.from('fun_activities').select('id, kind, place, at_sec, title, data, streaks, live, source, position, created_at').eq('lesson_id', id)
       .order('place').order('at_sec', { nullsFirst: true }).order('position').order('created_at'),
     sb.rpc('my_lesson_fun', { p_lesson: id }),
     sb.rpc('fun_lesson_stats', { p_lesson: id }),
@@ -37,7 +39,7 @@ export default async function LessonFun({ params }) {
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <Link className="back" href={`/staff/lesson/${id}`} style={{ color: 'var(--mut)' }}>‹ {lesson.title}</Link>
       <h2>{t('Fun activities', 'الأنشطة الممتعة')}: {lesson.title}</h2>
-      <p className="small mut" style={{ marginTop: 0 }}>{t('Students answer in the lesson page and win points for a right first answer. The points belong to your course: students spend them on the prizes you set in Fun learning.', 'يجيب الطلاب في صفحة الدرس ويكسبون نقاطًا للإجابة الصحيحة من أول مرة. النقاط تخص كورسك، ويستخدمها الطلاب في الجوائز التي تحددها في صفحة التعلم الممتع.')}</p>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('Students answer in the lesson page and win streaks for a right first answer. The streaks belong to your course: students spend them on the prizes you set in Fun learning.', 'يجيب الطلاب في صفحة الدرس ويكسبون نقاطًا للإجابة الصحيحة من أول مرة. الاستريكات تخص كورسك، ويستخدمها الطلاب في الجوائز التي تحددها في صفحة التعلم الممتع.')}</p>
       {trackOff && <p className="panel err">{t('The admin has switched fun learning off for this track, so students do not see these activities now.', 'أوقف المدير التعلم الممتع لهذا المسار، لذلك لا يرى الطلاب هذه الأنشطة حاليًا.')}</p>}
       <div className="panel" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
         <span><b>{t('Activities in this lesson', 'الأنشطة في هذا الدرس')}</b> <span className={`tag ${lesson.fun_on ? 'ok' : 'bad'}`}>{lesson.fun_on ? t('On', 'مفعلة') : t('Off', 'متوقفة')}</span></span>
@@ -75,9 +77,10 @@ export default async function LessonFun({ params }) {
         })}
       </div>
 
-      <div className="panel" style={{ marginTop: 18 }}>
-        <h3 style={{ marginTop: 0 }}>{t('Add an activity', 'إضافة نشاط')}</h3>
-        <ActivityForm lessonId={id} school={school} />
+      <div className="panel" id="add" style={{ marginTop: 18 }}>
+        <h3 style={{ marginTop: 0 }}>{defPlace === 'during' ? t('Add a question inside the video', 'إضافة سؤال أثناء الفيديو') : t('Add an activity', 'إضافة نشاط')}</h3>
+        {defPlace === 'during' && <p className="small mut" style={{ marginTop: 0 }}>{t('Write the minute and second where the video should stop. On YouTube lesson videos the video pauses there and the question appears on it, with a mark on the video bar; with other videos the question shows under the video.', 'اكتب الدقيقة والثانية التي يتوقف عندها الفيديو. في فيديوهات الشرح على يوتيوب يتوقف الفيديو عندها ويظهر السؤال فوقه مع علامة على شريط الفيديو، ومع الفيديوهات الأخرى يظهر السؤال تحت الفيديو.')}</p>}
+        <ActivityForm lessonId={id} school={school} defPlace={defPlace} />
       </div>
       {ai && (
         <div className="panel" style={{ marginTop: 18 }}>

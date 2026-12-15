@@ -84,7 +84,7 @@ export default function TeamForm({ subjects, accounts, edit }) {
 
       <div className="f" style={{ fontWeight: 700 }}>{t('Role', 'الوظيفة')}
         <div className="opts">
-          {STAFF_KINDS.map((k) => (
+          {STAFF_KINDS.filter((k) => !k.hidden || edit?.role === k.v).map((k) => (
             <label key={k.v}><input type="radio" name="kind" value={k.v} checked={kind === k.v} onChange={() => setKind(k.v)} /> {t(k.label, k.ar)}</label>
           ))}
         </div>

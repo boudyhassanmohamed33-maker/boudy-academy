@@ -25,6 +25,10 @@ export default function ExamSettings({ e, lessons = [] }) {
         <label className="f">{t('Closes', 'يُغلق')}{' '}<small>{t('Cairo time', 'بتوقيت القاهرة')}</small><DateTimePick name="closes_at" defaultValue={e.closes_local} /><Ar>موعد غلق الامتحان</Ar></label>
       </div>
       <label className="f">{t('Time allowed', 'الوقت المسموح')}{' '}<small>{t('Minutes from when the student starts. Empty means no limit.', 'بالدقائق من بداية الطالب. الخانة الفارغة تعني بلا حد.')}</small><input type="number" name="duration_min" min={1} max={600} defaultValue={e.duration_min || ''} /><Ar>مدة الامتحان بالدقائق</Ar></label>
+      <div className="row2">
+        <label className="f">{t('Pass mark', 'درجة النجاح')}{' '}<small>%</small><input type="number" name="pass_pct" min={1} max={100} defaultValue={e.pass_pct ?? 50} /><Ar>طالب المدرسة لا يفتح الدرس التالي قبل النجاح بهذه النسبة</Ar></label>
+        <label className="f">{t('Streaks for passing', 'استريكات النجاح')} 🔥{' '}<small>{t('0 = none', '0 = بدون')}</small><input type="number" name="streaks" min={0} max={1000} defaultValue={e.streaks ?? 0} /><Ar>تُضاف مرة واحدة لكل طالب ينجح</Ar></label>
+      </div>
       <div className="opts" style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
         <label><input type="checkbox" name="show_answers" defaultChecked={e.show_answers} />{' '}{t('Show the right answers to students after the exam closes', 'إظهار الإجابات الصحيحة للطلاب بعد إغلاق الاختبار')}</label>
         <label><input type="checkbox" name="anti_cheat" defaultChecked={e.anti_cheat} />{' '}{t('Anti-cheating line in each question', 'سطر منع الغش في كل سؤال')}</label>

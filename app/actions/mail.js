@@ -33,6 +33,12 @@ export async function saveMailSettings(_p, fd) {
   const pct = Math.max(1, Math.min(100, Math.round(Number(fd.get('cheer')) || 90)));
   const { error } = await sb.from('fun_settings').update({ parent_mail_on: fd.get('on') === 'on', parent_cheer_pct: pct }).eq('id', true);
   if (error) return { error: t('Could not save.', 'تعذر الحفظ.') };
+  // late watching: hours between the warning and the hold (round 28 column, saved on its own)
+  if (fd.has('late_hours')) {
+    const h = Math.max(1, Math.min(336, Math.round(Number(fd.get('late_hours')) || 24)));
+    const { error: e2 } = await sb.from('fun_settings').update({ late_grace_hours: h }).eq('id', true);
+    if (e2) return { error: t('Saved, but not the hours before the hold: run the round 28 SQL file first.', 'تم الحفظ، عدا ساعات المهلة قبل الإيقاف: شغّل ملف SQL الخاص بالتحديث 28 أولًا.') };
+  }
   revalidatePath('/staff/emails');
   return { ok: t('Saved.', 'تم الحفظ.') };
 }

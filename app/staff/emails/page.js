@@ -17,6 +17,7 @@ export default async function Emails() {
   const { sb } = await requireAdmin();
   const { lang, t } = await getT();
   const ready = mailReady();
+  const { data: lateRow } = await sb.from('fun_settings').select('late_grace_hours').eq('id', true).maybeSingle();
   const [{ data: fs }, { data: camps }, { count: nStudents }, { count: nAll }, { count: nParents }] = await Promise.all([
     sb.from('fun_settings').select('parent_mail_on, parent_cheer_pct').eq('id', true).maybeSingle(),
     sb.from('email_campaigns').select('id, subject, body, audience, sent, failed, done, last_at, created_at, winner_id').order('created_at', { ascending: false }).limit(30),
@@ -59,6 +60,8 @@ export default async function Emails() {
         <ActForm action={saveMailSettings} submit={t('Save', 'حفظ')}>
           <label className="chk"><input type="checkbox" name="on" defaultChecked={fs?.parent_mail_on !== false} /> {t('Send exam cards to parents', 'إرسال كروت الامتحانات لأولياء الأمور')}</label>
           <label className="f">{t('Celebration card from (%)', 'كارت الاحتفال من (%)')}<input name="cheer" type="number" min={1} max={100} defaultValue={fs?.parent_cheer_pct ?? 90} dir="ltr" style={{ maxWidth: 120 }} /></label>
+          <label className="f">{t('Late watching: hours from the warning to the hold', 'التأخر في المشاهدة: عدد الساعات من التحذير حتى إيقاف الحساب')}<input name="late_hours" type="number" min={1} max={336} defaultValue={lateRow?.late_grace_hours ?? 24} dir="ltr" style={{ maxWidth: 120 }} /></label>
+          <p className="small mut">{t('When a lesson\'s watch deadline passes and the student has not finished it, the student gets a warning and the parent gets an e-mail; after these hours the account is held until you or the team reopen it from the student\'s profile.', 'عندما ينتهي موعد مشاهدة الحصة ولم يكملها الطالب، يصله تحذير ويصل لولي الأمر بريد؛ وبعد هذه الساعات يتوقف الحساب حتى تعيد فتحه أنت أو الفريق من ملف الطالب.')}</p>
         </ActForm>
       </div>
 

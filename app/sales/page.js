@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { requireSalesArea } from '@/lib/auth';
 import { addGroup, addContact, addIdea, deleteSalesItem, decideIdea, addRefCode, deleteRefCode, saveCoupon, couponAction } from '@/app/actions/sales';
 import LinkBuilder from './LinkBuilder';
@@ -15,6 +16,8 @@ const STATUS = { new: ['Waiting', '', 'بانتظار الرد'], approved: ['Ap
 export default async function Sales() {
   const { lang, t } = await getT();
   const { sb, user, profile } = await requireSalesArea();
+  // the Sales section was replaced by "Invite a friend" for the admin and the admin team (older sales accounts still see it)
+  if (profile.role !== 'sales') redirect('/staff/invite');
   const admin = profile.role === 'admin';
   const canAdd = admin || profile.role === 'sales' || profile.role === 'manager';
   const who = 'id, full_name';

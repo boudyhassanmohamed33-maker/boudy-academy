@@ -14,7 +14,7 @@ import { studentNav, staffNav, salesNav } from '@/lib/nav';
 // Visitors get the public header; signed-in users get the side-menu layout.
 // Everyone may use English or formal Arabic (right to left).
 export default async function SiteLayout({ children }) {
-  const { profile } = await getMe();
+  const { sb, profile } = await getMe();
   const lang = await getLang();
   if (profile && !profile.blocked) {
     const staff = isStaff(profile);
@@ -22,7 +22,11 @@ export default async function SiteLayout({ children }) {
       return <div className={lang === 'ar' ? 'arzone' : 'ltrzone'}><AppShell profile={profile} items={salesNav(profile, lang)} home="/sales" sub={roleLabel(profile, lang)} me="/sales" lang={lang}>{children}</AppShell></div>;
     }
     if (staff) {
-      return <div className={lang === 'ar' ? 'arzone' : 'ltrzone'}><AppShell profile={profile} items={staffNav(profile, null, lang)} home="/staff" sub={roleLabel(profile, lang)} lang={lang}>{children}</AppShell></div>;
+      const { data: mp } = profile.role === 'manager' ? await sb.from('manager_perms').select('perms').eq('staff_id', profile.id).maybeSingle() : { data: null };
+      return <div className={lang === 'ar' ? 'arzone' : 'ltrzone'}><AppShell profile={profile} items={staffNav(profile, profile.role === 'manager' ? (mp?.perms || {}) : null, lang)} home="/staff" sub={roleLabel(profile, lang)} lang={lang}>{children}</AppShell></div>;
+    }
+    if (profile.role === 'student' && profile.late_hold) {
+      return <AppShell profile={profile} items={[]} home="/on-hold" sub={lang === 'ar' ? 'طالب' : 'Student'} lang={lang} student>{children}</AppShell>;
     }
     if (profile.role === 'student' && profile.approval && profile.approval !== 'approved') {
       return <AppShell profile={profile} items={[]} home="/waiting" sub={lang === 'ar' ? 'طالب' : 'Student'} lang={lang} student>{children}</AppShell>;

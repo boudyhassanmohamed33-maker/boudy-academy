@@ -32,6 +32,8 @@ export default async function SubjectContent({ params, searchParams }) {
   const { data: s } = await sb.from('subjects').select('id, name, teacher_id, month_price, discount_on, discount_price, cover_path, universities(name)').eq('id', id).single();
   if (!s || !(looker || (await canManage(sb, s.id)))) notFound();
   const canOpen = await teacherCollects(sb, profile);
+  // the admin assistant may watch each lesson once (and read its PDF) when the admin switched it on
+  const { data: once } = looker ? await sb.rpc('manager_can', { p_key: 'lesson_view' }) : { data: false };
   const [{ data: lessons }, { data: reviews }, { data: mats }, { data: lv }, { data: opened }, { data: partOpen }] = await Promise.all([
     sb.from('lessons').select('*').eq('subject_id', id).order('position'),
     sb.from('reviews').select('*').eq('subject_id', id).order('position').order('created_at'),
@@ -79,6 +81,7 @@ export default async function SubjectContent({ params, searchParams }) {
         <Link className="btn big" href={`/staff/lesson/new?subject=${s.id}`}>{t('Add lesson', 'إضافة درس')}</Link>
         <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=review`}>{t('Add review', 'إضافة مراجعة')}</Link>
         <Link className="btn dark" href={`/staff/subjects/${s.id}/add?type=material`}>{t('Add book or question bank', 'إضافة كتاب أو بنك أسئلة')}</Link>
+        <Link className="btn dark" href={`/staff/subjects/${s.id}/real`}>🌍 {t('Real-life application', 'التطبيق في الحياة الواقعية')}</Link>
       </div>}
 
       <div className="panel">
@@ -89,6 +92,10 @@ export default async function SubjectContent({ params, searchParams }) {
             <span><b>{i + 1}. {l.title}</b>{l.free_preview && <span className="tag ok">{' '}{t('Free', 'مجاني')}</span>}<br />
               <PriceTag lang={lang} s={priceOf(l)} />
               <span className="small mut">{fmtDur(l.duration_min) ? `${fmtDur(l.duration_min)} · ` : ''}{t('Video', 'فيديو')} {yes(v[l.id]?.video_url || l.bunny_video_id)} · PDF {yes(l.pdf_path || v[l.id]?.pdf_url)} · {t('Solution', 'الحل')} {yes(l.solution_path || v[l.id]?.solution_pdf_url)} · {t('Solution video', 'فيديو الحل')} {yes(v[l.id]?.solution_url || l.solution_video_id)}{nItems[l.id] ? ` · +${nItems[l.id]} ${t('more', 'إضافي')}` : ''}</span></span>
+            {looker && once === true && <span className="acts">
+              <Link className="btn sm" href={`/watch/lesson/${l.id}`}>{t('Watch once', 'مشاهدة مرة واحدة')}</Link>
+              {(l.pdf_path || v[l.id]?.pdf_url) && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/read/lesson-pdf/${l.id}`}>PDF</Link>}
+            </span>}
             {!looker && <span className="acts">
               <Link className="btn sm" href={`/staff/lesson/${l.id}`}>{t('Edit', 'تعديل')}</Link>
               <Move id={l.id} dir="up" t={t} /><Move id={l.id} dir="down" t={t} />

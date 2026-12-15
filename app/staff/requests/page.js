@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import RequestGuide from '@/components/RequestGuide';
 import { requireViewer } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getT } from '@/lib/lang';
@@ -37,6 +38,7 @@ export default async function Requests({ searchParams }) {
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 940 }}>
       <h2>{t('Access requests', 'طلبات فتح الكورسات')}</h2>
+      <RequestGuide kind="access" />
       <p className="small mut">{t('Students who asked to open a course, a lecture or a review. Call or message them, then mark the request as contacted so nobody calls twice.',
         'طلاب طلبوا فتح كورس أو محاضرة أو مراجعة. تواصل معهم ثم حدّد الطلب "تم التواصل" حتى لا يتكرر الاتصال.')}</p>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0 16px', flexWrap: 'wrap' }}>

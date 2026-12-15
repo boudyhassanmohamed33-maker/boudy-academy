@@ -1,6 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
+import { notFound } from 'next/navigation';
 import { getMe, requireAdmin } from '@/lib/auth';
 import { pushTo } from '@/lib/push';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -10,12 +11,20 @@ import { getT } from '@/lib/lang';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 
+// who may give tasks: the admin (to anyone, with money), or a teacher (only to the science assistants of his own courses, without money)
+async function taskGiver() {
+  const me = await getMe();
+  const role = me.profile?.role;
+  if (!me.user || !me.profile || me.profile.blocked || !['admin', 'teacher'].includes(role)) notFound();
+  return { ...me, admin: role === 'admin' };
+}
+
 const refresh = () => { revalidatePath('/staff/work'); revalidatePath('/staff/tasks'); revalidatePath('/staff/pay'); };
 
 // The admin gives one team member a task: what to do, how to hand it in, from when / until when.
 // Its amount is set later, after the task is done (task_set_amount), and only then added to the person's dues.
 export async function createTask(_p, fd) {
-  const { sb, user } = await requireAdmin();
+  const { sb, user, admin } = await taskGiver();
   const { t } = await getT();
   const assignee = str(fd, 'assignee', 60);
   const title = str(fd, 'title', 160);
@@ -31,7 +40,12 @@ export async function createTask(_p, fd) {
   if (title.length < 2) return { error: t('Write the task title.', 'اكتب عنوان المهمة.') };
   if (!starts || (dueTxt && !due)) return { error: t('Check the dates.', 'راجع التواريخ.') };
   if (due && new Date(due) <= new Date(starts)) return { error: t('The end must be after the start.', 'يجب أن يكون الموعد النهائي بعد البداية.') };
-  const { data: who } = await sb.from('profiles').select('id, role, full_name, blocked, removed_at').eq('id', assignee).maybeSingle();
+  if (!admin) {
+    const { data: okP } = await sb.rpc('teacher_can_task', { p_assignee: assignee });
+    if (!okP) return { error: t('You can give tasks only to the science assistants of your own courses.', 'يمكنك إسناد المهام لمساعدي المواد الخاصة بك فقط.') };
+    if (grant) return { error: t('Not allowed.', 'غير مسموح.') };
+  }
+  const { data: who } = admin ? await sb.from('profiles').select('id, role, full_name, blocked, removed_at').eq('id', assignee).maybeSingle() : { data: { role: 'assistant' } };
   if (!who || who.blocked || who.removed_at || !['teacher', 'assistant', 'manager', 'admin'].includes(who.role)) {
     return { error: t('This person is not an active team member.', 'هذا الشخص ليس عضوًا نشطًا في الفريق.') };
   }
@@ -48,7 +62,7 @@ export async function createTask(_p, fd) {
   }
   const { data, error } = await sb.from('staff_tasks').insert({
     assignee, title, details: details || null, proof: grant ? 'none' : proof, lesson_id, lesson_field, grant_kind: grant,
-    starts_at: starts, due_at: due, amount: 0, amount_pending: true, created_by: user.id,
+    starts_at: starts, due_at: due, amount: 0, amount_pending: admin, created_by: user.id,
   }).select('id').single();
   if (error) return { error: t('Could not save the task: ', 'تعذر حفظ المهمة: ') + error.message };
   after(() => pushTo([assignee], { title: 'مهمة جديدة · New task', body: title.slice(0, 140), url: '/staff/tasks', tag: `task-${data.id}` }));
@@ -58,7 +72,7 @@ export async function createTask(_p, fd) {
 
 // the admin removes a task that is not finished yet
 export async function deleteTask(fd) {
-  const { sb } = await requireAdmin();
+  const { sb } = await taskGiver();
   const id = str(fd, 'id', 60);
   if (!UUID.test(id)) return;
   await sb.from('staff_tasks').delete().eq('id', id).in('status', ['open', 'returned']);
@@ -94,8 +108,14 @@ export async function finishTask(id, url, path, name) {
     return { error: m.includes('bad link') ? 'link' : m.includes('no file') ? 'file' : m.includes('already') ? 'done' : 'failed' };
   }
   after(async () => {
-    const { data: boss } = await supabaseAdmin().from('profiles').select('id').eq('role', 'admin').eq('blocked', false).limit(5);
-    await pushTo((boss || []).map((b) => b.id), { title: 'مهمة تمت · Task done', body: `${profile.full_name || ''}`.slice(0, 140), url: '/staff/work', tag: `task-${id}` });
+    const ad = supabaseAdmin();
+    const [{ data: boss }, { data: tk }] = await Promise.all([
+      ad.from('profiles').select('id').eq('role', 'admin').eq('blocked', false).limit(5),
+      ad.from('staff_tasks').select('created_by').eq('id', id).maybeSingle(),
+    ]);
+    const to = new Set((boss || []).map((b) => b.id));
+    if (tk?.created_by) to.add(tk.created_by);
+    await pushTo([...to], { title: 'مهمة تمت · Task done', body: `${profile.full_name || ''}`.slice(0, 140), url: '/staff/work', tag: `task-${id}` });
   });
   refresh();
   return { ok: true, amount: Number(data || 0) };
@@ -104,7 +124,7 @@ export async function finishTask(id, url, path, name) {
 // the admin accepts the work (setting its amount first if it has none yet; 0 is allowed),
 // or sends it back with a note (an amount already added comes back off the balance)
 export async function reviewTask(_p, fd) {
-  const { sb } = await requireAdmin();
+  const { sb } = await taskGiver();
   const { t } = await getT();
   const id = str(fd, 'id', 60);
   const ok = fd.get('ok') === '1';

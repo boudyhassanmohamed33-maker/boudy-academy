@@ -164,6 +164,8 @@ export async function signIn(_prev, fd) {
   }
   // the language saved on the profile follows the student to this device
   if (prof.role === 'student' && prof.lang) (await cookies()).set(LANG_COOKIE, normLang(prof.lang), { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
+  // a short welcome (confetti and a tone) on the student's home page, once, right after signing in
+  if (prof.role === 'student') (await cookies()).set('ba-hi', '1', { path: '/', maxAge: 120, sameSite: 'lax' });
   redirect(homeFor(prof));
 }
 

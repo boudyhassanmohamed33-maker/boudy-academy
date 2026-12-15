@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { mgrKeyOf, mgrOn } from './lib/mgr';
 
 const STUDENT_AREAS = ['/dashboard', '/universities', '/subjects', '/lesson', '/ask', '/account', '/pay', '/watch', '/read', '/exams', '/device'];
 const DEVICE_COOKIE = 'ba_dev';
@@ -60,13 +61,24 @@ async function handle(request) {
   // (skipped for the quiet page fetches Next makes ahead of a tap; the real page view still checks)
   const prefetch = request.headers.get('next-router-prefetch') === '1' || request.headers.get('purpose') === 'prefetch';
   if (user && !prefetch && path !== '/blocked' && !path.startsWith('/auth/')) {
-    const { data: me } = await sb.from('profiles').select('blocked').eq('id', user.id).maybeSingle();
+    const { data: me } = await sb.from('profiles').select('blocked, role').eq('id', user.id).maybeSingle();
     if (me?.blocked) {
       const url = request.nextUrl.clone();
       url.pathname = '/blocked';
       url.search = '';
       if (path.startsWith('/api/')) return new NextResponse('Not found', { status: 404 });
       return NextResponse.redirect(url);
+    }
+    // the admin assistant: a part the admin switched off is closed (the menu hides it too)
+    const key = me?.role === 'manager' && (path.startsWith('/staff') || path.startsWith('/sales')) ? mgrKeyOf(path) : null;
+    if (key) {
+      const { data: mp } = await sb.from('manager_perms').select('perms').eq('staff_id', user.id).maybeSingle();
+      if (!mgrOn(mp?.perms, key)) {
+        const url = request.nextUrl.clone();
+        url.pathname = '/staff';
+        url.search = '?closed=1';
+        return NextResponse.redirect(url);
+      }
     }
   }
 

@@ -14,7 +14,8 @@ import { getMode } from '@/lib/mode';
 import { redirect } from 'next/navigation';
 import PushSetup from '@/components/PushSetup';
 
-export default async function StaffHome() {
+export default async function StaffHome({ searchParams }) {
+  const closed = (await searchParams)?.closed === '1';
   const { sb, user, profile } = await requireStaff();
   // the science assistant gets his own home: the academy's tracks, waiting students and his hours, nothing else
   if (profile.role === 'assistant') { const { t } = await getT(); return <AssistantHome sb={sb} user={user} profile={profile} t={t} />; }
@@ -54,6 +55,7 @@ export default async function StaffHome() {
         <h1>{t('Welcome back', 'مرحبًا بعودتك')}{first ? <>{t(', ', '، ')}<em>{first}</em></> : ''}</h1>
         <div className="rule" />
         {realAdmin && <ModeSwitch mode="manage" lang={lang} className="inpage" />}
+        {closed && <p className="err">{t('This part is closed for your account. The admin can open it from the Team page.', 'هذا القسم مغلق لحسابك. يمكن للمدير فتحه من صفحة الفريق.')}</p>}
         <PushSetup compact />
         {!!mine?.length && (
           <p className="mine">{t('Your courses:', 'كورساتك:')} {mine.map((s) => (

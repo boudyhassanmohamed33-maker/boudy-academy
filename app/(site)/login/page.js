@@ -21,6 +21,7 @@ export default async function LoginPage({ searchParams }) {
         <Logo href="/" />
         {sp?.e === 'link' && <p className="err" style={{ marginTop: 12 }}>{t('This link has expired or has already been used.', 'انتهت صلاحية هذا الرابط أو تم استخدامه من قبل.')}</p>}
         {sp?.device === 'removed' && <p className="err" style={{ marginTop: 12 }}>{t('This device was removed from your account by the academy. Sign in again on one of your own devices, or contact support.', 'قامت الأكاديمية بإزالة هذا الجهاز من حسابك. سجّل الدخول من أحد أجهزتك أو تواصل مع الدعم.')}</p>}
+        {sp?.test === 'ended' && <p className="okmsg" style={{ marginTop: 12 }}>{t('The test session has ended. Sign in with your admin account.', 'انتهت جلسة التجربة. سجّل الدخول بحساب المدير.')}</p>}
         <LoginForms lang={lang} />
       </div>
     </div>

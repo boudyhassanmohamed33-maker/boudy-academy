@@ -18,7 +18,9 @@ export default async function StaffLayout({ children }) {
   const lang = await getLang();
   const { data: perms } = profile.role === 'assistant'
     ? await sb.from('staff_permissions').select('can_upload_pdf, can_grade, can_upload_video').eq('staff_id', user.id).maybeSingle()
-    : { data: null };
+    : profile.role === 'manager'
+      ? await sb.from('manager_perms').select('perms').eq('staff_id', user.id).maybeSingle().then((r) => ({ data: r.data?.perms || {} }))
+      : { data: null };
   // the admin has two modes, Management and My teaching, with a switch at the top of the menu
   const mode = profile.role === 'admin' ? await getMode() : null;
   return (
