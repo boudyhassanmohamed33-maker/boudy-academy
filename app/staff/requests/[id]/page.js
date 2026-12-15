@@ -28,7 +28,7 @@ export default async function RequestPage({ params }) {
   const ad = supabaseAdmin();
   const staffIds = [r.contacted_by, r.decided_by].filter(Boolean);
   const [{ data: s }, { data: staff }, { data: past }] = await Promise.all([
-    ad.from('profiles').select('id, full_name, student_code, email, phone, guardian_name, guardian_phone, city, school_name, grade, faculty, study_year, created_at, university_id, universities(name, kind)').eq('id', r.student_id).maybeSingle(),
+    ad.from('profiles').select('id, full_name, student_code, email, phone, whatsapp, avatar_path, guardian_name, guardian_phone, city, school_name, grade, faculty, study_year, created_at, university_id, universities(name, kind)').eq('id', r.student_id).maybeSingle(),
     staffIds.length ? ad.from('profiles').select('id, full_name').in('id', staffIds) : { data: [] },
     sb.from('access_requests').select('id, status, created_at, subjects(name), lessons(title), reviews(title)').eq('student_id', r.student_id).neq('id', r.id).order('created_at', { ascending: false }).limit(10),
   ]);
@@ -56,9 +56,10 @@ export default async function RequestPage({ params }) {
       </p>
       <div className="pacts" style={{ margin: '12px 0' }}>
         {s?.phone && <a className="btn" href={`tel:${s.phone}`}>{t('Call', 'اتصال')}</a>}
-        {s?.phone && <a className="btn ghost" href={waLink(s.phone, reqWaText(lang, s.full_name, item))} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+        {s?.phone && <a className="btn ghost" href={waLink(s.whatsapp || s.phone, reqWaText(lang, s.full_name, item))} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
         {canMessage && <Link className="btn ghost" href={`/staff/broadcast?to=${r.student_id}`}>{t('Send a message', 'إرسال رسالة')}</Link>}
         {s?.email && <a className="btn ghost" href={`mailto:${s.email}`}>{t('Email', 'بريد')}</a>}
+        {s && <Link className="btn ghost" href={`/staff/students/${r.student_id}`}>{t('Full profile', 'البيانات كاملة')}</Link>}
       </div>
       <RequestActions id={r.id} status={r.status} note={r.note} canDecide={canDecide} />
       <div className="panel kvlist">
@@ -67,6 +68,7 @@ export default async function RequestPage({ params }) {
         <Row k={t('Student code', 'كود الطالب')} v={s?.student_code} ltr />
         <Row k={t('Email', 'البريد الإلكتروني')} v={s?.email} ltr />
         <Row k={t('Phone', 'رقم الهاتف')} v={s?.phone} ltr />
+        <Row k={t('WhatsApp', 'واتساب')} v={s?.whatsapp} ltr />
         <Row k={t('Guardian', 'ولي الأمر')} v={s?.guardian_name} />
         <Row k={t('Guardian phone', 'رقم ولي الأمر')} v={s?.guardian_phone} ltr />
         <Row k={t('Track', 'المسار')} v={s?.universities ? trackName(s.universities, t) : ''} />

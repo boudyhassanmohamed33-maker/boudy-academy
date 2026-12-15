@@ -7,7 +7,7 @@ import { cookies } from 'next/headers';
 import { siteUrl as site } from '@/lib/site';
 import { LANG_COOKIE, normLang, pick } from '@/lib/i18n';
 import { homeFor } from '@/lib/roles';
-import { normPhone, okPhone, okEmail } from '@/lib/phone';
+import { normPhone, okPhone, okEmail, normWhats, okWhats } from '@/lib/phone';
 import { isFaculty } from '@/lib/faculties';
 
 const langNow = async () => normLang((await cookies()).get(LANG_COOKIE)?.value);
@@ -36,10 +36,12 @@ export async function signUp(_prev, fd) {
   const city = String(fd.get('city') || '').trim().slice(0, 60);
   const guardian_name = String(fd.get('guardian_name') || '').trim().slice(0, 80);
   const guardian_phone = normPhone(fd.get('guardian_phone'));
+  const whatsapp = normWhats(fd.get('whatsapp'));
   if (!track) return bad('track', 'Please choose Thanaweya Amma, 3rd preparatory or university.', 'برجاء اختيار الثانوية العامة أو الثالث الإعدادي أو الجامعة.');
   if (full_name.length < 3) return bad('full_name', 'Please enter your full name.', 'برجاء إدخال الاسم بالكامل.');
   if (!okEmail(email)) return bad('email', 'Please enter a valid email address, for example name@gmail.com.', 'برجاء إدخال بريد إلكتروني صحيح، مثل name@gmail.com.');
   if (!okPhone(phone)) return bad('phone', 'Please enter an 11-digit mobile number starting with 010, 011, 012 or 015.', 'برجاء إدخال رقم هاتف من 11 رقمًا يبدأ بـ 010 أو 011 أو 012 أو 015.');
+  if (!okWhats(whatsapp)) return bad('whatsapp', 'Please check the WhatsApp number: an Egyptian mobile (11 digits), or a number from another country starting with +.', 'برجاء مراجعة رقم واتساب: رقم مصري من 11 رقمًا، أو رقم من دولة أخرى يبدأ بـ +.');
   if (password.length < 8) return bad('password', 'The password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.');
   if (confirm !== password) return bad('confirm', 'The two passwords do not match.', 'كلمتا المرور غير متطابقتين.');
   const ad = supabaseAdmin();
@@ -102,6 +104,10 @@ export async function signUp(_prev, fd) {
     if (m.includes('password')) return bad('password', 'Please choose a stronger password (letters and numbers, at least 8).', 'برجاء اختيار كلمة مرور أقوى (حروف وأرقام، 8 على الأقل).');
     if (m.includes('email')) return bad('email', 'Please check your email address.', 'برجاء مراجعة البريد الإلكتروني.');
     return bad('', 'The account could not be created just now. Please press the button again; everything you typed is still here.', 'تعذر إنشاء الحساب الآن. اضغط الزر مرة أخرى، وكل ما كتبته ما زال موجودًا.');
+  }
+  // the WhatsApp number, only when it differs from the mobile number
+  if (whatsapp && whatsapp !== phone && data?.user?.id) {
+    try { await ad.from('profiles').update({ whatsapp }).eq('id', data.user.id); } catch { /* never stops a sign-up */ }
   }
   if (photo && data?.user?.id) {
     const path = `${data.user.id}/${crypto.randomUUID()}.${photo.kind}`;

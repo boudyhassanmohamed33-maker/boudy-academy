@@ -6,11 +6,11 @@ import { signUp } from '@/app/actions/auth';
 import Icon from '@/components/Icon';
 import Ar from '@/components/Ar';
 import { pick } from '@/lib/i18n';
-import { normPhone, okPhone, okEmail } from '@/lib/phone';
+import { normPhone, okPhone, okEmail, normWhats, okWhats } from '@/lib/phone';
 
 const GOV = ['Cairo', 'Giza', 'Alexandria', 'Qalyubia', 'Sharqia', 'Dakahlia', 'Gharbia', 'Monufia', 'Beheira', 'Kafr El Sheikh', 'Damietta', 'Port Said', 'Ismailia', 'Suez', 'Faiyum', 'Beni Suef', 'Minya', 'Asyut', 'Sohag', 'Qena', 'Luxor', 'Aswan', 'Red Sea', 'New Valley', 'Matrouh', 'North Sinai', 'South Sinai'];
 const GOV_AR = ['القاهرة', 'الجيزة', 'الإسكندرية', 'القليوبية', 'الشرقية', 'الدقهلية', 'الغربية', 'المنوفية', 'البحيرة', 'كفر الشيخ', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس', 'الفيوم', 'بني سويف', 'المنيا', 'أسيوط', 'سوهاج', 'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر', 'الوادي الجديد', 'مطروح', 'شمال سيناء', 'جنوب سيناء'];
-const EMPTY = { full_name: '', email: '', phone: '', city: '', school_name: '', guardian_name: '', guardian_phone: '', password: '', confirm: '', study_year: '', university_id: '', faculty: '' };
+const EMPTY = { full_name: '', email: '', phone: '', whatsapp: '', city: '', school_name: '', guardian_name: '', guardian_phone: '', password: '', confirm: '', study_year: '', university_id: '', faculty: '' };
 
 // shrink the chosen photo to a 512 px square JPEG before sending
 async function squareJpeg(file) {
@@ -68,7 +68,7 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
   const touch = (k) => () => setSeen((o) => ({ ...o, [k]: true }));
 
   // what is still wrong, field by field (the same rules as the server)
-  const phone = normPhone(v.phone), gphone = normPhone(v.guardian_phone);
+  const phone = normPhone(v.phone), gphone = normPhone(v.guardian_phone), wa = normWhats(v.whatsapp);
   const problems = useMemo(() => {
     const p = {};
     if (!track) p.track = t('Choose where you study.', 'اختر مرحلتك الدراسية.');
@@ -78,19 +78,20 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
     if (track === 'uni' && !v.faculty) p.faculty = t('Choose your faculty.', 'اختر الكلية.');
     if (!okEmail(v.email)) p.email = t('Write a full email, like name@gmail.com.', 'اكتب البريد كاملًا، مثل name@gmail.com.');
     if (!okPhone(phone)) p.phone = t('11 digits starting with 010, 011, 012 or 015.', '11 رقمًا يبدأ بـ 010 أو 011 أو 012 أو 015.');
+    if (!okWhats(wa)) p.whatsapp = t('An Egyptian number (11 digits), or a number from another country starting with +.', 'رقم مصري من 11 رقمًا، أو رقم من دولة أخرى يبدأ بـ +.');
     if (young && !okPhone(gphone)) p.guardian_phone = t('The parent or guardian mobile (11 digits).', 'رقم هاتف ولي الأمر (11 رقمًا).');
     else if (young && gphone === phone) p.guardian_phone = t('Use a number different from yours.', 'اكتب رقمًا مختلفًا عن رقمك.');
     if (v.password.length < 8) p.password = t('At least 8 characters.', '8 أحرف على الأقل.');
     if (!v.confirm || v.confirm !== v.password) p.confirm = t('Type the same password again.', 'اكتب نفس كلمة المرور مرة أخرى.');
     if (!consent) p.consent = t('Tick this box to continue.', 'ضع علامة هنا للمتابعة.');
     return p;
-  }, [track, v, phone, gphone, young, consent, t]);
+  }, [track, v, phone, gphone, wa, young, consent, t]);
 
   // the steps the progress bar counts
   const steps = [
     ['track', !problems.track && (track !== 'school' || !problems.study_year) && (track !== 'uni' || (!problems.university_id && !problems.faculty))],
     ['full_name', !problems.full_name],
-    ['contact', !problems.email && !problems.phone],
+    ['contact', !problems.email && !problems.phone && !problems.whatsapp],
     ...(young ? [['guardian', !problems.guardian_phone]] : []),
     ['password', !problems.password && !problems.confirm],
     ['consent', !problems.consent],
@@ -137,7 +138,7 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
     }
     const fd = new FormData();
     fd.set('track', track);
-    for (const [k, val] of Object.entries(v)) fd.set(k, k === 'phone' ? phone : k === 'guardian_phone' ? gphone : val);
+    for (const [k, val] of Object.entries(v)) fd.set(k, k === 'phone' ? phone : k === 'guardian_phone' ? gphone : k === 'whatsapp' ? wa : val);
     if (consent) fd.set('consent', '1');
     if (photo) fd.set('photo', photo, 'photo.jpg');
     setSrvErr(null);
@@ -248,6 +249,10 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
           <input id="su-phone" value={v.phone} onChange={set('phone')} onBlur={() => { touch('phone')(); if (okPhone(phone) && v.phone !== phone) setV((o) => ({ ...o, phone })); }} type="tel" inputMode="tel" dir="ltr" autoComplete="tel" placeholder="01xxxxxxxxx" />
         </Fx>
       </div>
+
+      <Fx id="su-wa" k="whatsapp" label={t('WhatsApp number', 'رقم واتساب')} ar={lang !== 'ar' ? 'رقم واتساب (اختياري)' : ''} opt={t('(optional; leave empty if it is your mobile number)', '(اختياري، اتركه فارغًا إذا كان نفس رقم الهاتف)')} cls="phone" state={stateOf('whatsapp')} hint={hintOf('whatsapp')}>
+        <input id="su-wa" value={v.whatsapp} onChange={set('whatsapp')} onBlur={() => { touch('whatsapp')(); if (wa && okWhats(wa) && v.whatsapp !== wa) setV((o) => ({ ...o, whatsapp: wa })); }} type="tel" inputMode="tel" dir="ltr" placeholder="01xxxxxxxxx" />
+      </Fx>
 
       <Fx id="su-city" k="city" label={t('City / governorate', 'المحافظة / المدينة')} ar={t('المحافظة', '')} icon="pin" opt={t('(optional)', '(اختياري)')}>
         <input id="su-city" value={v.city} onChange={set('city')} list="govs" maxLength={60} placeholder={t('e.g. Cairo', 'مثال: القاهرة')} />

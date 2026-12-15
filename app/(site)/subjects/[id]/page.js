@@ -39,11 +39,14 @@ export default async function SubjectPage({ params, searchParams }) {
     accessState(user.id, id),
   ]);
   const student = profile?.role === 'student';
-  const [whats, { data: myReqs }, { data: myPromos }] = await Promise.all([
+  const [whats, { data: myReqs }, { data: myPromos }, { data: qw }] = await Promise.all([
     !paid && !student ? firstWhatsApp(sb) : null,
     student ? sb.from('access_requests').select('lesson_id, review_id').eq('student_id', user.id).eq('subject_id', id).in('status', ['new', 'contacted']).limit(500) : { data: [] },
     student ? sb.rpc('my_promos') : { data: [] },
+    student && acc.subjectOpen ? sb.rpc('quest_worlds') : { data: [] },
   ]);
+  // this course's own BoUdy Quest world (its own questions), when it has questions and the course is open
+  const game = Array.isArray(qw) ? qw.find((w) => w.world === id) : null;
   // a promo code the student activated for this course (or for any course): the price after it
   const promo = promoFor(myPromos, id);
   const promoPrice = afterPromo(s, promo);
@@ -155,6 +158,14 @@ export default async function SubjectPage({ params, searchParams }) {
           )}
           {acc.subjectOpen && profile?.role === 'student' && (
             <p><Link className="btn sm dark" href={`/ask?s=${s.id}`}>{t('Ask a question', 'اسأل سؤالًا')}</Link></p>
+          )}
+          {game && (
+            <Link className="panel qcourse" href={`/quest?w=${s.id}`}>
+              <span className="qpromo-ic" aria-hidden="true">🎮</span>
+              <span><b>{t('BoUdy Quest for this course', 'تحدّي BoUdy لهذا الكورس')}</b><br />
+                <span className="small">{t(`Play and answer this course's questions. Your best score: ${Number(game.best_score) || 0}.`, `العب وأجب عن أسئلة هذا الكورس. أعلى نتيجة لك: ${Number(game.best_score) || 0}.`)}</span></span>
+              <span className="btn sm">{t('Play', 'العب')}</span>
+            </Link>
           )}
           {!paid && acc.subjectOpen && !acc.allLessons && openCount === 0 && !!lessons?.length && (
             <div className="panel">

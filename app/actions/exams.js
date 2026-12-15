@@ -2,6 +2,8 @@
 import { getT } from '@/lib/lang';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
+import { mailParentResult } from '@/lib/parentMail';
 import { requireTeacher, requireStudent, requireGrader } from '@/lib/auth';
 import { cairoToISO } from '@/lib/cairoTime';
 
@@ -165,6 +167,7 @@ export async function gradeAttempt(_p, fd) {
   }
   const { error } = await sb.rpc('grade_attempt', { p_attempt: attempt, p_grades: grades, p_feedback: s(fd, 'feedback', 2000) });
   if (error) return { error: 'Could not save the grade: ' + error.message };
+  after(() => mailParentResult(attempt));
   revalidatePath(`/staff/exams/attempt/${attempt}`);
   return { ok: 'Grade saved. The student can see it now.' };
 }
@@ -210,6 +213,8 @@ export async function submitExam(_p, fd) {
   }
   const { error } = await sb.rpc('submit_exam', { p_attempt: attempt, p_answers: answers });
   if (error && !String(error.message).includes('already submitted')) return { error: t('Could not hand in your answers. Please try again.', 'تعذر تسليم إجاباتك، برجاء المحاولة مرة أخرى.') };
+  // a fully auto-marked exam: the parent's card goes out now (one with written answers goes out after marking)
+  after(() => mailParentResult(attempt));
   revalidatePath('/exams');
   redirect(`/exams/${exam}?done=1`);
 }

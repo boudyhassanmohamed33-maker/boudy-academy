@@ -9,7 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createIntention, paymobEnabled } from '@/lib/paymob';
 import { termPrice } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
-import { normPhone, okPhone } from '@/lib/phone';
+import { normPhone, okPhone, normWhats, okWhats } from '@/lib/phone';
 
 // Choosing a track. A university student may only move to another university; Thanaweya Amma and
 // preparatory students stay where the academy approved them (the database refuses anything else too).
@@ -67,6 +67,11 @@ export async function updateProfile(_p, fd) {
       if (used?.length) return { error: t('This mobile number is already linked to another account.', 'هذا الرقم مسجل بحساب آخر بالفعل.') };
       patch.phone = phone;
     }
+  }
+  if (fd.has('whatsapp')) {
+    const wa = normWhats(fd.get('whatsapp'));
+    if (!okWhats(wa)) return { error: t('Please check the WhatsApp number: an Egyptian mobile (11 digits), or a number from another country starting with +.', 'برجاء مراجعة رقم واتساب: رقم مصري من 11 رقمًا، أو رقم من دولة أخرى يبدأ بـ +.') };
+    patch.whatsapp = wa && wa !== (patch.phone || profile.phone) ? wa : null;
   }
   const { data: uni } = profile.university_id ? await sb.from('universities').select('kind').eq('id', profile.university_id).maybeSingle() : { data: null };
   if (fd.has('guardian_phone')) {

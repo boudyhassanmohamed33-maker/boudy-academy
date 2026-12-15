@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/components/LangCtx';
 import QuestionText, { ANTI_CHEAT } from '@/components/QuestionText';
 import { Confetti } from '@/components/RequestButton';
-import { makeLevel, newState, step, levelSpec, passDoor, THEME_LABEL } from '@/lib/quest/engine';
+import { makeLevel, newState, step, levelSpec, passDoor, THEME_LABEL, powerOn, powerLeft } from '@/lib/quest/engine';
 import { drawFrame, follow } from '@/lib/quest/draw';
 import * as snd from '@/lib/quest/sound';
 import { questBegin, questDoor, questAnswer, questClear, questLose } from '@/app/actions/quest';
@@ -13,15 +13,20 @@ const stopCopy = (ev) => ev.preventDefault();
 const NOCOPY = { onCopy: stopCopy, onCut: stopCopy, onContextMenu: stopCopy, onDragStart: stopCopy };
 
 const STEP = 1 / 60;
-const SOUND = { jump: 'jump', bounce: 'bounce', star: 'star', crack: 'crack', hurt: 'hurt', fall: 'fall', stomp: 'stomp', door: 'door' };
+const SOUND = { jump: 'jump', bounce: 'bounce', star: 'star', crack: 'crack', hurt: 'hurt', fall: 'fall', stomp: 'stomp', door: 'door', power: 'power', zap: 'zap', powerEnd: 'powerEnd' };
 
 // BoUdy Quest for one world. The whole game runs in the browser; the server is asked only when the run starts,
 // at each question door, when a level is finished and when the run is lost.
 // preview: { made, start } for the team's "Try it" (nothing is saved, doors show a sample).
-export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = null }) {
+// level0: the level the student goes on from (a loss sends them back to the start of the same level).
+// trial: the free run of a student with no course (no questions, up to level 5, not ranked).
+export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1, trial = false, preview = null }) {
   const t = useT();
   const [phase, setPhase] = useState('intro');   // intro | loading | play | paused | door | level | over
-  const [level, setLevel] = useState(1);
+  const [pw, setPw] = useState(null);   // the power on now: { kind, left } (seconds)
+  const pwRef = useRef('');
+  const [level, setLevel] = useState(Math.max(1, level0));
+  const [from, setFrom] = useState(Math.max(1, level0));
   const [info, setInfo] = useState({ title: null, theme: 'grass', difficulty: 1 });
   const [best, setBest] = useState(best0);
   const [score, setScore] = useState(0);
@@ -94,11 +99,12 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
     setPhase('loading');
     if (preview) { made.current = preview.made || []; load(Math.max(1, preview.start || 1)); setPhase('play'); return; }
     const r = await questBegin(world);
-    if (r.error) { setErr(r.error); setPhase('intro'); return; }
+    if (r.error) { setErr(r.error); setPhase(r.used ? 'used' : 'intro'); return; }
     made.current = Array.isArray(r.data.levels) ? r.data.levels : [];
     setBest(r.data.best || 0);
     setBestScore(Number(r.data.best_score) || 0);
-    load(1);
+    setScore(Number(r.data.score) || 0);
+    load(Math.max(1, Number(r.data.level) || 1));
     setPhase('play');
   }
 
@@ -117,6 +123,8 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
         if (g.st.door !== null || g.st.won || g.st.lost) break;
       }
       paint(dt);
+      const pk = powerOn(g.st); const key = pk ? `${pk}:${powerLeft(g.st)}:${g.st.power?.used || 0}` : '';
+      if (key !== pwRef.current) { pwRef.current = key; setPw(pk ? { kind: pk, left: powerLeft(g.st), used: g.st.power?.used || 0 } : null); }
       if (g.st.door !== null) { atDoor(); return; }
       if (g.st.won) { atFlag(); return; }
       if (g.st.lost) { lost(g.st.lost); return; }
@@ -144,7 +152,8 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
     setDoor({ loading: true });
     const r = await questDoor(world);
     if (r.error) { endRun('error', { msg: r.error }); return; }
-    if (r.data.lost) { endRun('late', {}, true); return; }
+    if (r.data.lost) { if (r.data.score !== undefined) setScore(Number(r.data.score) || 0); endRun('late', { back: r.data.level }, true); return; }
+    if (r.data.trial) { snd.sfx.door(); setDoor({ trial: true }); return; }
     if (!r.data.question) { passDoor(game.current.st); setDoor(null); setPhase('play'); return; }
     const secs = Math.max(1, Number(r.data.seconds) || 30);
     setDoor({ q: r.data.question, secs, until: Date.now() + secs * 1000 });
@@ -180,7 +189,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
     }
     snd.sfx.wrong();
     if (r.data.score !== undefined) setScore(Number(r.data.score) || 0);
-    endRun(r.data.late || pick === null ? 'late' : 'wrong', { q: door.q, picked: pick, answer: r.data.answer, explain: r.data.explain }, true);
+    endRun(r.data.late || pick === null ? 'late' : 'wrong', { q: door.q, picked: pick, answer: r.data.answer, explain: r.data.explain, back: r.data.level }, true);
   }
 
   function goOn() {
@@ -197,6 +206,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
     if (!preview) {
       const r = await questClear(world, n);
       if (r.error) { endRun('error', { msg: r.error }); return; }
+      if (r.data.trial_done) { endRun('trialdone', {}, true); return; }
       setBest((b) => Math.max(b, Number(r.data.best) || 0));
       if (r.data.score !== undefined) setScore(Number(r.data.score) || 0);
     }
@@ -218,12 +228,16 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
     if (why !== 'wrong' && why !== 'late') snd.sfx.lose(); else setTimeout(() => snd.sfx.lose(), 300);
     snd.stopMusic();
     setDoor(null);
-    setOver({ why, n: levelRef.current, ...extra });
+    const n = levelRef.current;
+    setOver({ why, n, ...extra });
+    setFrom(trial || why === 'trialdone' ? 1 : Math.max(1, Number(extra.back) || n));
     setPhase('over');
     if (!preview && !told && why !== 'error') {
       const r = await questLose(world);
       if (r.data?.best !== undefined) setBest(Number(r.data.best) || 0);
       if (r.data?.best_score !== undefined) setBestScore(Number(r.data.best_score) || 0);
+      if (r.data?.score !== undefined) setScore(Number(r.data.score) || 0);
+      if (r.data?.level !== undefined) setFrom(Math.max(1, Number(r.data.level) || 1));
     }
   }
 
@@ -235,22 +249,36 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
       onContextMenu={(e) => e.preventDefault()}>{txt}</button>
   );
   const th = THEME_LABEL[info.theme] || THEME_LABEL.grass;
+  const POWERS = {
+    clone: ['👥', t('BoUdy mirrors', 'مرايا BoUdy'), t('two copies of you that knock out up to 3 monsters', 'نسختان منك تهزمان حتى 3 وحوش')],
+    orb: ['🌀', t('Spinning energy orb', 'كرة الطاقة الدوّارة'), t('spins around you and knocks out monsters before they reach you', 'تدور حولك وتهزم الوحوش قبل أن تصل إليك')],
+    sage: ['✨', t('Golden aura', 'الهالة الذهبية'), t('a higher jump, fire does not burn you and you beat any monster you touch', 'قفزة أعلى، والنار لا تحرقك، وتهزم أي وحش تلمسه')],
+  };
   const why = over && {
     fall: t('You fell!', 'سقطت!'),
     fire: t('You touched the fire!', 'لمست النار!'),
-    enemy: t('An enemy caught you!', 'أمسك بك أحد الأعداء!'),
+    enemy: t('A monster caught you!', 'أمسك بك أحد الوحوش!'),
     wrong: t('Wrong answer.', 'إجابة غير صحيحة.'),
     late: t('Time is up.', 'انتهى الوقت.'),
     error: t('The game stopped.', 'توقفت اللعبة.'),
+    trialdone: t('Your free game is over!', 'انتهت محاولتك المجانية!'),
   }[over.why];
+  const freeEnd = trial && !preview;
+  const promo = (
+    <p className="qtip small">{t('Students in a course answer a question at each door, earn points for every right answer, climb the ranking and enter the prize draw. Join a course to keep playing with no limit.', 'طلاب الكورسات يجيبون عن سؤال عند كل باب، ويكسبون نقاطًا عن كل إجابة صحيحة، ويصعدون في الترتيب، ويدخلون السحب على الجائزة. اشترك في كورس لتكمل اللعب بلا حد.')}</p>
+  );
 
   return (
     <div className="quest" dir="ltr">
       <div className="qhud">
         <span className="qlvl"><b>{t('Level', 'المستوى')} {level}</b>{info.title ? <> · <span dir="auto">{info.title}</span></> : null}</span>
         <span className="qtheme" title={t(th[1], th[2])}>{th[0]} <span className="qhide">{t(th[1], th[2])}</span></span>
-        {!preview && <span className="qscore" title={t('Score this run', 'نتيجة هذه المحاولة')}>🎯 {score}</span>}
-        {!preview && <span title={t('Your best score', 'أعلى نتيجة لك')}>🏆 {bestScore}</span>}
+        {freeEnd && <span className="qtrial">{t('Free game', 'محاولة مجانية')}</span>}
+        {!preview && !trial && <span className="qscore" title={t('Your score', 'نتيجتك')}>🎯 {score}</span>}
+        {!preview && !trial && <span title={t('Your best score', 'أعلى نتيجة لك')}>🏆 {bestScore}</span>}
+        {pw && phase === 'play' && POWERS[pw.kind] && (
+          <span className={`qpw on ${pw.kind}`} title={POWERS[pw.kind][1]}>{POWERS[pw.kind][0]} <span className="qhide">{POWERS[pw.kind][1]}</span> <b>{pw.kind === 'clone' ? `${pw.left}s · ${3 - pw.used}×` : `${pw.left}s`}</b></span>
+        )}
         <button type="button" className="qmute" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? t('Sound on', 'تشغيل الصوت') : t('Sound off', 'كتم الصوت')}>{muted ? '🔇' : '🔊'}</button>
       </div>
       <div className="qstage" ref={wrapRef}>
@@ -262,13 +290,28 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
             <h3>{t('BoUdy Quest', 'تحدّي BoUdy')}</h3>
             <ul className="qhow">
               <li>{t('Jump from platform to platform up to the flag. Each level is longer and harder, with no end.', 'اقفز من منصة إلى منصة حتى العلم. كل مستوى أطول وأصعب من الذي قبله، بلا نهاية.')}</li>
-              <li>{t('At each question door the game stops: answer before the time runs out. Your score comes from right answers, and fast answers get more.', 'عند كل باب أسئلة تتوقف اللعبة: أجب قبل انتهاء الوقت. نتيجتك من الإجابات الصحيحة، والإجابة الأسرع تأخذ نقاطًا أكثر.')}</li>
-              <li>{t('A fall, fire, an enemy, or a wrong or late answer sends you back to level 1.', 'السقوط أو النار أو الأعداء أو الإجابة الخاطئة أو المتأخرة تعيدك إلى المستوى 1.')}</li>
-              <li>{t('Land on top of an enemy to knock it out. Ice slides, wooden planks break, clouds bounce.', 'اهبط فوق العدو لتهزمه. الجليد ينزلق، والألواح الخشبية تنكسر، والسحب تقفز بك.')}</li>
+              {freeEnd
+                ? <li>{t('This is your free game: up to level 5, without questions. At the doors you will see what students in a course get there.', 'هذه محاولتك المجانية: حتى المستوى 5 بدون أسئلة. عند الأبواب ستعرف ماذا يحصل عليه طلاب الكورسات هناك.')}</li>
+                : <li>{t('At each question door the game stops: answer before the time runs out. Your score comes from right answers, and fast answers get more.', 'عند كل باب أسئلة تتوقف اللعبة: أجب قبل انتهاء الوقت. نتيجتك من الإجابات الصحيحة، والإجابة الأسرع تأخذ نقاطًا أكثر.')}</li>}
+              <li>{freeEnd
+                ? t('A fall, fire or a monster ends the free game.', 'السقوط أو النار أو الوحوش تنهي المحاولة المجانية.')
+                : t('A fall, fire, a monster, or a wrong or late answer sends you back to the start of the same level, and you lose the points of that level.', 'السقوط أو النار أو الوحوش أو الإجابة الخاطئة أو المتأخرة تعيدك إلى بداية نفس المستوى، وتخسر نقاط هذا المستوى.')}</li>
+              <li>{t('Land on top of a monster to knock it out, but not the horned beetle, and the rock giant needs two jumps. Ice slides, wooden planks break, clouds bounce.', 'اهبط فوق الوحش لتهزمه، ما عدا الخنفساء ذات القرون، والعملاق الصخري يحتاج قفزتين. الجليد ينزلق، والألواح الخشبية تنكسر، والسحب تقفز بك.')}</li>
             </ul>
+            <div className="qpowers" dir="auto">
+              {Object.entries(POWERS).map(([k, [ic, name, what]]) => <span key={k} className={`qpw ${k}`}><b>{ic} {name}</b> <span className="small">{what}</span></span>)}
+            </div>
             <p className="small qkeys">{t('Keys: ← → to move, Space to jump. Phone: the buttons under the game.', 'الأزرار: ← → للحركة والمسافة للقفز. على الهاتف: الأزرار أسفل اللعبة.')}</p>
             {err && <p className="err">{err}</p>}
-            <button type="button" className="btn" onClick={start} disabled={phase === 'loading'}>{phase === 'loading' ? t('Starting…', 'جارٍ البدء…') : preview ? t('Try it', 'جرّب') : t('Start from level 1', 'ابدأ من المستوى 1')}</button>
+            <button type="button" className="btn" onClick={start} disabled={phase === 'loading'}>{phase === 'loading' ? t('Starting…', 'جارٍ البدء…') : preview ? t('Try it', 'جرّب') : freeEnd ? t('Play for free', 'العب مجانًا') : from > 1 ? t(`Go on from level ${from}`, `أكمل من المستوى ${from}`) : t('Start from level 1', 'ابدأ من المستوى 1')}</button>
+          </div>
+        )}
+
+        {phase === 'used' && (
+          <div className="qover" dir="auto">
+            <h3>{t('Your free game is used', 'استخدمت محاولتك المجانية')}</h3>
+            {promo}
+            {err && <p className="small">{err}</p>}
           </div>
         )}
 
@@ -282,6 +325,14 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
         {phase === 'door' && door && (
           <div className="qover qdoor" dir="auto" role="dialog" aria-modal="true" aria-label={t('Question', 'سؤال')}>
             {door.loading && <p>{t('Opening the door…', 'جارٍ فتح الباب…')}</p>}
+            {door.trial && (
+              <>
+                <h3>🚪 {t('Question door', 'باب الأسئلة')}</h3>
+                <p>{t('Here, students in a course answer a question from their course before the time runs out. Each right answer gives points (fast answers give more) and a place in the ranking and the prize draw.', 'هنا يجيب طلاب الكورسات عن سؤال من كورسهم قبل انتهاء الوقت. كل إجابة صحيحة تعطي نقاطًا (والأسرع يأخذ أكثر) ومكانًا في الترتيب والسحب على الجائزة.')}</p>
+                <p className="qtip small">⭐ {t('Join a course and every door becomes points for you.', 'اشترك في كورس وكل باب يصبح نقاطًا لك.')}</p>
+                <button type="button" className="btn" onClick={goOn} autoFocus>{t('Continue the free game', 'أكمل المحاولة المجانية')}</button>
+              </>
+            )}
             {door.sample && (
               <>
                 <h3>🚪 {t('Question door', 'باب الأسئلة')}</h3>
@@ -339,9 +390,19 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
               </div>
             )}
             {over.msg && <p className="small">{over.msg}</p>}
-            {!preview && <p className="qpts">{t(`Your score: ${score}`, `نتيجتك: ${score}`)}</p>}
-            <p>{t(`You reached level ${over.n}.`, `وصلت إلى المستوى ${over.n}.`)}{!preview && <> {t(`Your best score: ${bestScore} (best level ${best}).`, `أعلى نتيجة لك: ${bestScore} (أعلى مستوى ${best}).`)}</>}{won > 0 && <> {t(`Shop points this run: ${won}.`, `نقاط المتجر في هذه المحاولة: ${won}.`)}</>}</p>
-            <button type="button" className="btn" onClick={start}>{t('Play again from level 1', 'العب من جديد من المستوى 1')}</button>
+            {freeEnd ? (
+              <>
+                <p>{t(`You reached level ${over.n}.`, `وصلت إلى المستوى ${over.n}.`)}</p>
+                {promo}
+                <a className="btn" href="/subjects">{t('See the courses', 'تصفّح الكورسات')}</a>
+              </>
+            ) : (
+              <>
+                {!preview && <p className="qpts">{t(`Your score: ${score}`, `نتيجتك: ${score}`)}</p>}
+                <p>{t(`You were on level ${over.n}.`, `كنت في المستوى ${over.n}.`)}{!preview && <> {t(`Your best score: ${bestScore} (best level ${best}).`, `أعلى نتيجة لك: ${bestScore} (أعلى مستوى ${best}).`)}</>}{won > 0 && <> {t(`Shop points this run: ${won}.`, `نقاط المتجر في هذه المحاولة: ${won}.`)}</>}</p>
+                <button type="button" className="btn" onClick={start}>{preview ? t('Try again', 'جرّب مرة أخرى') : t(`Try level ${from} again`, `أعد المستوى ${from}`)}</button>
+              </>
+            )}
           </div>
         )}
       </div>

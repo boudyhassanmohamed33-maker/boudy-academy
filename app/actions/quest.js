@@ -1,6 +1,9 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { getMe, requireTeacher, requireAdmin } from '@/lib/auth';
+import { after } from 'next/server';
+import { getMe, requireTeacher, requireAdmin, requireAdminOrManager } from '@/lib/auth';
+import { pushTo } from '@/lib/push';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getT } from '@/lib/lang';
 import { canManage } from '@/lib/staff';
 import { isAdmin } from '@/lib/roles';
@@ -28,7 +31,8 @@ async function call(fn, args) {
   if (error) {
     const m = String(error.message || '');
     if (/not allowed/.test(m)) return { error: t('This game is not open for you.', 'هذه اللعبة غير متاحة لك.') };
-    if (/too fast|no door|not playing|no question/.test(m)) return { error: t('The game was restarted. Start again from level 1.', 'أُعيد تشغيل اللعبة. ابدأ من جديد من المستوى 1.'), restart: true };
+    if (/trial used/.test(m)) return { error: t('You have used your free game. Join a course, or get a game pass, to keep playing.', 'استخدمت محاولتك المجانية. اشترك في كورس أو احصل على دخول اللعبة لتكمل اللعب.'), used: true };
+    if (/too fast|no door|not playing|no question/.test(m)) return { error: t('The game was restarted. Start this level again.', 'أُعيد تشغيل اللعبة. ابدأ هذا المستوى من جديد.'), restart: true };
     return { error: t('Connection problem. Try again.', 'مشكلة في الاتصال. حاول مرة أخرى.') };
   }
   return { data: data || {} };
@@ -222,4 +226,104 @@ export async function saveQuestSettings(_p, fd) {
   if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
   revalidatePath('/staff/quest'); revalidatePath('/quest');
   return { ok: t('Saved.', 'تم الحفظ.') };
+}
+
+// ---------------------------------------------------------------- paid game entry (students with no course)
+// the student: "I sent the transfer". The database checks everything (setting on, no course, limit, one waiting).
+export async function requestQuestPass(_p, fd) {
+  const me = await student();
+  const { t } = await getT();
+  if (!me) return { error: t('Not allowed.', 'غير مسموح.') };
+  const { data, error } = await me.sb.rpc('quest_pass_request', { p_ref: str(fd, 'ref', 120) });
+  if (error) {
+    const m = String(error.message || '');
+    if (/pass pending/.test(m)) return { error: t('Your request is already waiting for approval.', 'طلبك بالفعل في انتظار الموافقة.') };
+    if (/pass active/.test(m)) return { error: t('Your game entry is already open.', 'دخول اللعبة مفتوح لك بالفعل.') };
+    if (/pass limit/.test(m)) return { error: t('You have reached the number of paid entries allowed.', 'وصلت إلى عدد مرات الدخول المدفوع المسموح بها.') };
+    if (/has course/.test(m)) return { error: t('You already have a course, so the game with questions is open for you.', 'لديك كورس بالفعل، لذلك اللعبة بالأسئلة متاحة لك.') };
+    if (/pass off/.test(m)) return { error: t('Paid entry is not open right now.', 'الدخول المدفوع غير متاح حاليًا.') };
+    return { error: t('Could not send. Try again.', 'تعذر الإرسال. حاول مرة أخرى.') };
+  }
+  if (data) {
+    const name = me.profile.full_name || ''; const code = me.profile.student_code || '';
+    after(async () => {
+      const ad = supabaseAdmin();
+      const { data: who } = await ad.from('profiles').select('id').in('role', ['admin', 'manager']).eq('blocked', false).limit(30);
+      await pushTo((who || []).map((x) => x.id), { title: 'طلب دخول اللعبة · Game entry', body: `${name}${code ? ` · ${code}` : ''}`, url: '/staff/quest-pass', tag: 'quest-pass' });
+    });
+  }
+  revalidatePath('/quest'); revalidatePath('/staff/quest-pass');
+  return { ok: t('Sent. Now send the transfer screenshot as shown below; the team will open the game for you after checking it.', 'تم الإرسال. أرسل الآن صورة التحويل كما هو موضح بالأسفل، وسيفتح لك الفريق اللعبة بعد المراجعة.') };
+}
+
+// the admin or the admin team: approve or decline a paid entry
+export async function decideQuestPass(fd) {
+  const { sb } = await requireAdminOrManager();
+  const id = String(fd.get('id') || ''); const to = String(fd.get('to') || '');
+  if (!UUID.test(id) || !['approved', 'rejected'].includes(to)) return;
+  const { error } = await sb.rpc('quest_pass_decide', { p_id: id, p_to: to });
+  if (!error && to === 'approved') {
+    after(async () => {
+      const { data: row } = await supabaseAdmin().from('quest_passes').select('student_id').eq('id', id).maybeSingle();
+      if (row) await pushTo([row.student_id], { title: 'تحدّي BoUdy', body: 'تم فتح اللعبة بالأسئلة لك. العب الآن وادخل السحب على الجائزة.', url: '/quest', tag: 'quest-pass' });
+    });
+  }
+  revalidatePath('/staff/quest-pass'); revalidatePath('/quest');
+}
+
+// the admin: price, where to pay, where to send the screenshot, times allowed
+export async function saveQuestPassSettings(_p, fd) {
+  const { sb } = await requireAdmin();
+  const { t } = await getT();
+  const { error } = await sb.from('fun_settings').update({
+    quest_pass_on: fd.get('on') === 'on',
+    quest_pass_price: int(fd.get('price'), 0, 100000, 30),
+    quest_pass_wallet: str(fd, 'wallet', 300) || null,
+    quest_pass_proof: str(fd, 'proof', 300) || null,
+    quest_pass_max: int(fd.get('max'), 1, 50, 1),
+  }).eq('id', true);
+  if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
+  revalidatePath('/staff/quest-pass'); revalidatePath('/quest');
+  return { ok: t('Saved.', 'تم الحفظ.') };
+}
+
+// ---------------------------------------------------------------- the academy's rival (admin only, at most 2)
+const RIVAL_PIC = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i;
+export async function saveRival(_p, fd) {
+  const { sb, user } = await requireAdmin();
+  const { t } = await getT();
+  const id = String(fd.get('id') || '');
+  const w = String(fd.get('world') || ACADEMY);
+  const pic = String(fd.get('avatar') || '').trim();
+  const code = str(fd, 'code', 30);
+  if (!code) return { error: t('Write the rival\'s code.', 'اكتب كود المنافس.') };
+  if (!isWorld(w)) return { error: t('Not allowed.', 'غير مسموح.') };
+  const row = {
+    code, name: str(fd, 'name', 60) || null, world: w,
+    avatar_path: RIVAL_PIC.test(pic) && pic.startsWith(`${user.id}/`) ? pic : (pic ? undefined : null),
+    margin: int(fd.get('margin'), 0, 100000, 150),
+    step: int(fd.get('step'), 1, 100000, 50),
+    every_min: int(fd.get('every'), 5, 1440, 60),
+  };
+  if (row.avatar_path === undefined) delete row.avatar_path;
+  const sc = String(fd.get('score') ?? '');
+  if (sc !== '' && sc !== String(fd.get('score0') ?? '')) row.score = int(sc, 0, 100000000, 0);
+  const { error } = UUID.test(id)
+    ? await sb.from('quest_rivals').update(row).eq('id', id)
+    : await sb.from('quest_rivals').insert(row);
+  if (error) return { error: /two rivals/.test(error.message) ? t('Two rivals at most.', 'منافسان اثنان كحد أقصى.') : t('Could not save: ', 'تعذر الحفظ: ') + error.message };
+  revalidatePath('/staff/quest'); revalidatePath('/quest');
+  return { ok: t('Saved.', 'تم الحفظ.') };
+}
+// on / off / continue / delete
+export async function rivalAction(fd) {
+  const { sb } = await requireAdmin();
+  const id = String(fd.get('id') || ''); const act = String(fd.get('act') || '');
+  if (!UUID.test(id)) return;
+  const now = new Date().toISOString();
+  if (act === 'on') await sb.from('quest_rivals').update({ active: true, waiting: false, stepped_at: now }).eq('id', id);
+  else if (act === 'off') await sb.from('quest_rivals').update({ active: false }).eq('id', id);
+  else if (act === 'go') await sb.from('quest_rivals').update({ waiting: false, stepped_at: now }).eq('id', id);
+  else if (act === 'del') await sb.from('quest_rivals').delete().eq('id', id);
+  revalidatePath('/staff/quest'); revalidatePath('/quest');
 }

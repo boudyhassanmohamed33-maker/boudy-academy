@@ -1540,3 +1540,63 @@ body:has(.install) .pushask{display:none}
 .saleedit .inline-f .f{margin:0}
 /* round 26: search boxes over people lists */
 .listfind { width: 100%; margin: 6px 0 8px; }
+
+/* round 27: a name that opens the full profile */
+.plink{color:inherit;text-decoration:none}
+.plink:hover,.plink:focus-visible{text-decoration:underline}
+.qcode{display:inline-flex;align-items:center;gap:6px}
+.pnudge{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 12px 0;padding:12px 14px;border-radius:14px;
+  background:color-mix(in srgb,var(--or) 12%,var(--bg));border:1px solid color-mix(in srgb,var(--or) 45%,transparent)}
+.pnudge .pnicon{font-size:22px}
+.pnudge .pntext{flex:1 1 220px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.pnudge .pnacts{display:flex;gap:6px}
+/* round 27: game ranking photos, the academy's rival, paid entry, promo */
+.qboard li{align-items:center}
+.qwho{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.qav{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none;border:2px solid color-mix(in srgb,var(--or) 55%,transparent)}
+.qav.ini{display:inline-grid;place-items:center;font-size:.7rem;font-weight:800;background:color-mix(in srgb,var(--or) 18%,var(--bg));color:var(--or)}
+.qlabel{font-family:ui-monospace,monospace;font-size:.9rem}
+.qrival{display:inline-block;font-size:.72rem;font-weight:800;padding:1px 8px;border-radius:999px;background:light-dark(#ede7ff,#2a2150);color:light-dark(#4b2db3,#c9bbff)}
+.qboard li.rival{background:light-dark(#f6f2ff,#1d1736)}
+.qrivalnote{margin:0 0 8px;padding:6px 10px;border-radius:10px;background:light-dark(#f6f2ff,#1d1736);color:light-dark(#3d2696,#d6cbff)}
+.qpromo{border:2px solid color-mix(in srgb,var(--or) 60%,transparent);background:color-mix(in srgb,var(--or) 8%,var(--bg));margin:8px 0 12px}
+.qpromo-ic{font-size:1.6rem;margin-inline-end:6px}
+.qpass{margin:12px 0;border:2px dashed color-mix(in srgb,var(--or) 70%,transparent)}
+.qpass-top{display:flex;gap:10px;align-items:flex-start}
+.qpass-top>div{flex:1;min-width:0}
+.qpass-ic{font-size:1.8rem}
+.qpass-price{font-weight:900;font-size:1.25rem;padding:4px 12px;border-radius:12px;background:linear-gradient(135deg,#ffd76a,#f5a623);color:#3a2400;white-space:nowrap}
+.qpass-steps{margin:8px 0;padding-inline-start:20px}
+.qpass-wait{margin-top:8px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--or) 10%,var(--bg))}
+.qtrial{font-size:.75rem;font-weight:800;padding:1px 8px;border-radius:999px;background:#2e7d32;color:#fff}
+.qtip{margin:8px 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--or) 14%,transparent);text-align:start}
+.qpowers{display:grid;gap:4px;margin:6px 0;text-align:start}
+.qpowers .qpw{border-radius:10px;padding:4px 8px;font-weight:400}
+.qpowers .qpw b{font-weight:800}
+.qpw{font-size:.78rem;font-weight:800;padding:1px 6px;border-radius:999px;background:light-dark(#eef4ff,#1a2540);color:light-dark(#1d4fb8,#a9c6ff)}
+.qpw.on{animation:qpwpulse 1s ease-in-out infinite}
+.qpw.clone{background:light-dark(#efe8ff,#2a1f4a);color:light-dark(#5a2fb8,#cdb8ff)}
+.qpw.sage{background:light-dark(#fff3d6,#3a2a08);color:light-dark(#8a5a00,#ffd98a)}
+@keyframes qpwpulse{50%{filter:brightness(1.15)}}
+@media (prefers-reduced-motion:reduce){.qpw.on{animation:none}}
+.qcourse{display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit;border:2px solid color-mix(in srgb,var(--or) 55%,transparent);margin:8px 0}
+.qcourse>span:nth-child(2){flex:1;min-width:0}
+.winpop{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.55);animation:winfade .3s ease}
+.wincard{position:relative;max-width:360px;width:100%;text-align:center;padding:22px 18px;border-radius:22px;background:linear-gradient(160deg,#fff7e0,#ffd98a);color:#3a2400;border:3px solid #f5a623;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:winpop .45s cubic-bezier(.2,1.4,.4,1)}
+.wincard .btn.ghost{color:#3a2400;border-color:#3a2400}
+.wintrophy{font-size:3rem;line-height:1;animation:winbob 1.6s ease-in-out infinite}
+.winphoto{width:96px;height:96px;border-radius:50%;object-fit:cover;border:4px solid #fff;margin-top:8px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.winphoto.ini{display:inline-grid;place-items:center;font-size:2.2rem;background:#fff}
+.winprize{margin:8px auto 0;display:inline-block;padding:6px 14px;border-radius:999px;background:#3a2400;color:#ffd98a;font-weight:800}
+@keyframes winfade{from{opacity:0}to{opacity:1}}
+@keyframes winpop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes winbob{50%{transform:translateY(-6px) rotate(-6deg)}}
+@media (prefers-reduced-motion:reduce){.winpop,.wincard,.wintrophy{animation:none}}
+.qwinner{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;margin:8px 0 12px;background:linear-gradient(135deg,#fff3d6,#ffd98a);color:#3a2400;border:2px solid #f5a623}
+.qannounce{display:inline-block}
+.qannounce>summary{list-style:none;cursor:pointer}
+.qannounce>summary::-webkit-details-marker{display:none}
+.qannounce[open]{display:block;min-width:240px}
+.qwins{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.qwins li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.qwins li>span{flex:1}

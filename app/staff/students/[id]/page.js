@@ -8,6 +8,8 @@ import { getT } from '@/lib/lang';
 import { packageText, sortTracks } from '@/lib/tracks';
 import { activeFaculties, getFaculties } from '@/lib/faculties';
 import PackageForm from './PackageForm';
+import ActForm from '@/components/ActForm';
+import { setParentEmail } from '@/app/actions/mail';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Student details' };
@@ -25,7 +27,7 @@ export default async function StudentDetail({ params }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const boss = profile.role === 'admin' || profile.role === 'manager';
   const { data: st } = await sb.from('profiles')
-    .select('id, full_name, phone, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, max_devices, lang, created_at, universities(name, short, kind)')
+    .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, max_devices, lang, created_at, universities(name, short, kind)')
     .eq('id', id).eq('role', 'student').maybeSingle();
   if (!st || (st.removed_at && profile.role !== 'admin')) notFound();
 
@@ -78,16 +80,28 @@ export default async function StudentDetail({ params }) {
           <h3 style={{ marginTop: 0 }}>{t('Profile', 'الملف الشخصي')}</h3>
           <div className="kv">
             <Row k={t('Mobile', 'الهاتف')} v={st.phone} ltr />
+            <Row k={t('WhatsApp', 'واتساب')} v={st.whatsapp} ltr />
             <Row k={t('Package', 'الباقة')} v={st.universities ? packageText(st, st.universities, t) : t('Not set', 'غير محدد')} />
             <Row k={school && !st.study_year ? t('Grade', 'الصف') : null} v={school && !st.study_year ? (GRADE[st.grade] ? t(...GRADE[st.grade]) : st.grade) : null} />
             <Row k={young ? t('School', 'المدرسة') : t('Faculty (as typed)', 'الكلية (كما كُتبت)')} v={st.school_name} />
             <Row k={t('City', 'المحافظة')} v={st.city} />
             {young && <Row k={t('Parent or guardian', 'ولي الأمر')} v={st.guardian_name} />}
             {young && <Row k={t('Guardian mobile', 'هاتف ولي الأمر')} v={st.guardian_phone} ltr />}
+            {young && !boss && <Row k={t('Parent e-mail', 'بريد ولي الأمر')} v={st.parent_email} ltr />}
             <Row k={t('Joined', 'تاريخ التسجيل')} v={cairo(st.created_at, lang)} />
             {profile.role === 'admin' && <Row k={t('Last sign-in', 'آخر تسجيل دخول')} v={lastSignIn ? cairo(lastSignIn, lang) : t('Never', 'لم يسجل بعد')} />}
             {boss && <Row k={t('Device limit', 'حد الأجهزة')} v={String(st.max_devices ?? '')} />}
           </div>
+          {young && boss && (
+            <ActForm action={setParentEmail} submit={t('Save', 'حفظ')} style={{ marginTop: 10 }}>
+              <input type="hidden" name="id" value={st.id} />
+              <label className="f">{t('Parent e-mail (exam grades go here)', 'بريد ولي الأمر (تصله درجات الامتحانات)')}
+                <input name="parent_email" type="email" maxLength={200} defaultValue={st.parent_email || ''} dir="ltr" placeholder="parent@example.com" /></label>
+              <p className="small mut" style={{ margin: 0 }}>{st.parent_email && st.parent_optout
+                ? t('The parent stopped these e-mails from the link in an e-mail. Saving again turns them back on, so only do it if the parent asked.', 'أوقف ولي الأمر هذه الرسائل من الرابط في الرسالة. الحفظ مرة أخرى يعيد تشغيلها، فافعل ذلك فقط إذا طلب ولي الأمر.')
+                : t('Only you and the admin team can add it, after you confirm it with the parent. Leave it empty to remove it.', 'تضيفه أنت وفريق الإدارة فقط بعد التأكد منه مع ولي الأمر. اتركه فارغًا لحذفه.')}</p>
+            </ActForm>
+          )}
           {profile.role === 'admin' && <PackageForm id={st.id} tracks={sortTracks(tracks)} faculties={(await activeFaculties()).map(({ key, name_en, name_ar }) => ({ key, name_en, name_ar }))} uni={st.university_id} faculty={st.faculty} year={st.study_year} />}
         </div>
         {boss && (

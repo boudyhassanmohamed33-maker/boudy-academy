@@ -16,6 +16,11 @@ export default function ProfileForm({ p, school, student, lang = 'en' }) {
         <Ar>رقم هاتفك، يُسجَّل مرة واحدة</Ar></label>
         <label className="f">{t('Email', 'البريد الإلكتروني')}<span className="ro" dir="ltr">{p.email}</span><Ar>لا يمكن تغيير البريد الإلكتروني</Ar></label>
       </div>
+      {student && (
+        <label className="f">{t('WhatsApp number (optional)', 'رقم واتساب (اختياري)')}
+          <input name="whatsapp" dir="ltr" type="tel" inputMode="tel" defaultValue={p.whatsapp || ''} placeholder={p.phone || '01xxxxxxxxx'} maxLength={20} />
+        <Ar>اتركه فارغًا إذا كان نفس رقم الهاتف</Ar></label>
+      )}
       {school && student && (
         <div className="row2">
           <label className="f">{t('Parent or guardian mobile', 'رقم هاتف ولي الأمر')} <span className="req">*</span>

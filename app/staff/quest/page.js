@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Avatar from '@/components/Avatar';
 import { notFound } from 'next/navigation';
 import { getMe } from '@/lib/auth';
 import { isTeacher, isAdmin } from '@/lib/roles';
@@ -7,12 +8,13 @@ import { scopeSubjects } from '@/lib/staff';
 import { trackName, sortTracks } from '@/lib/tracks';
 import { ACADEMY, worldOf, worldParam } from '@/lib/quest/world';
 import { THEMES, THEME_LABEL } from '@/lib/quest/engine';
-import { saveQuestion, deleteQuestion, importQuestions, saveQuestLevel, deleteQuestLevel, moveQuestLevel, saveQuestSettings } from '@/app/actions/quest';
+import { saveQuestion, deleteQuestion, importQuestions, saveQuestLevel, deleteQuestLevel, moveQuestLevel, saveQuestSettings, saveRival, rivalAction } from '@/app/actions/quest';
 import ActForm from '@/components/ActForm';
 import ImagePick from '@/components/ImagePick';
 import QuestPics from '@/components/quest/QuestPics';
 import { signMany } from '@/lib/media';
 import ConfirmButton from '@/components/Confirm';
+import { announceWinner, hideWinner } from '@/app/actions/mail';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'BoUdy Quest' };
@@ -27,12 +29,17 @@ export default async function QuestAdmin({ searchParams }) {
   if (!user || !(isTeacher(profile) || isAdmin(profile))) notFound();
   const admin = isAdmin(profile);
   const sp = await searchParams;
-  const [{ data: subs }, { data: tracks0 }, { data: fs }, { data: top0 }] = await Promise.all([
+  const [{ data: subs }, { data: tracks0 }, { data: fs }, { data: top0 }, { data: rivals0 }, { data: wins0 }] = await Promise.all([
     scopeSubjects(sb.from('subjects').select('id, name, university_id').order('name').limit(1000), sb, user, profile),
     sb.from('universities').select('id, name, short, kind, position').limit(200),
     admin ? sb.from('fun_settings').select('quest_points, quest_prize, quest_prize_until').maybeSingle() : { data: null },
     sb.rpc('quest_top'),
+    admin ? sb.from('quest_rivals').select('*').order('created_at') : { data: [] },
+    admin ? sb.from('quest_winners').select('id, world, code, avatar_path, score, prize, note, shown, created_at').order('created_at', { ascending: false }).limit(10) : { data: [] },
   ]);
+  const rivals = rivals0 || [];
+  const rivalPics = await signMany('avatars', rivals.map((r) => r.avatar_path), 3600);
+  const leaderOf = (w) => Math.max(0, ...(Array.isArray(top0) ? top0 : []).filter((r) => r.world === w).map((r) => Number(r.score) || 0));
   const tracks = sortTracks(tracks0 || []);
   const tname = Object.fromEntries(tracks.map((u) => [u.id, trackName(u, t)]));
   const worlds = [...(admin ? [{ id: ACADEMY, name: t('BoUdy Academy (all students)', 'أكاديمية BoUdy (كل الطلاب)') }] : []),
@@ -41,7 +48,7 @@ export default async function QuestAdmin({ searchParams }) {
     <>
       <Link className="back" href="/staff" style={{ color: 'var(--mut)' }}>{t('‹ Dashboard', '‹ لوحة التحكم')}</Link>
       <h2>{t('BoUdy Quest', 'تحدّي BoUdy')}</h2>
-      <p className="small mut" style={{ marginTop: 0 }}>{t('A jump-and-climb game with no end. Question doors stop the student along the way; a wrong or late answer, a fall, fire or an enemy sends them back to level 1. The score comes from the questions: each right answer in time gives 10, up to 5 more for a fast answer and 1 more for each level above 1 (up to 10). Levels get longer and harder by themselves; you add the questions and, if you like, your own first levels.', 'لعبة قفز وتسلّق بلا نهاية. تظهر أبواب الأسئلة للطالب أثناء اللعب، والإجابة الخاطئة أو المتأخرة أو السقوط أو النار أو الأعداء تعيده إلى المستوى 1. النتيجة من الأسئلة: كل إجابة صحيحة في الوقت = 10، وحتى 5 زيادة للإجابة السريعة، و1 زيادة عن كل مستوى بعد الأول (حتى 10). المستويات تطول وتصعب تلقائيًا، وأنت تضيف الأسئلة، ويمكنك إضافة مستوياتك الأولى بنفسك.')}</p>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('A jump-and-climb game with no end. Question doors stop the student along the way; a wrong or late answer, a fall, fire or an enemy sends them back to the start of the same level, and they lose that level\'s points. The score comes from the questions: each right answer in time gives 10, up to 5 more for a fast answer and 1 more for each level above 1 (up to 10). Levels get longer and harder by themselves; you add the questions and, if you like, your own first levels.', 'لعبة قفز وتسلّق بلا نهاية. تظهر أبواب الأسئلة للطالب أثناء اللعب، والإجابة الخاطئة أو المتأخرة أو السقوط أو النار أو الوحوش تعيده إلى بداية نفس المستوى ويخسر نقاط هذا المستوى. النتيجة من الأسئلة: كل إجابة صحيحة في الوقت = 10، وحتى 5 زيادة للإجابة السريعة، و1 زيادة عن كل مستوى بعد الأول (حتى 10). المستويات تطول وتصعب تلقائيًا، وأنت تضيف الأسئلة، ويمكنك إضافة مستوياتك الأولى بنفسك.')}</p>
     </>
   );
   if (!worlds.length) return <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>{head}<p className="panel mut">{t('You have no courses yet.', 'لا توجد لديك كورسات بعد.')}</p></div></div>;
@@ -60,6 +67,20 @@ export default async function QuestAdmin({ searchParams }) {
   const pics = await signMany('quest-media', questions.map((q) => q.image), 3600);
   const top = (Array.isArray(top0) ? top0 : []).filter((r) => r.world === cur.id);
   const W = <input type="hidden" name="world" value={cur.id} />;
+  const wins = (wins0 || []).filter((w) => w.world === cur.id);
+  const winPics = await signMany('avatars', wins.map((w) => w.avatar_path), 3600);
+  const Announce = ({ r }) => (
+    <details className="qannounce">
+      <summary className="btn sm">{t('Announce', 'إعلان فائز')}</summary>
+      <ActForm action={announceWinner} submit={t('Announce the winner', 'إعلان الفائز')} confirm={t('Announce this student as the winner? Everyone on the site will see it.', 'إعلان هذا الطالب فائزًا؟ سيظهر لكل من على الموقع.')}>
+        {W}<input type="hidden" name="student" value={r.student_id} />
+        <p className="small" style={{ margin: 0 }}><code dir="ltr">{r.code || '—'}</code> · <b dir="ltr">{r.score}</b> {t('pts', 'نقطة')}</p>
+        <label className="f">{t('Prize', 'الجائزة')}<input name="prize" maxLength={300} defaultValue={fs?.quest_prize || ''} dir="auto" /></label>
+        <label className="f">{t('Note (optional)', 'ملاحظة (اختياري)')}<input name="note" maxLength={300} dir="auto" /></label>
+        <label className="chk"><input type="checkbox" name="email" /> {t('Also prepare an e-mail to everyone registered', 'تجهيز رسالة بريد لكل المسجلين أيضًا')}</label>
+      </ActForm>
+    </details>
+  );
   const TrackSel = ({ v }) => academy ? (
     <label className="f">{t('For which students', 'لأي طلاب')}
       <select name="track" defaultValue={v || ''}><option value="">{t('All tracks', 'كل المسارات')}</option>{tracks.map((u) => <option key={u.id} value={u.id}>{trackName(u, t)}</option>)}</select></label>
@@ -110,6 +131,38 @@ export default async function QuestAdmin({ searchParams }) {
         </details>
       )}
 
+      {admin && (
+        <details className="panel" open={rivals.some((r) => r.waiting)}>
+          <summary><b>⚡ {t('The academy\'s rival (up to 2)', 'منافس الأكاديمية (حتى 2)')}</b>{rivals.some((r) => r.waiting) && <span className="tag or" style={{ marginInlineStart: 6 }}>{t('Waiting for Continue', 'في انتظار «متابعة»')}</span>}</summary>
+          <p className="small mut" style={{ margin: '4px 0 8px' }}>{t('A rival with the code, name and photo you choose, to push the top students. When on, it climbs by "step" points every N minutes (worked out when students open the ranking) up to "margin" points above the best real student, then waits until you press Continue. Its row looks like any other; under the ranking students see one general line: the contest has rivals from the academy, and the prize goes to the highest enrolled student. It never takes the prize, never appears in the top players list, and cannot be picked as the winner.',
+            'منافس بالكود والاسم والصورة التي تختارها، لتحفيز أعلى الطلاب. عند تشغيله يرتفع بعدد نقاط «الخطوة» كل عدد من الدقائق (يُحسب عندما يفتح الطلاب الترتيب) حتى يصبح أعلى من أفضل طالب بمقدار «الفارق»، ثم يتوقف حتى تضغط «متابعة». يظهر صفه مثل أي طالب، وتحت الترتيب يرى الطلاب سطرًا عامًا واحدًا: المسابقة فيها منافسون من الأكاديمية للتحدي، والجائزة لأعلى طالب مشترك. لا يأخذ الجائزة أبدًا، ولا يظهر في قائمة أفضل اللاعبين، ولا يمكن اختياره كفائز.')}</p>
+          {rivals.map((r) => (
+            <div className="panel" key={r.id} style={{ margin: '8px 0' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+                {rivalPics[r.avatar_path] ? <img className="qav" src={rivalPics[r.avatar_path]} alt="" /> : <span className="qav ini" aria-hidden="true">⚡</span>}
+                <b dir="ltr">{r.code}</b>{r.name ? <span className="mut">· <span dir="auto">{r.name}</span></span> : null}
+                <span className="tag">{t(`Score ${r.score}`, `النتيجة ${r.score}`)}</span>
+                <span className="small mut">{t(`Best student now: ${leaderOf(r.world)}`, `أعلى طالب الآن: ${leaderOf(r.world)}`)}</span>
+                <span className={`tag ${r.active ? 'or' : ''}`}>{!r.active ? t('Off (hidden)', 'متوقف (مخفي)') : r.waiting ? t('Waiting for Continue', 'في انتظار «متابعة»') : t('On, climbing', 'يعمل ويرتفع')}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                {!r.active && <form action={rivalAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="act" value="on" /><button className="btn sm">{t('Turn on', 'تشغيل')}</button></form>}
+                {r.active && r.waiting && <form action={rivalAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="act" value="go" /><button className="btn sm">{t('Continue', 'متابعة')}</button></form>}
+                {r.active && <form action={rivalAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="act" value="off" /><button className="btn sm ghost">{t('Turn off (hide)', 'إيقاف (إخفاء)')}</button></form>}
+                <form action={rivalAction}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="act" value="del" /><ConfirmButton msg={t('Delete this rival?', 'حذف هذا المنافس؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>
+              </div>
+              <RivalForm r={r} />
+            </div>
+          ))}
+          {rivals.length < 2 && (
+            <details className="panel">
+              <summary><b>{t('Add a rival', 'إضافة منافس')}</b></summary>
+              <RivalForm />
+            </details>
+          )}
+        </details>
+      )}
+
       <nav className="qworlds" aria-label={t('Worlds', 'العوالم')}>
         {worlds.map((w) => (
           <Link key={w.id} href={`/staff/quest?w=${worldParam(w.id)}`} className={`tag ${w.id === cur.id ? 'or' : ''}`} aria-current={w.id === cur.id ? 'page' : undefined}>{w.name}{w.track ? ` · ${w.track}` : ''}</Link>
@@ -125,12 +178,30 @@ export default async function QuestAdmin({ searchParams }) {
       <h3>{t('Top players', 'أفضل اللاعبين')}</h3>
       {!top.length ? <p className="panel mut">{t('No one has played yet.', 'لم يلعب أحد بعد.')}</p> : (
         <div style={{ overflowX: 'auto' }}><table className="acct"><thead><tr>
-          <th>#</th><th>{t('Code', 'الكود')}</th><th>{t('Student', 'الطالب')}</th>{academy && <th>{t('Track', 'المسار')}</th>}<th>{t('Best score', 'أعلى نتيجة')}</th><th>{t('Best level', 'أعلى مستوى')}</th><th>{t('Games', 'المحاولات')}</th>
+          <th>#</th><th>{t('Code', 'الكود')}</th><th>{t('Student', 'الطالب')}</th>{academy && <th>{t('Track', 'المسار')}</th>}<th>{t('Best score', 'أعلى نتيجة')}</th><th>{t('Best level', 'أعلى مستوى')}</th><th>{t('Games', 'المحاولات')}</th>{admin && <th>{t('Winner', 'الفائز')}</th>}
         </tr></thead><tbody>
           {top.map((r, i) => (
-            <tr key={r.student_id}><td>{i + 1}</td><td><code dir="ltr">{r.code || '—'}</code></td><td><Link href={`/staff/students/${r.student_id}`}>{r.name || '—'}</Link></td>{academy && <td>{r.track || '—'}</td>}<td dir="ltr"><b>{r.score}</b></td><td dir="ltr">{r.best}</td><td dir="ltr">{r.runs}</td></tr>
+            <tr key={r.student_id}><td>{i + 1}</td><td><Link href={`/staff/students/${r.student_id}`} className="plink qcode"><Avatar id={r.student_id} path={r.avatar} name={r.name} size={28} /><code dir="ltr">{r.code || '—'}</code></Link></td><td><Link href={`/staff/students/${r.student_id}`}>{r.name || '—'}</Link></td>{academy && <td>{r.track || '—'}</td>}<td dir="ltr"><b>{r.score}</b></td><td dir="ltr">{r.best}</td><td dir="ltr">{r.runs}</td>{admin && <td><Announce r={r} /></td>}</tr>
           ))}
         </tbody></table></div>
+      )}
+
+      {admin && wins.length > 0 && (
+        <details className="panel">
+          <summary><b>{t('Announced winners', 'الفائزون المعلنون')}</b> <span className="tag">{wins.length}</span></summary>
+          <ul className="qwins">
+            {wins.map((w) => (
+              <li key={w.id}>
+                {w.avatar_path && winPics[w.avatar_path] ? <img src={winPics[w.avatar_path]} alt="" className="qav" /> : <span className="qav ini" aria-hidden="true">🏆</span>}
+                <span><code dir="ltr">{w.code || '—'}</code> · <span dir="ltr">{w.score}</span> {t('pts', 'نقطة')}{w.prize ? ` · ${w.prize}` : ''}<br /><span className="small mut" dir="ltr">{new Date(w.created_at).toLocaleDateString('en-GB', { timeZone: 'Africa/Cairo' })}</span></span>
+                {w.shown ? (
+                  <form action={hideWinner}><input type="hidden" name="id" value={w.id} /><button className="btn sm ghost">{t('Stop showing', 'إيقاف العرض')}</button></form>
+                ) : <span className="tag">{t('Hidden', 'مخفي')}</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="small mut" style={{ margin: '6px 0 0' }}>{t('Everyone signed in sees the newest shown winner once as a celebration (for 30 days), and it stays on the game page.', 'يرى كل من يدخل الموقع أحدث فائز معروض مرة واحدة كاحتفال (لمدة 30 يومًا)، ويبقى ظاهرًا في صفحة اللعبة.')}</p>
+        </details>
       )}
 
       <h3>{t('Question bank', 'بنك الأسئلة')} <span className="tag">{count || 0}</span></h3>
@@ -196,6 +267,29 @@ export default async function QuestAdmin({ searchParams }) {
       </details>
     </div></div>
   );
+
+  function RivalForm({ r }) {
+    return (
+      <ActForm action={saveRival} submit={r ? t('Save', 'حفظ') : t('Add rival', 'إضافة المنافس')}>
+        {r && <><input type="hidden" name="id" value={r.id} /><input type="hidden" name="score0" value={r.score} /></>}
+        <div className="row2">
+          <label className="f">{t('Code shown in the ranking', 'الكود الظاهر في الترتيب')}<input name="code" required maxLength={30} defaultValue={r?.code || ''} dir="ltr" /></label>
+          <label className="f">{t('Name (for you only)', 'الاسم (لك فقط)')}<input name="name" maxLength={60} defaultValue={r?.name || ''} dir="auto" /></label>
+        </div>
+        <ImagePick name="avatar" bucket="avatars" prefix={user.id} label={t('Photo above the code', 'الصورة فوق الكود')} initialPath={r?.avatar_path || ''} initialUrl={(r?.avatar_path && rivalPics[r.avatar_path]) || ''} />
+        <div className="row2">
+          <label className="f">{t('World', 'العالم')}<select name="world" defaultValue={r?.world || ACADEMY}>{worlds.map((w) => <option key={w.id} value={w.id}>{w.name}{w.track ? ` · ${w.track}` : ''}</option>)}</select></label>
+          <label className="f">{r ? t('Score now (change only to set it)', 'النتيجة الآن (غيّرها فقط لتحديدها)') : t('Starting score', 'نتيجة البداية')}<input name="score" type="number" min="0" max="100000000" defaultValue={r ? r.score : Math.max(0, leaderOf(ACADEMY) - 100)} dir="ltr" /></label>
+        </div>
+        <div className="row2">
+          <label className="f">{t('Margin above the best student', 'الفارق فوق أعلى طالب')}<input name="margin" type="number" min="0" max="100000" defaultValue={r?.margin ?? 150} dir="ltr" required /></label>
+          <label className="f">{t('Step (points each time)', 'الخطوة (نقاط كل مرة)')}<input name="step" type="number" min="1" max="100000" defaultValue={r?.step ?? 50} dir="ltr" required /></label>
+        </div>
+        <label className="f">{t('Every how many minutes', 'كل كم دقيقة')}
+          <select name="every" defaultValue={String(r?.every_min ?? 60)}>{[15, 30, 60, 120, 180, 360, 720, 1440].map((m) => <option key={m} value={m}>{m < 60 ? t(`${m} minutes`, `${m} دقيقة`) : t(`${m / 60} hour(s)`, `${m / 60} ساعة`)}</option>)}</select></label>
+      </ActForm>
+    );
+  }
 
   function LevelForm({ l }) {
     return (

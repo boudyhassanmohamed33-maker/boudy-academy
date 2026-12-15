@@ -1,4 +1,5 @@
 import './globals.css';
+import WinnerShow from '@/components/WinnerShow';
 import InstallApp from '@/components/InstallApp';
 import Watermarks from '@/components/Watermarks';
 import { getLang } from '@/lib/lang';
@@ -68,7 +69,7 @@ export default async function RootLayout({ children }) {
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
       </head>
-      <body><LangProvider lang={lang}><Watermarks />{children}<InstallApp /></LangProvider></body>
+      <body><LangProvider lang={lang}><Watermarks />{children}<InstallApp /><WinnerShow /></LangProvider></body>
     </html>
   );
 }

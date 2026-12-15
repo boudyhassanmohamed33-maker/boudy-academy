@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { requestPrint } from '@/app/actions/print';
+import { requestPrint, spendPrint } from '@/app/actions/print';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
 const PIECE = 1024 * 1024;
@@ -209,6 +209,16 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
         cv.width = 0; cv.height = 0;
         setPrinting(i);
       }
+      // one approval = one print: it is spent here, just before the print window opens
+      const u = await spendPrint(print?.kind, print?.id);
+      if (!u?.ok) {
+        holder.remove();
+        setPstatus('used');
+        setPmsg(t('This print approval has already been used. Ask again to print once more.', 'تم استخدام موافقة الطباعة هذه بالفعل. اطلب مرة أخرى لتطبع مرة جديدة.'));
+        return;
+      }
+      setPstatus('used');
+      setPmsg(t('This approval was for one print. To print again, send a new request.', 'هذه الموافقة لطباعة واحدة. للطباعة مرة أخرى أرسل طلبًا جديدًا.'));
       document.body.appendChild(holder);
       document.documentElement.classList.add('rprinting');
       await new Promise((r) => setTimeout(r, 300));
@@ -291,7 +301,7 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
               <span className="rpstate">{t('Print request pending', 'طلب الطباعة قيد المراجعة')}</span>
             ) : (
               <button type="button" className="btn sm ghost rprint" onClick={askPrint} disabled={asking}>
-                {pstatus === 'rejected' ? t('Declined · ask again', 'مرفوض · اطلب مرة أخرى') : t('Ask to print this file', 'طلب طباعة هذا الملف')}
+                {pstatus === 'rejected' ? t('Declined · ask again', 'مرفوض · اطلب مرة أخرى') : pstatus === 'used' ? t('Printed · ask to print again', 'تمت الطباعة · اطلب طباعة أخرى') : t('Ask to print this file', 'طلب طباعة هذا الملف')}
               </button>
             ))}
           </span>

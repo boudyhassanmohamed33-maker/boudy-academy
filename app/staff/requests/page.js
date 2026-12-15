@@ -59,6 +59,7 @@ export default async function Requests({ searchParams }) {
                 <span className={`tag ${st[2]}`}>{t(st[0], st[1])}</span>
                 {s.phone && <a className="btn sm ghost" href={`tel:${s.phone}`}>{t('Call', 'اتصال')}</a>}
                 {s.phone && <a className="btn sm ghost" href={waLink(s.phone, reqWaText(lang, s.full_name, item))} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+                <Link className="btn sm ghost" href={`/staff/students/${r.student_id}`}>{t('Full profile', 'البيانات كاملة')}</Link>
                 <Link className="btn sm" href={`/staff/requests/${r.id}`}>{t('Open', 'فتح')}</Link>
               </span>
             </div>

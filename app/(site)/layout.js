@@ -4,6 +4,8 @@ import ContactButton from '@/components/ContactButton';
 import AppShell from '@/components/AppShell';
 import CodeWelcome from '@/components/CodeWelcome';
 import StudentChatFab from '@/components/StudentChatFab';
+import ProfileNudge from '@/components/ProfileNudge';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getMe } from '@/lib/auth';
 import { getLang } from '@/lib/lang';
 import { isStaff, isSales, roleLabel } from '@/lib/roles';
@@ -25,8 +27,19 @@ export default async function SiteLayout({ children }) {
     if (profile.role === 'student' && profile.approval && profile.approval !== 'approved') {
       return <AppShell profile={profile} items={[]} home="/waiting" sub={lang === 'ar' ? 'طالب' : 'Student'} lang={lang} student>{children}</AppShell>;
     }
+    // what the student still has to add to the profile (a note at the top until it is done; nothing is blocked)
+    const missing = [];
+    if (!profile.is_test) {
+      if (!profile.phone) missing.push('phone');
+      if (!profile.avatar_path) missing.push('photo');
+      if (!profile.guardian_phone && profile.university_id) {
+        const { data: u } = await supabaseAdmin().from('universities').select('kind').eq('id', profile.university_id).maybeSingle();
+        if (u?.kind === 'school' || u?.kind === 'prep') missing.push('guardian');
+      }
+    }
     return (
       <AppShell profile={profile} items={studentNav(lang)} home="/dashboard" sub={lang === 'ar' ? 'طالب' : 'Student'} lang={lang} student>
+        {missing.length > 0 && <ProfileNudge missing={missing} lang={lang} />}
         {children}
         <StudentChatFab />
         {!profile.code_seen && profile.student_code && <CodeWelcome code={profile.student_code} name={profile.full_name} lang={lang} />}
