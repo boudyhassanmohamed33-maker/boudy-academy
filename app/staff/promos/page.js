@@ -69,7 +69,7 @@ export default async function Promos() {
                   ? <><b>{t(`First new students to sign up · ${c.random_left} place(s) left`, `أول الطلاب الجدد تسجيلًا · متبقٍ ${c.random_left} مكان`)}</b>{Number(c.random_left) === 0 ? <> · {t('Finished: no more students get it', 'انتهى العدد: لن يحصل عليه طلاب آخرون')}</> : null}</>
                   : t(`Random new students · ${c.random_left} left · ${c.chance}% chance at each sign-up`, `طلاب جدد عشوائيًا · متبقٍ ${c.random_left} · فرصة ${c.chance}٪ عند كل تسجيل`)}
                 {' · '}{t('Shown to', 'ظهر لـ')} {list.length} · {t('Used by', 'استخدمه')} {used.length}
-                {c.expires_at ? <> · {t('Ends', 'ينتهي')} {cairo(c.expires_at, lang)}</> : null}
+                {c.expires_at ? <> · {t('Ends', 'ينتهي')} {cairo(c.expires_at, lang)}</> : <> · <span className="tag or">{t('No end date', 'بلا تاريخ انتهاء')}</span></>}
                 {c.note ? <> · {c.note}</> : null}
                 <br />{shareLine(c)}{c.share_link ? <> · <a href={c.share_link} target="_blank" rel="noopener noreferrer" dir="ltr" style={{ wordBreak: 'break-all' }}>{c.share_link}</a></> : null}
               </p>

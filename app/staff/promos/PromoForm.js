@@ -85,7 +85,8 @@ export default function PromoForm({ courses, tracks = [] }) {
           <input name="share_link" type="url" dir="ltr" required maxLength={500} placeholder={share === 'group' ? 'https://chat.whatsapp.com/...' : 'https://www.facebook.com/...'} /></label>
       )}
       <div className="row2">
-        <div className="f">{t('Ends on (optional)', 'ينتهي في (اختياري)')}<DateTimePick name="expires_at" /></div>
+        <div className="f">{t('Ends on (recommended)', 'ينتهي في (يُنصح بتحديده)')}<DateTimePick name="expires_at" />
+          <span className="small mut">{t('The student sees this date clearly with a countdown. Without a date, the code stays on their page until the course is opened for them.', 'يرى الطالب هذا التاريخ بوضوح مع عدّ تنازلي. بدون تاريخ يظل الكود ظاهرًا عنده حتى يُفتح له الكورس.')}</span></div>
         <label className="f">{t('Note for you (optional)', 'ملاحظة لك (اختياري)')}<input name="note" maxLength={300} /></label>
       </div>
       {st && (st.error || st.ok) && <p className={st.error ? 'err' : 'okmsg'} style={{ margin: '6px 0' }}>{st.error || st.ok}</p>}

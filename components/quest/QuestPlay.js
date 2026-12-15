@@ -1,11 +1,16 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/components/LangCtx';
+import QuestionText, { ANTI_CHEAT } from '@/components/QuestionText';
 import { Confetti } from '@/components/RequestButton';
 import { makeLevel, newState, step, levelSpec, passDoor, THEME_LABEL } from '@/lib/quest/engine';
 import { drawFrame, follow } from '@/lib/quest/draw';
 import * as snd from '@/lib/quest/sound';
 import { questBegin, questDoor, questAnswer, questClear, questLose } from '@/app/actions/quest';
+
+// game questions: copying, cutting, the long-press menu and dragging are blocked (the answer buttons still work)
+const stopCopy = (ev) => ev.preventDefault();
+const NOCOPY = { onCopy: stopCopy, onCut: stopCopy, onContextMenu: stopCopy, onDragStart: stopCopy };
 
 const STEP = 1 / 60;
 const SOUND = { jump: 'jump', bounce: 'bounce', star: 'star', crack: 'crack', hurt: 'hurt', fall: 'fall', stomp: 'stomp', door: 'door' };
@@ -285,13 +290,15 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
               </>
             )}
             {door.q && (
-              <>
+              <div className="qguard nocopy" {...NOCOPY}>
                 <div className="qtimer" aria-live="polite">
                   <span style={{ width: `${Math.max(0, Math.min(100, (left / door.secs) * 100))}%` }} className={left <= 5 ? 'low' : ''} />
                   <b>{door.result ? '✓' : `${left}s`}</b>
                 </div>
                 {door.q.imgUrl && <img src={door.q.imgUrl} alt={t('Question picture', 'صورة السؤال')} className="qqimg" />}
-                {door.q.q && <p className="qq">{door.q.q}</p>}
+                {door.q.q
+                  ? <div className="qq"><QuestionText text={door.q.q} guard /></div>
+                  : <div className="acx-t" lang="zh" dir="ltr" aria-hidden="true">{ANTI_CHEAT}</div>}
                 <div className="qopts">
                   {(door.q.options || []).map((o, i) => (
                     <button key={i} type="button" className={`qopt ${door.picked === i && door.result?.ok ? 'ok' : ''}`}
@@ -306,7 +313,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, preview = 
                     <button type="button" className="btn" onClick={goOn} autoFocus>{t('Continue', 'متابعة')}</button>
                   </div>
                 )}
-              </>
+              </div>
             )}
           </div>
         )}

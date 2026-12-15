@@ -58,7 +58,7 @@ export default async function Subjects() {
                 const open = paid || isOpen(s);
                 return (
                 <CourseCard key={s.id} s={s} href={`/subjects/${s.id}`}
-                  badge={paid ? (active.has(s.id) ? <span className="cprice ok">{t('Subscribed', 'مشترك')}</span> : <span className="cprice">{fmtEGP(s.month_price, lang)} {t('/ month', '/ شهر')}</span>) : (!open && promoFor(promos, s.id) ? <PromoPrice s={s} p={promoFor(promos, s.id)} lang={lang} className="cprice" /> : <PriceTag s={s} lang={lang} className="cprice" />)}>
+                  badge={paid ? (active.has(s.id) ? <span className="cprice ok">{t('Subscribed', 'مشترك')}</span> : <span className="cprice">{fmtEGP(s.month_price, lang)} {t('/ month', '/ شهر')}</span>) : (!open && promoFor(promos, s.id) ? <PromoPrice s={s} p={promoFor(promos, s.id)} lang={lang} className="pp-card" /> : <PriceTag s={s} lang={lang} className="cprice" />)}>
                   {open && <span><Icon n="play" /> {s.lessons?.length || 0} {t('lessons', 'درس')}</span>}
                   {open ? <span className="tag openok">{t('Open', 'مفتوح')}</span> : <span className="tag lockred">🔒 {t('Locked', 'مغلق')}</span>}
                   {paid && s.term_discount > 0 && !active.has(s.id) && <span className="tag">{t('Term discount', 'خصم الترم')} {s.term_discount}%</span>}

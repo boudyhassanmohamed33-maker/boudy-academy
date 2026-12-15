@@ -16,7 +16,7 @@ export default async function Waiting() {
   if (!profile || profile.role !== 'student' || !profile.approval || profile.approval === 'approved') redirect(homeFor(profile));
   const { lang, t } = await getT();
   const [whats, { data: promos0 }] = await Promise.all([firstWhatsApp(sb), sb.rpc('my_promos')]);
-  const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable).slice(0, 3);
+  const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable && !p.done).slice(0, 3);
   const rejected = profile.approval === 'rejected';
   const msg = lang === 'ar'
     ? `مرحبًا، سجلت حسابًا في الأكاديمية باسم ${profile.full_name || ''} وأنتظر تفعيله.${profile.student_code ? `\nكود الطالب: ${profile.student_code}` : ''}`

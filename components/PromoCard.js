@@ -1,11 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useCallback, useEffect, useState } from 'react';
 import { redeemPromo } from '@/app/actions/promos';
 import { Confetti } from '@/components/RequestButton';
 import { useT } from '@/components/LangCtx';
 import { waLink } from '@/lib/support';
-import { afterPromo, priceNow, hasDiscount } from '@/components/PriceTag';
+import { afterPromo, priceNow, PriceReceipt, CouponIcon } from '@/components/PriceTag';
 import { fmtEGP } from '@/lib/util';
 
 // Flames on both sides of the card (pure CSS, stopped when the phone asks for less motion).
@@ -23,12 +23,51 @@ function safeLink(raw) {
   try { const u = new URL(String(raw || '')); return u.protocol === 'https:' ? u : null; } catch { return null; }
 }
 
+// Arabic counts: 1 يوم، 2 يومان، 3-10 أيام، 11+ يومًا
+const arCount = (n, [one, two, few, many]) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`);
+function leftText(ms, t) {
+  const min = Math.max(1, Math.ceil(ms / 60000));
+  const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+  const ar = [];
+  const en = [];
+  if (d) { ar.push(arCount(d, ['يوم واحد', 'يومان', 'أيام', 'يومًا'])); en.push(`${d} day${d > 1 ? 's' : ''}`); }
+  if (h) { ar.push(arCount(h, ['ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة'])); en.push(`${h} hour${h > 1 ? 's' : ''}`); }
+  if (!d && m) { ar.push(arCount(m, ['دقيقة واحدة', 'دقيقتان', 'دقائق', 'دقيقة'])); en.push(`${m} minute${m > 1 ? 's' : ''}`); }
+  return t(`${en.join(' and ')} left`, `متبقٍ ${ar.join(' و')}`);
+}
+
+// The offer's end, in Cairo time, plus a countdown that moves every 30 seconds (on the phone only, no server calls).
+// When the time is up the card goes away by itself.
+function EndsAt({ at, onEnd }) {
+  const t = useT();
+  const end = new Date(at).getTime();
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    const tick = () => { const n = Date.now(); setNow(n); if (n >= end) onEnd(); };
+    tick();
+    const id = setInterval(tick, 30000);
+    return () => clearInterval(id);
+  }, [end, onEnd]);
+  const loc = t('en-GB', 'ar-EG-u-nu-latn');
+  const day = new Date(at).toLocaleDateString(loc, { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' });
+  const time = new Date(at).toLocaleTimeString(loc, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true });
+  const soon = now !== null && end - now < 86400000;
+  return (
+    <div className={`promoends ${soon ? 'soon' : ''}`} role="note">
+      <div className="pe1" suppressHydrationWarning>⏳ {t('The offer ends on', 'العرض ينتهي يوم')} <b>{day}</b> {t('at', 'الساعة')} <b dir="ltr">{time}</b></div>
+      {now !== null && now < end && <div className="pe2">{leftText(end - now, t)}</div>}
+    </div>
+  );
+}
+
 // A promo code given to this student: type it in, then send a screenshot to the academy's WhatsApp.
 export default function PromoCard({ p, wa, code }) {
   const t = useT();
   const lang = t('en', 'ar');
   const [st, act, pending] = useActionState(redeemPromo, null);
   const [party, setParty] = useState(false);
+  const [over, setOver] = useState(false);
+  const end = useCallback(() => setOver(true), []);
   const done = !!p.redeemed_at || !!st?.ok;
   useEffect(() => {
     if (!st?.ok) return undefined;
@@ -46,6 +85,7 @@ export default function PromoCard({ p, wa, code }) {
     `Hello, I activated the promo code ${p.code} (${off} off ${course}${now !== null ? `, new price ${price(now)}` : ''}).${code ? `\nMy student code: ${code}` : ''}\nScreenshot attached.`,
     `مرحبًا، فعّلت كود الخصم ${p.code} (خصم ${off} على ${course}${now !== null ? `، السعر الجديد ${price(now)}` : ''}).${code ? `\nكود الطالب: ${code}` : ''}\nمرفق صورة الشاشة.`,
   );
+  if (over) return null;
   const link = p.share_kind && p.share_kind !== 'whatsapp' ? safeLink(p.share_link) : null;
   const waGroup = link && /(^|\.)(whatsapp\.com|wa\.me)$/i.test(link.hostname);
   const tgGroup = link && /(^|\.)(t\.me|telegram\.me)$/i.test(link.hostname);
@@ -54,18 +94,18 @@ export default function PromoCard({ p, wa, code }) {
       <Flames big={party} />
       {party && <Confetti />}
       <div className="promobody">
-        <div className="promotop">🔥 {t('A discount just for you', 'خصم مخصص لك')} 🔥</div>
+        <div className="promotop"><CouponIcon size={30} /> {t('A discount just for you', 'خصم مخصص لك')} <CouponIcon size={30} /></div>
         <div className="promooff">{t(`${off} off`, `خصم ${off}`)}</div>
         {now !== null && (
-          <div className="promoprice" aria-label={t(`Price ${price(was)}, with the code ${price(now)}`, `السعر ${price(was)}، وبالكود ${price(now)}`)} role="note">
-            {hasDiscount(p) && <><s className="s0">{price(Number(p.month_price))}</s> </>}
-            <s className="s1">{price(was)}</s> <span aria-hidden="true">{t('→', '←')}</span> <b>{price(now)}</b>
+          <div className="promoprice" role="note" aria-label={t(`Price ${price(was)}, with the code ${price(now)}`, `السعر ${price(was)}، وبالكود ${price(now)}`)}>
+            <PriceReceipt s={p} p={p} lang={lang} />
           </div>
         )}
-        <div className="small">{t('On', 'على')} <b>{course}</b>{p.expires_at ? <> · {t('until', 'حتى')} {new Date(p.expires_at).toLocaleDateString(t('en-GB', 'ar-EG-u-nu-latn'), { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short' })}</> : null}</div>
+        <div className="small">{t('On', 'على')} <b>{course}</b></div>
+        {p.expires_at && <EndsAt at={p.expires_at} onEnd={end} />}
         {!done ? (
           <form action={act} className="promoform">
-            <div className="small">{t('Your code', 'كودك')}: <b dir="ltr" className="promocode">{p.code}</b></div>
+            <div className="small">{t('Your code', 'كودك')}: <b dir="ltr" className="promocode"><CouponIcon size={18} /> {p.code}</b></div>
             <input name="code" dir="ltr" maxLength={16} autoComplete="off" placeholder={t('Type the code here', 'اكتب الكود هنا')} aria-label={t('Promo code', 'كود الخصم')} required />
             <button className="btn" disabled={pending}>{pending ? t('Checking…', 'جارٍ التحقق…') : t('Activate the discount', 'تفعيل الخصم')}</button>
             {st?.error && <p className="err small" role="alert" style={{ margin: 0 }}>{st.error}</p>}

@@ -8,8 +8,8 @@ import { paymobEnabled } from '@/lib/paymob';
 import { paymentsEnabled } from '@/lib/site';
 import ManualPay from '@/components/ManualPay';
 import { Wm, Seal } from '@/components/Marks';
-import PriceTag, { FeeStatus, afterPromo, promoFor, PromoPrice } from '@/components/PriceTag';
-import { fmtEGP, fmtDur, initials, termPrice, kindName, cairoDate } from '@/lib/util';
+import PriceTag, { FeeStatus, afterPromo, promoFor, PriceReceipt } from '@/components/PriceTag';
+import { fmtEGP, fmtDur, initials, termPrice, kindName, cairoDate, cairo } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { staffName } from '@/lib/roles';
 import { firstWhatsApp, waLink, openCourseText } from '@/lib/support';
@@ -47,6 +47,7 @@ export default async function SubjectPage({ params, searchParams }) {
   // a promo code the student activated for this course (or for any course): the price after it
   const promo = promoFor(myPromos, id);
   const promoPrice = afterPromo(s, promo);
+  const showPromo = promoPrice !== null && !acc.subjectOpen;
   const asked = new Set((myReqs || []).map((r) => `${r.lesson_id || ''}:${r.review_id || ''}`));
   // reviews open one by one: the database decides for each (bought, free, or the whole course open)
   const revOpen = Object.fromEntries(await Promise.all((reviews || []).map(async (r) => {
@@ -119,8 +120,13 @@ export default async function SubjectPage({ params, searchParams }) {
               <h2 style={{ margin: 0 }}>{s.name}</h2>
               {s.name_en && <div className="en">{s.name_en}</div>}
               {teacher?.full_name && <div className="small" style={{ color: '#c9dde4' }}>{t('Taught by', 'تدريس')} {staffName(teacher, lang)}</div>}
-              {!paid && Number(s.month_price) > 0 && <div className="small" style={{ color: '#ffd9b8', marginTop: 4 }}>{t('Course fee:', 'رسوم الكورس:')} <PriceTag s={s} lang={lang} /></div>}
-              {promoPrice !== null && <div className="small" style={{ color: '#ffd166', marginTop: 4 }}>🔥 {t('With your code', 'بكودك')} <b dir="ltr">{promo.code}</b>: <PromoPrice s={s} p={promo} lang={lang} /> <span style={{ color: '#ffd9b8' }}>{t('(send the screenshot to the academy)', '(أرسل صورة الشاشة إلى الأكاديمية)')}</span></div>}
+              {!paid && Number(s.month_price) > 0 && !showPromo && <div className="small" style={{ color: '#ffd9b8', marginTop: 4 }}>{t('Course fee:', 'رسوم الكورس:')} <PriceTag s={s} lang={lang} /></div>}
+              {showPromo && (
+                <div style={{ marginTop: 8 }}>
+                  <PriceReceipt s={s} p={promo} lang={lang} />
+                  <div className="small" style={{ color: '#ffd9b8', marginTop: 6 }}>{promo.expires_at ? <>⏳ {t('Offer ends', 'العرض ينتهي')} <b style={{ color: '#ffd166' }}>{cairo(promo.expires_at, lang)}</b> · </> : null}{t('Send the screenshot to the academy to get this price.', 'أرسل صورة الشاشة إلى الأكاديمية لتحصل على هذا السعر.')}</div>
+                </div>
+              )}
               {fee && <div style={{ marginTop: 6 }}><FeeStatus row={fee} lang={lang} /></div>}
             </div>
             <span style={{ marginInlineStart: 'auto' }}>

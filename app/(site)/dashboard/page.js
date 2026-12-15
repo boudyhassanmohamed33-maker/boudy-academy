@@ -33,7 +33,7 @@ export default async function Dashboard() {
     sb.rpc('my_unread'),
     sb.rpc('my_promos'),
   ]);
-  const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable).slice(0, 3);
+  const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable && !p.done).slice(0, 3);
   const wa = promos.length ? await firstWhatsApp(sb).catch(() => null) : null;
   const u = (Array.isArray(un) ? un[0] : un) || {};
   const unread = (Number(u.academy) || 0) + (Number(u.replies) || 0);
