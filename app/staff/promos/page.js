@@ -96,7 +96,7 @@ export default async function Promos() {
                 <details><summary className="small">{t('Add people', 'إضافة أشخاص')}</summary>
                   <ActForm action={addPromoPeople} submit={t('Add', 'إضافة')}>
                     <input type="hidden" name="id" value={c.id} />
-                    <textarea name="people" rows={3} dir="ltr" placeholder={'name@gmail.com\n01012345678'} />
+                    <textarea name="people" rows={3} dir="ltr" placeholder={'BA7K2M9Q\nname@gmail.com\n01012345678'} />
                   </ActForm>
                   {c.people?.length ? <p className="small mut" dir="ltr" style={{ wordBreak: 'break-all' }}>{c.people.join(' · ')}</p> : null}
                 </details>

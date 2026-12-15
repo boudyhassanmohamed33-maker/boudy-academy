@@ -45,8 +45,8 @@ export default function PromoForm({ courses, tracks = [] }) {
         </span>
       </div>
       {target === 'people' ? (
-        <label className="f">{t('Emails or mobile numbers (one per line)', 'البريد الإلكتروني أو أرقام الهاتف (واحد في كل سطر)')}
-          <textarea name="people" rows={4} dir="ltr" placeholder={'name@gmail.com\n01012345678'} />
+        <label className="f">{t('Codes, emails or mobile numbers (one per line)', 'الكود أو البريد أو رقم الهاتف (واحد في كل سطر)')}
+          <textarea name="people" rows={4} dir="ltr" placeholder={'BA7K2M9Q\nname@gmail.com\n01012345678'} />
           <span className="small mut">{t('Registered students see it now; the others see it when they sign up with this email or number.', 'يظهر للطلاب المسجلين فورًا، وللباقين عند التسجيل بنفس البريد أو الرقم.')}</span></label>
       ) : target === 'draw' ? (
         <div className="row2">

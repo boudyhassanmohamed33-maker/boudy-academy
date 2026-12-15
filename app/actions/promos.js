@@ -3,20 +3,28 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin, getMe } from '@/lib/auth';
 import { getT } from '@/lib/lang';
 import { cairoToISO } from '@/lib/cairoTime';
-import { normPhone, okPhone, okEmail, toEnDigits } from '@/lib/phone';
+import { toEnDigits } from '@/lib/phone';
+import { readTokens, findPeople } from '@/lib/people';
 
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => ALPHA[b % ALPHA.length]).join('');
 const refresh = () => { revalidatePath('/staff/promos'); revalidatePath('/dashboard'); };
 
-// emails and mobile numbers, one per line or separated by commas / spaces
-function readPeople(raw) {
-  const out = new Set(), bad = [];
-  toEnDigits(raw).split(/[\s,;،]+/).map((x) => x.trim()).filter(Boolean).forEach((x) => {
-    if (x.includes('@')) { if (okEmail(x)) out.add(x.toLowerCase()); else bad.push(x); return; }
-    const p = normPhone(x);
-    if (okPhone(p)) out.add(p); else bad.push(x);
-  });
+// emails, mobile numbers and account codes (BA...), one per line or separated by commas / spaces.
+// A code is turned into that person's email (or mobile), so the code matches them now and at sign-up.
+async function readPeople(raw) {
+  const { emails, codes, phones, bad } = readTokens(raw, 600);
+  const out = new Set([...emails, ...phones]);
+  if (codes.length) {
+    const { found, error } = await findPeople(codes.join(' '), { max: 600 });
+    if (error) return { people: [], bad: codes };
+    for (const c of codes) {
+      const p = found.find((x) => x.student_code === c);
+      if (p?.email) out.add(String(p.email).toLowerCase());
+      else if (p?.phone) out.add(p.phone);
+      else bad.push(c);
+    }
+  }
   return { people: [...out], bad };
 }
 
@@ -55,9 +63,9 @@ export async function createPromo(_p, fd) {
   const row = { code, subject_id, discount_kind, discount, target, share_kind: share.share_kind, share_link: share.share_link, note: String(fd.get('note') || '').trim().slice(0, 300) || null };
   let winners = 0;
   if (target === 'people') {
-    const { people, bad } = readPeople(String(fd.get('people') || ''));
+    const { people, bad } = await readPeople(String(fd.get('people') || ''));
     if (bad.length) return { error: t('Check these entries: ', 'راجع هذه البيانات: ') + bad.slice(0, 5).join(', ') };
-    if (!people.length) return { error: t('Write at least one email or mobile number.', 'اكتب بريدًا إلكترونيًا أو رقم هاتف واحدًا على الأقل.') };
+    if (!people.length) return { error: t('Write at least one code, email or mobile number.', 'اكتب كودًا أو بريدًا أو رقم هاتف واحدًا على الأقل.') };
     if (people.length > 500) return { error: t('Up to 500 people per code.', 'حتى 500 شخص لكل كود.') };
     row.people = people;
   } else if (target === 'draw') {
@@ -100,9 +108,9 @@ export async function addPromoPeople(_p, fd) {
   const { sb } = await requireAdmin();
   const { t } = await getT();
   const id = String(fd.get('id') || '');
-  const { people, bad } = readPeople(String(fd.get('people') || ''));
+  const { people, bad } = await readPeople(String(fd.get('people') || ''));
   if (bad.length) return { error: t('Check these entries: ', 'راجع هذه البيانات: ') + bad.slice(0, 5).join(', ') };
-  if (!people.length) return { error: t('Write at least one email or mobile number.', 'اكتب بريدًا إلكترونيًا أو رقم هاتف واحدًا على الأقل.') };
+  if (!people.length) return { error: t('Write at least one code, email or mobile number.', 'اكتب كودًا أو بريدًا أو رقم هاتف واحدًا على الأقل.') };
   const { data: c } = await sb.from('promo_codes').select('people, target').eq('id', id).maybeSingle();
   if (!c || c.target !== 'people') return { error: t('Not found.', 'غير موجود.') };
   const all = [...new Set([...(c.people || []), ...people])];

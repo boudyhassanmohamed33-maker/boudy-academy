@@ -34,10 +34,10 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
   groups.sort((a, b) => a.name.localeCompare(b.name));
   return (
     <form action={act} className="panel" style={{ marginBottom: 18 }}>
-      <h3 style={{ marginTop: 0 }}>{t('Access by email', 'فتح الوصول بالبريد الإلكتروني')}</h3>
-      <label className="f">{t('Student emails', 'بريد الطلاب')} <small>{t('One per line', 'بريد واحد في كل سطر')}</small>
-        <textarea name="emails" rows={3} dir="ltr" placeholder={'student1@gmail.com\nstudent2@gmail.com'} required />
-      <Ar>البريد الإلكتروني لكل طالب في سطر مستقل</Ar></label>
+      <h3 style={{ marginTop: 0 }}>{t('Open or lock access', 'فتح أو قفل الوصول')}</h3>
+      <label className="f">{t('Students', 'الطلاب')} <small>{t('Code, email or mobile, one per line', 'الكود أو البريد أو رقم الهاتف، واحد في كل سطر')}</small>
+        <textarea name="emails" rows={3} dir="ltr" placeholder={'BA7K2M9Q\nstudent@gmail.com\n01012345678'} required />
+      </label>
       {subjectId ? <input type="hidden" name="subject_id" value={subjectId} /> : (
         <label className="f">{t('Course', 'الكورس')}
           <select name="subject_id" value={sid} onChange={(e) => { setSid(e.target.value); setScope('subject'); }} required>
@@ -81,7 +81,7 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
       {st?.error && <p className="err">{st.error}</p>}
       {st?.ok && <p className="okmsg">{st.ok}</p>}
       {st?.missing?.length > 0 && (
-        <p className="err">{t('No account exists yet for:', 'لا يوجد حساب بعد لهذا البريد:')} <span dir="ltr">{st.missing.join(', ')}</span>{t('. The student needs to register with this email first.', '. يجب أن يسجّل الطالب بهذا البريد أولًا.')}</p>
+        <p className="err">{t('No student account matches:', 'لا يوجد حساب طالب بهذه البيانات:')} <span dir="ltr">{st.missing.join(', ')}</span>{t('. Check it, or the student registers first.', '. راجعها، أو يسجّل الطالب أولًا.')}</p>
       )}
     </form>
   );

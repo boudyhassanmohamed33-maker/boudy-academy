@@ -4,7 +4,8 @@ import { requireViewer } from '@/lib/auth';
 import { saveDiscount } from '@/app/actions/manage';
 import ActForm from '@/components/ActForm';
 import PriceTag from '@/components/PriceTag';
-import { canManage } from '@/lib/staff';
+import { canManage, teacherCollects } from '@/lib/staff';
+import NoOpenNote from '@/components/NoOpenNote';
 import { deleteItem, moveLesson, setOverride } from '@/app/actions/staff';
 import EmailAccess from '@/app/staff/students/EmailAccess';
 import { fmtDur, kindName } from '@/lib/util';
@@ -30,6 +31,7 @@ export default async function SubjectContent({ params, searchParams }) {
   const looker = profile.role === 'manager', admin = profile.role === 'admin';
   const { data: s } = await sb.from('subjects').select('id, name, teacher_id, month_price, discount_on, discount_price, cover_path, universities(name)').eq('id', id).single();
   if (!s || !(looker || (await canManage(sb, s.id)))) notFound();
+  const canOpen = await teacherCollects(sb, profile);
   const [{ data: lessons }, { data: reviews }, { data: mats }, { data: lv }, { data: opened }, { data: partOpen }] = await Promise.all([
     sb.from('lessons').select('*').eq('subject_id', id).order('position'),
     sb.from('reviews').select('*').eq('subject_id', id).order('position').order('created_at'),
@@ -97,7 +99,7 @@ export default async function SubjectContent({ params, searchParams }) {
       </div>
 
       <div className="two" style={{ marginTop: 18 }}>
-        {looker ? <div className="panel"><h3>{t('Open by email', 'فتح بالبريد الإلكتروني')}</h3><p className="small mut">{t('Use the Students page to ask the admin to open or lock courses.', 'استخدم صفحة الطلاب لتطلب من المدير فتح الكورسات أو إغلاقها.')}</p></div> : <EmailAccess subjectId={s.id} lessons={(lessons || []).map((l) => ({ id: l.id, title: l.title, position: l.position }))} />}
+        {looker ? <div className="panel"><h3>{t('Open by email', 'فتح بالبريد الإلكتروني')}</h3><p className="small mut">{t('Use the Students page to ask the admin to open or lock courses.', 'استخدم صفحة الطلاب لتطلب من المدير فتح الكورسات أو إغلاقها.')}</p></div> : !canOpen ? <NoOpenNote t={t} /> : <EmailAccess subjectId={s.id} lessons={(lessons || []).map((l) => ({ id: l.id, title: l.title, position: l.position }))} />}
         <div className="panel">
           <h3>{t('Enrolled', 'المشتركون')} ({opened?.length || 0})</h3>
           {!opened?.length && <p className="mut">{t('No students yet.', 'لا يوجد طلاب بعد.')}</p>}
@@ -106,7 +108,7 @@ export default async function SubjectContent({ params, searchParams }) {
               <span><b>{o.profiles?.full_name || '—'}</b> · {o.state === 'all' ? t('All lectures', 'كل المحاضرات') : t(`${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} of ${lessonCount} lectures`, `${Math.min(lessonCount, (openN[o.student_id] || 0) + freeCount)} من ${lessonCount} محاضرة`)}<br /><span className="small mut" dir="ltr">{o.profiles?.email}</span></span>
               <span style={{ display: 'flex', gap: 6 }}>
                 <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?q=${encodeURIComponent(o.profiles?.email || '')}&s=${o.student_id}`}>{t('Lectures', 'المحاضرات')}</Link>
-                {!looker && <form action={setOverride}>
+                {!looker && canOpen && <form action={setOverride}>
                   <input type="hidden" name="student_id" value={o.student_id} />
                   <input type="hidden" name="subject_id" value={s.id} />
                   <input type="hidden" name="state" value="locked" />

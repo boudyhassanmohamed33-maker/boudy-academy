@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireViewer } from '@/lib/auth';
-import { canManage } from '@/lib/staff';
+import { canManage, teacherCollects } from '@/lib/staff';
+import NoOpenNote from '@/components/NoOpenNote';
 import { getT } from '@/lib/lang';
 import { kindName } from '@/lib/util';
 import ItemsManager from '@/components/ItemsManager';
@@ -27,6 +28,7 @@ export default async function EditReview({ params, searchParams }) {
   const looker = profile.role === 'manager';
   const { data: r } = await sb.from('reviews').select('*, subjects(id, name)').eq('id', id).maybeSingle();
   if (!r || !(looker || (await canManage(sb, r.subject_id)))) notFound();
+  const canOpen = await teacherCollects(sb, profile);
   const [{ data: items }, { data: acc }, { data: old }] = await Promise.all([
     sb.from('content_items').select('id, kind, title, file_path, position, content_item_links(url)').eq('review_id', id).order('position').order('created_at'),
     sb.from('review_access').select('student_id, state, created_at, profiles(full_name, email, student_code)').eq('review_id', id).order('created_at', { ascending: false }),
@@ -51,11 +53,12 @@ export default async function EditReview({ params, searchParams }) {
         <p className="small mut">{r.free
           ? t('This review is free: every student can open it, except students you lock below.', 'هذه المراجعة مجانية: كل الطلاب يمكنهم فتحها، ما عدا من تغلقها له بالأسفل.')
           : t('Students with the whole course open (all lectures) can open it. Open it here for a student who paid for this review only.', 'الطلاب المفتوح لهم الكورس بالكامل (كل المحاضرات) يمكنهم فتحها. افتحها هنا لطالب دفع لهذه المراجعة فقط.')}</p>
-        {!looker && (
+        {!looker && !canOpen && <NoOpenNote t={t} style={{ boxShadow: 'none', padding: 0 }} />}
+        {!looker && canOpen && (
           <ActForm action={openReviewByEmail} submit={t('Save', 'حفظ')}>
             <input type="hidden" name="review_id" value={r.id} />
             <div className="row2">
-              <label className="f">{t('Student email or code', 'بريد الطالب أو الكود')}<input name="who" dir="ltr" required maxLength={200} /></label>
+              <label className="f">{t('Student code, email or mobile', 'كود الطالب أو بريده أو رقمه')}<input name="who" dir="ltr" required maxLength={200} placeholder="BA7K2M9Q · 010..." /></label>
               <label className="f">{t('Action', 'الإجراء')}
                 <select name="state" defaultValue="open"><option value="open">{t('Open', 'فتح')}</option><option value="locked">{t('Lock', 'إغلاق')}</option></select></label>
             </div>
@@ -67,7 +70,7 @@ export default async function EditReview({ params, searchParams }) {
             <span><b>{a.profiles?.full_name || '—'}</b>{' '}
               {a.state === 'locked' ? <span className="tag lockred">{t('Locked', 'مغلقة')}</span> : <span className="tag openok">{t('Open', 'مفتوحة')}</span>}<br />
               <span className="small mut" dir="ltr">{a.profiles?.student_code || ''}{a.profiles?.email ? ` · ${a.profiles.email}` : ''}</span></span>
-            {!looker && <span className="acts">
+            {!looker && canOpen && <span className="acts">
               {a.state === 'locked'
                 ? <Btn review={r.id} student={a.student_id} state="open" label={t('Open', 'فتح')} cls="btn sm" />
                 : <Btn review={r.id} student={a.student_id} state="locked" label={t('Lock', 'إغلاق')} cls="btn sm del" />}

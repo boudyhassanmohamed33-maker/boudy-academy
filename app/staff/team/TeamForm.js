@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from 'react';
 import { saveStaff } from '@/app/actions/staff';
 import { STAFF_KINDS } from '@/lib/roles';
 import { useT } from '@/components/LangCtx';
+import { findText, matchFind } from '@/lib/find';
 
 const ROLE_TAG = { teacher: ['Teacher', 'مدرس'], assistant: ['Science assistant', 'مساعد علمي'], manager: ['Admin assistant', 'مساعد إداري'], sales: ['Sales', 'مبيعات'], student: ['Student', 'طالب'] };
 
@@ -20,9 +21,8 @@ export default function TeamForm({ subjects, accounts, edit }) {
   const science = STAFF_KINDS.find((k) => k.v === kind)?.science;
 
   const matches = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return accounts.filter((a) => [a.email, a.full_name, a.student_code].some((v) => String(v || '').toLowerCase().includes(s))).slice(0, 12);
+    if (!q.trim()) return [];
+    return accounts.filter((a) => matchFind(findText(a.email, a.full_name, a.student_code, a.phone), q)).slice(0, 12);
   }, [q, accounts]);
 
   // courses grouped by track (MUST, Thanaweya Amma, 3rd prep, other universities), in that order
@@ -52,7 +52,7 @@ export default function TeamForm({ subjects, accounts, edit }) {
             </div>
           ) : (
             <>
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search by email, name or student code', 'ابحث بالبريد أو الاسم أو كود الطالب')} autoComplete="off" />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search by code, email, mobile or name', 'ابحث بالكود أو البريد أو الرقم أو الاسم')} autoComplete="off" />
               {q.trim() && (
                 <div className="acclist">
                   {matches.map((a) => (
@@ -64,7 +64,7 @@ export default function TeamForm({ subjects, accounts, edit }) {
                   {!matches.length && <span className="small mut">{t('No registered account matches.', 'لا يوجد حساب مسجل بهذا البحث.')}</span>}
                 </div>
               )}
-              <span className="small mut">{t(`${accounts.length} registered accounts. Type part of the email to find one.`, `${accounts.length} حساب مسجل. اكتب جزءًا من البريد للبحث.`)}</span>
+              <span className="small mut">{t(`${accounts.length} registered accounts. Type a code, email, mobile or name to find one.`, `${accounts.length} حساب مسجل. اكتب الكود أو البريد أو الرقم أو الاسم للبحث.`)}</span>
             </>
           )}
           <button type="button" className="linkbtn small" onClick={() => { setIsNew(true); setPicked(null); }}>{t('The person has no account yet', 'الشخص ليس له حساب بعد')}</button>

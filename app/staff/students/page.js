@@ -3,7 +3,8 @@ import { requireViewer } from '@/lib/auth';
 import { saveFees, setDeviceLimit, removeDevice } from '@/app/actions/manage';
 import ActForm from '@/components/ActForm';
 import { cairo, fmtEGP } from '@/lib/util';
-import { scopeSubjects } from '@/lib/staff';
+import { scopeSubjects, teacherCollects } from '@/lib/staff';
+import NoOpenNote from '@/components/NoOpenNote';
 import { setBlocked, setOverride } from '@/app/actions/staff';
 import { paymentsEnabled } from '@/lib/site';
 import EmailAccess from './EmailAccess';
@@ -20,8 +21,10 @@ const SEG_LESSON = [['open', 'Open', 'o', 'مفتوح'], ['locked', 'Locked', 'l
 const SEG_PAID = [['', 'Default', '', 'افتراضي'], ['all', 'Open', 'o', 'مفتوح'], ['locked', 'Locked', 'l', 'مغلق']];
 const SEG_LESSON_PAID = [['', 'Default', '', 'افتراضي'], ['open', 'Open', 'o', 'مفتوح'], ['locked', 'Locked', 'l', 'مغلق']];
 
-const Seg = ({ student, subject, lesson, cur, opts, lang }) => {
+const Seg = ({ student, subject, lesson, cur, opts, lang, ro }) => {
   const now = opts === SEG_SUBJECT && cur === 'locked' ? '' : (cur || '');
+  // read only: a teacher whose courses the academy opens sees the state, without buttons
+  if (ro) { const o = opts.find(([v]) => v === now) || opts[0]; return <span className={`tag ${o[2] === 'o' ? 'ok' : o[2] === 'l' ? 'bad' : ''}`}>{lang === 'ar' ? o[3] : o[1]}</span>; }
   return (
   <span className="seg">
     {opts.map(([v, en, c, ar]) => (
@@ -43,6 +46,7 @@ export default async function Students({ searchParams }) {
   const mgr = profile.role === 'manager';
   const sp = await searchParams;
   const { lang, t } = await getT();
+  const canOpen = await teacherCollects(sb, profile);
   const showAll = sp?.all === '1';
   const paid = paymentsEnabled();
   let mq = sb.from('subjects').select('id, name, university_id, faculty, level, universities(name, kind, position), lessons(id, title, position)').order('name');
@@ -96,7 +100,7 @@ export default async function Students({ searchParams }) {
       <div>
         <h2>{t('Students', 'الطلاب')}</h2>
         {mgr && <p className="okmsg small">{t('You can look at everything. Any change you make is sent to the admin for approval.', 'يمكنك الاطلاع على كل شيء، وأي تغيير تجريه يُرسل إلى المدير للموافقة.')}</p>}
-        <EmailAccess subjects={mySubjects || []} />
+        {canOpen ? <EmailAccess subjects={mySubjects || []} /> : <NoOpenNote t={t} />}
         <form className="stufilter" style={{ marginBottom: 14 }}>
           <input type="text" name="q" defaultValue={term} placeholder={t('Search by name, email, mobile or code', 'ابحث بالاسم أو البريد أو الهاتف أو الكود')} />
           <select name="track" defaultValue={pickTrack?.id || ''} aria-label={t('Package', 'الباقة')}>
@@ -183,11 +187,11 @@ export default async function Students({ searchParams }) {
                       : sOv === 'open' ? <span className="tag ok">{t(`Open · ${nOpen} of ${lessonsSorted.length} lessons`, `مفتوح · ${nOpen} من ${lessonsSorted.length} درس`)}</span>
                       : sOv === 'locked' ? <span className="tag bad">{t('Locked', 'مغلق')}</span> : null}</summary>
                   <div className="acc">
-                    <div className="lrow"><b>{t('Course', 'الكورس')}</b><Seg lang={lang} student={detail.st.id} subject={s.id} cur={sOv} opts={paid ? SEG_PAID : SEG_SUBJECT} /></div>
+                    <div className="lrow"><b>{t('Course', 'الكورس')}</b><Seg ro={!canOpen} lang={lang} student={detail.st.id} subject={s.id} cur={sOv} opts={paid ? SEG_PAID : SEG_SUBJECT} /></div>
                     {!entered ? <p className="small mut">{t('Open the course first.', 'افتح الكورس أولًا.')}</p>
                       : lessonsSorted.map((l, i) => (
                       <div className="lrow" key={l.id}><span>{i + 1}. {l.title}</span>
-                        <Seg lang={lang} student={detail.st.id} subject={s.id} lesson={l.id} cur={lCur(l)} opts={paid ? SEG_LESSON_PAID : SEG_LESSON} /></div>
+                        <Seg ro={!canOpen} lang={lang} student={detail.st.id} subject={s.id} lesson={l.id} cur={lCur(l)} opts={paid ? SEG_LESSON_PAID : SEG_LESSON} /></div>
                     ))}
                   </div>
                 </details>

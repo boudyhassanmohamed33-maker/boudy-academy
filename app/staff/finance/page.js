@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import ListFilter from '@/components/ListFilter';
+import { findText } from '@/lib/find';
 import { requireTeacher } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { mySubjectIds } from '@/lib/staff';
@@ -7,6 +9,10 @@ import { fmtEGP } from '@/lib/util';
 import { priceNow } from '@/components/PriceTag';
 import { trackName } from '@/lib/tracks';
 import ShareForm from './ShareForm';
+import ActForm from '@/components/ActForm';
+import ConfirmButton from '@/components/Confirm';
+import { cairo, cairoDate } from '@/lib/util';
+import { saveTeacherTerms, addSettlement, deleteSettlement, editSale, deleteSale } from '@/app/actions/finance';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Finances' };
@@ -14,8 +20,11 @@ export const metadata = { title: 'Finances' };
 const DAY = 86400000;
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
-// Finances. The admin sees every teacher and assistant and sets the teacher's share;
-// a teacher sees only their own courses and what they earn from each lesson.
+// Finances. The admin sees every teacher and assistant, sets the academy's percentage, and decides per teacher
+// who takes the money from students. Every paid opening is written down with its price (access_sales):
+// opened by the teacher = he took the money and owes the academy its share; opened by the admin = the academy
+// took it and owes the teacher his share. Transfers either way settle the balance.
+// A teacher sees only his own account and courses.
 export default async function Finance() {
   const { sb, user, profile } = await requireTeacher();
   const { lang, t } = await getT();
@@ -34,10 +43,20 @@ export default async function Finance() {
     ad.from('profiles').select('id').eq('role', 'student').or('is_test.eq.true,blocked.eq.true,removed_at.not.is.null').limit(5000),
     ad.from('revenue_shares').select('staff_id, subject_id, teacher_percent'),
     ad.from('staff_subjects').select('staff_id, subject_id, profiles(role)'),
-    ad.from('profiles').select('id, full_name').eq('role', 'teacher').order('full_name'),
+    ad.from('profiles').select('id, full_name, email, phone, student_code').eq('role', 'teacher').order('full_name'),
   ]);
+  const [{ data: terms }, { data: sales }, { data: moves }] = await Promise.all([
+    sb.from('teacher_terms').select('staff_id, collects_self, settle_on, pay_to'),
+    sb.from('access_sales').select('id, student_id, item_kind, title, teacher_id, price, teacher_percent, collector, created_at, edited_at, subjects(name)').order('created_at', { ascending: false }).limit(3000),
+    sb.from('teacher_settlements').select('id, teacher_id, direction, amount, note, created_at').order('created_at', { ascending: false }).limit(1000),
+  ]);
+  const termOf = Object.fromEntries((terms || []).map((x) => [x.staff_id, x]));
+  const stuIds = [...new Set((sales || []).map((x) => x.student_id).filter(Boolean))].slice(0, 1000);
+  const { data: stus } = stuIds.length ? await ad.from('profiles').select('id, full_name, student_code').in('id', stuIds) : { data: [] };
+  const stuName = Object.fromEntries((stus || []).map((x) => [x.id, [x.student_code, x.full_name].filter(Boolean).join(' · ')]));
   const skip = new Set((hidden || []).map((p) => p.id));
   const tName = Object.fromEntries((teachers || []).map((x) => [x.id, x.full_name || t('Teacher', 'مدرس')]));
+  const tRow = Object.fromEntries((teachers || []).map((x) => [x.id, x]));
   // the teacher(s) of a course: teachers linked to it, else its owner if that person is a teacher
   const linked = {};
   for (const l of links || []) if (l.profiles?.role === 'teacher') (linked[l.subject_id] ||= []).push(l.staff_id);
@@ -81,6 +100,8 @@ export default async function Finance() {
   const byTeacher = visible.reduce((m, x) => { (m[x.tid || 'academy'] ||= []).push(x); return m; }, {});
   const sum = (list, k) => r2(list.reduce((a, x) => a + x[k], 0));
   const money = (n) => fmtEGP(r2(n), lang);
+  // the academy's percentage from a teacher's percentage (the forms ask the academy's)
+  const acOf = (tp) => (tp === undefined || tp === null ? undefined : r2(100 - Number(tp)));
 
   // assistants and the admin team: what they did and what they are owed (admin only)
   let staffRows = [];
@@ -110,16 +131,16 @@ export default async function Finance() {
   const CourseTable = ({ list, academy }) => (
     <div className="tablewrap"><table className="acct">
       <thead><tr>
-        <th>{t('Course', 'الكورس')}</th><th>{t('Students', 'الطلاب')}</th><th>{t('Collected', 'المحصّل')}</th>
+        <th>{t('Course', 'الكورس')}</th><th>{t('Students', 'الطلاب')}</th><th>{t('Fees recorded', 'الرسوم المسجلة')}</th>
         {!academy && <><th>{t('Teacher %', 'نسبة المدرس')}</th><th>{t('Teacher', 'المدرس')}</th></>}<th>{t('Academy', 'الأكاديمية')}</th>
-        {admin && !academy && <th>{t('Course share', 'نسبة الكورس')}</th>}
+        {admin && !academy && <th>{t('Academy % for this course', 'نسبة الأكاديمية لهذا الكورس')}</th>}
       </tr></thead>
       <tbody>{list.map((x) => (
         <tr key={`${x.s.id}:${x.tid}`}>
           <td><b>{x.s.name}</b><br /><span className="small mut">{trackName(x.s.universities, t)}{x.split > 1 ? ` · ${t('shared by', 'مشترك بين')} ${x.split}` : ''}</span></td>
           <td>{x.students}</td><td>{money(x.got)}</td>
           {!academy && <><td>{x.pct}%</td><td>{money(x.teacher)}</td></>}<td>{money(x.got - x.teacher)}</td>
-          {admin && !academy && <td><ShareForm scope="course" target={x.s.id} value={cShare[x.s.id]} placeholder={`${tShare[x.tid] ?? def}`} /></td>}
+          {admin && !academy && <td><ShareForm key={`c-${x.s.id}-${cShare[x.s.id]}`} scope="course" target={x.s.id} value={acOf(cShare[x.s.id])} placeholder={`${acOf(tShare[x.tid] ?? def)}`} /></td>}
         </tr>
       ))}</tbody>
     </table></div>
@@ -146,45 +167,181 @@ export default async function Finance() {
 
   const teacherIds = Object.keys(byTeacher).filter((k) => k !== 'academy');
   const allRows = visible.filter((x) => x.tid);
+
+  // each teacher's account with the academy (sums done in the database)
+  const accIds = admin ? [...new Set([...teacherIds, ...(sales || []).map((x) => x.teacher_id), ...(terms || []).map((x) => x.staff_id)])].filter((id) => id && tName[id]) : [user.id];
+  const accs = Object.fromEntries(await Promise.all(accIds.map(async (id) => [id, (await sb.rpc('teacher_account', { p_teacher: id })).data?.[0] || {}])));
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+  const balOf = (id) => r2(accs[id]?.balance);
+  const teachersOwe = r2(accIds.reduce((a, id) => a + Math.max(0, -balOf(id)), 0));
+  const academyOwes = r2(accIds.reduce((a, id) => a + Math.max(0, balOf(id)), 0));
+  const KIND = { course: t('Whole course', 'الكورس كامل'), lesson: t('Lecture', 'محاضرة'), review: t('Review', 'مراجعة') };
+  const share = (x) => r2(Number(x.price) * Number(x.teacher_percent) / 100);
+
+  const Account = ({ tid }) => {
+    const a = accs[tid] || {};
+    const tm = termOf[tid] || {};
+    const bal = balOf(tid);
+    const due = tm.settle_on && tm.settle_on <= today;
+    const when = tm.settle_on ? cairoDate(`${tm.settle_on}T12:00:00Z`, lang) : null;
+    const mySales = (sales || []).filter((x) => x.teacher_id === tid);
+    const myMoves = (moves || []).filter((x) => x.teacher_id === tid);
+    return (
+      <div className="finacct">
+        <p className="small" style={{ margin: '0 0 8px' }}>
+          {tm.collects_self
+            ? <span className="tag or">{admin ? t('Collects from students himself', 'يحاسب الطلاب بنفسه') : t('You collect from your students', 'تحاسب طلابك بنفسك')}</span>
+            : <span className="tag">{admin ? t('The academy collects', 'الأكاديمية تحاسب الطلاب') : t('The academy collects from your students', 'الأكاديمية تحاسب طلابك')}</span>}
+        </p>
+        <div className="finsum">
+          <div><b>{money(a.sales_total)}</b><span>{t(`Opened for students (${a.sales ?? 0})`, `قيمة ما فُتح للطلاب (${a.sales ?? 0})`)}</span></div>
+          <div><b>{money(a.teacher_earned)}</b><span>{admin ? t('Teacher\'s share', 'نصيب المدرس') : t('Your share', 'نصيبك')}</span></div>
+          <div><b>{money(Number(a.sales_total || 0) - Number(a.teacher_earned || 0))}</b><span>{t('Academy\'s share', 'نصيب الأكاديمية')}</span></div>
+          <div><b>{money(a.teacher_collected)}</b><span>{admin ? t('Collected by the teacher', 'حصّله المدرس') : t('Collected by you', 'حصّلته أنت')}</span></div>
+          <div><b>{money(a.academy_collected)}</b><span>{t('Collected by the academy', 'حصّلته الأكاديمية')}</span></div>
+        </div>
+        <div className={`finbal ${bal < 0 ? 'owe' : bal > 0 ? 'get' : ''} ${due && bal !== 0 ? 'due' : ''}`}>
+          {bal < 0 ? (admin
+            ? <><b>{t(`The teacher owes the academy ${money(-bal)}`, `على المدرس للأكاديمية ${money(-bal)}`)}</b>{tm.pay_to ? <span className="small"> · {t('to', 'على')} <bdi>{tm.pay_to}</bdi></span> : null}</>
+            : <><b>{t(`Transfer ${money(-bal)} to the academy`, `حوّل ${money(-bal)} إلى الأكاديمية`)}</b>{' '}{tm.pay_to ? <>{t('to', 'على')} <b><bdi>{tm.pay_to}</bdi></b></> : <span className="small">{t('(the admin will add the number)', '(سيضيف المدير رقم التحويل)')}</span>}</>)
+            : bal > 0 ? <b>{admin ? t(`The academy owes the teacher ${money(bal)}`, `على الأكاديمية للمدرس ${money(bal)}`) : t(`The academy owes you ${money(bal)}`, `مستحق لك من الأكاديمية ${money(bal)}`)}</b>
+            : <b>{t('Nothing is owed either way now.', 'لا توجد مستحقات على أي طرف الآن.')}</b>}
+          {when && bal !== 0 && <span className="small" style={{ display: 'block' }}>{t('Settlement date:', 'موعد التسوية:')} <b>{when}</b>{due && <span className="tag bad" style={{ marginInlineStart: 6 }}>{t('Due now', 'حان الموعد')}</span>}</span>}
+          {(Number(a.paid_to_academy) > 0 || Number(a.paid_to_teacher) > 0) && <span className="small mut" style={{ display: 'block' }}>
+            {Number(a.paid_to_academy) > 0 && t(`Transferred to the academy: ${money(a.paid_to_academy)}. `, `تم تحويله للأكاديمية: ${money(a.paid_to_academy)}. `)}
+            {Number(a.paid_to_teacher) > 0 && (admin ? t(`Paid to the teacher: ${money(a.paid_to_teacher)}.`, `تم صرفه للمدرس: ${money(a.paid_to_teacher)}.`) : t(`Paid to you: ${money(a.paid_to_teacher)}.`, `تم صرفه لك: ${money(a.paid_to_teacher)}.`))}
+          </span>}
+        </div>
+
+        {admin && (
+          <div className="two" style={{ marginTop: 12 }}>
+            <ActForm key={`terms-${tid}-${tm.collects_self}-${tm.settle_on}-${tm.pay_to}`} action={saveTeacherTerms} submit={t('Save', 'حفظ')}>
+              <input type="hidden" name="staff_id" value={tid} />
+              <label className="chk"><input type="checkbox" name="collects_self" defaultChecked={!!tm.collects_self} /> {t('The teacher collects from students himself', 'المدرس يحاسب الطلاب بنفسه')}</label>
+              <p className="small mut" style={{ margin: '2px 0 8px' }}>{t('On: he opens his own courses and lectures for students, and owes the academy its percentage of each opening. Off: only you open his courses after the student pays the academy, and the academy owes him his share.', 'مفعّل: يفتح كورساته ومحاضراته للطلاب بنفسه، ويُسجَّل عليه نصيب الأكاديمية من كل فتح. غير مفعّل: تفتح أنت كورساته بعد أن يدفع الطالب للأكاديمية، ويُسجَّل له نصيبه على الأكاديمية.')}</p>
+              <div className="row2">
+                <label className="f">{t('Settlement date', 'موعد التسوية')}<input type="date" name="settle_on" defaultValue={tm.settle_on || ''} /></label>
+                <label className="f">{t('Where he transfers the academy\'s share', 'رقم أو وسيلة التحويل للأكاديمية')}<input name="pay_to" maxLength={200} defaultValue={tm.pay_to || ''} placeholder={t('e.g. Vodafone Cash 010…', 'مثال: فودافون كاش 010…')} /></label>
+              </div>
+            </ActForm>
+            <ActForm key={`move-${tid}-${myMoves.length}`} action={addSettlement} submit={t('Record the transfer', 'تسجيل التحويل')} btn="btn sm dark"
+              confirm={t('Record this transfer?', 'تسجيل هذا التحويل؟')}>
+              <input type="hidden" name="teacher_id" value={tid} />
+              <b className="small">{t('Record a transfer', 'تسجيل تحويل')}</b>
+              <div className="row2">
+                <label className="f">{t('Direction', 'الاتجاه')}<select name="direction" defaultValue={bal > 0 ? 'to_teacher' : 'to_academy'}>
+                  <option value="to_academy">{t('Teacher → academy', 'من المدرس إلى الأكاديمية')}</option>
+                  <option value="to_teacher">{t('Academy → teacher', 'من الأكاديمية إلى المدرس')}</option></select></label>
+                <label className="f">{t('Amount (EGP)', 'المبلغ (جنيه)')}<input name="amount" type="number" min="1" step="any" inputMode="decimal" required defaultValue={bal ? Math.abs(bal) : ''} /></label>
+              </div>
+              <label className="f">{t('Note', 'ملاحظة')} <small>{t('Optional', 'اختياري')}</small><input name="note" maxLength={300} /></label>
+            </ActForm>
+          </div>
+        )}
+
+        <details style={{ marginTop: 10 }}><summary>{t(`Openings record (${mySales.length})`, `سجل الفتح للطلاب (${mySales.length})`)}</summary>
+          {!mySales.length ? <p className="small mut">{t('Nothing yet. Each paid course, lecture or review opened for a student is written here with its price.', 'لا يوجد شيء بعد. كل كورس أو محاضرة أو مراجعة مدفوعة تُفتح لطالب تُسجَّل هنا بسعرها.')}</p> : (
+            <div className="tablewrap"><table className="acct">
+              <thead><tr><th>{t('Date', 'التاريخ')}</th><th>{t('Student', 'الطالب')}</th><th>{t('Item', 'العنصر')}</th><th>{t('Price', 'السعر')}</th><th>{t('Collected by', 'المحصِّل')}</th><th>{admin ? t('Teacher', 'المدرس') : t('You', 'لك')}</th><th>{t('Academy', 'الأكاديمية')}</th>{admin && <th></th>}</tr></thead>
+              <tbody>{mySales.slice(0, 150).map((x) => (
+                <tr key={x.id}>
+                  <td className="small">{cairo(x.created_at, lang)}</td>
+                  <td className="small">{stuName[x.student_id] || '—'}</td>
+                  <td className="small">{KIND[x.item_kind]}: {x.title}{x.subjects?.name && x.item_kind !== 'course' ? <span className="mut"> · {x.subjects.name}</span> : null}</td>
+                  <td>{money(x.price)}{x.edited_at ? <span className="tag" style={{ marginInlineStart: 4 }}>{t('Edited', 'معدّل')}</span> : null}</td>
+                  <td><span className={`tag ${x.collector === 'teacher' ? 'or' : ''}`}>{x.collector === 'teacher' ? t('Teacher', 'المدرس') : t('Academy', 'الأكاديمية')}</span></td>
+                  <td>{money(share(x))} <span className="small mut">({r2(x.teacher_percent)}%)</span></td>
+                  <td>{money(Number(x.price) - share(x))}</td>
+                  {admin && <td>
+                    <details className="saleedit"><summary className="small">{t('Edit', 'تعديل')}</summary>
+                      <ActForm key={`sale-${x.id}-${x.price}-${x.collector}`} action={editSale} className="inline-f">
+                        <input type="hidden" name="id" value={x.id} />
+                        <label className="f">{t('Price', 'السعر')}<input name="price" type="number" min="0" step="any" defaultValue={Number(x.price)} /></label>
+                        <label className="f">{t('Collected by', 'المحصِّل')}<select name="collector" defaultValue={x.collector}><option value="academy">{t('Academy', 'الأكاديمية')}</option><option value="teacher">{t('Teacher', 'المدرس')}</option></select></label>
+                      </ActForm>
+                      <form action={deleteSale}><input type="hidden" name="id" value={x.id} /><ConfirmButton msg={t('Delete this opening from the record?', 'حذف هذا الفتح من السجل؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>
+                    </details>
+                  </td>}
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </details>
+        <details style={{ marginTop: 6 }}><summary>{t(`Transfers (${myMoves.length})`, `التحويلات (${myMoves.length})`)}</summary>
+          {!myMoves.length ? <p className="small mut">{t('No transfers yet.', 'لا توجد تحويلات بعد.')}</p> : (
+            <div className="tablewrap"><table className="acct">
+              <thead><tr><th>{t('Date', 'التاريخ')}</th><th>{t('Direction', 'الاتجاه')}</th><th>{t('Amount', 'المبلغ')}</th><th>{t('Note', 'ملاحظة')}</th>{admin && <th></th>}</tr></thead>
+              <tbody>{myMoves.map((m) => (
+                <tr key={m.id}>
+                  <td className="small">{cairoDate(m.created_at, lang)}</td>
+                  <td>{m.direction === 'to_academy' ? t('Teacher → academy', 'من المدرس إلى الأكاديمية') : t('Academy → teacher', 'من الأكاديمية إلى المدرس')}</td>
+                  <td><b>{money(m.amount)}</b></td><td className="small">{m.note || ''}</td>
+                  {admin && <td><form action={deleteSettlement}><input type="hidden" name="id" value={m.id} /><ConfirmButton msg={t('Delete this transfer?', 'حذف هذا التحويل؟')}>{t('Delete', 'حذف')}</ConfirmButton></form></td>}
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </details>
+      </div>
+    );
+  };
+
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 1100 }}>
-      <h2>{t('Finances', 'المعاملات المالية')}</h2>
+      <h2>{admin ? t('Finances', 'المعاملات المالية') : t('My earnings', 'أرباحي')}</h2>
       <p className="mut small">
-        {t(`Collected = payments recorded on each student. Value = lesson price × students it is open to. The teacher gets their percentage and the academy keeps the rest. Default: ${def}% teacher, ${r2(100 - def)}% academy.`,
-          `المحصّل = المدفوعات المسجلة لكل طالب. القيمة = سعر الدرس × عدد الطلاب المفتوح لهم. يحصل المدرس على نسبته والباقي للأكاديمية. الافتراضي: ${def}% للمدرس و${r2(100 - def)}% للأكاديمية.`)}
-        {!admin && ` ${t('You set each lesson\'s price on the lesson page; the academy sets the percentage.', 'تحدد سعر كل درس من صفحة الدرس، وتحدد الأكاديمية النسبة.')}`}
+        {admin
+          ? t(`Each paid course, lecture or review opened for a student is recorded with its price. If the teacher opened it, he took the money and owes the academy its percentage; if you opened it, the academy took the money and owes the teacher his share. Default: academy ${r2(100 - def)}%, teacher ${def}%.`,
+            `كل كورس أو محاضرة أو مراجعة مدفوعة تُفتح لطالب تُسجَّل بسعرها. إذا فتحها المدرس فقد حصّل المبلغ ويُسجَّل عليه نصيب الأكاديمية، وإذا فتحتها أنت فقد حصّلت الأكاديمية المبلغ ويُسجَّل للمدرس نصيبه. الافتراضي: ${r2(100 - def)}% للأكاديمية و${def}% للمدرس.`)
+          : t('Your account with the academy, every opening for your students with its price, and the transfers. Lesson prices are set on each lesson page; the academy sets its percentage.',
+            'حسابك مع الأكاديمية، وكل فتح لطلابك بسعره، والتحويلات. تحدد سعر كل درس من صفحة الدرس، وتحدد الأكاديمية نسبتها.')}
       </p>
 
-      <div className="finsum">
-        <div><b>{money(sum(allRows, 'got'))}</b><span>{t('Collected', 'المحصّل')}</span></div>
-        <div><b>{money(sum(allRows, 'teacher'))}</b><span>{admin ? t('Teachers\' share', 'نصيب المدرسين') : t('Your earnings', 'أرباحك')}</span></div>
-        <div><b>{money(sum(allRows, 'expTeacher'))}</b><span>{admin ? t('Teachers\' share of lesson value', 'نصيب المدرسين من قيمة الدروس') : t('Your share of lesson value', 'نصيبك من قيمة الدروس')}</span></div>
-        {admin && <div><b>{money(sum(allRows, 'got') - sum(allRows, 'teacher') + sum(byTeacher.academy || [], 'got'))}</b><span>{t('Academy share', 'نصيب الأكاديمية')}</span></div>}
-        {admin && <div><b>{money(owedAll)}</b><span>{t('Owed to assistants', 'مستحق للمساعدين')}</span></div>}
-      </div>
+      {admin && (
+        <div className="finsum">
+          <div><b>{money(teachersOwe)}</b><span>{t('Teachers owe the academy', 'على المدرسين للأكاديمية')}</span></div>
+          <div><b>{money(academyOwes)}</b><span>{t('The academy owes teachers', 'على الأكاديمية للمدرسين')}</span></div>
+          <div><b>{money(owedAll)}</b><span>{t('Owed to assistants', 'مستحق للمساعدين')}</span></div>
+          <div><b>{money(sum(allRows, 'got'))}</b><span>{t('Fees recorded on students', 'الرسوم المسجلة على الطلاب')}</span></div>
+        </div>
+      )}
 
       {admin && (
         <div className="panel">
-          <b>{t('Academy default for teachers', 'النسبة الافتراضية للمدرسين')}</b>{' '}
-          <ShareForm scope="default" value={def} />
-          <p className="small mut" style={{ margin: '6px 0 0' }}>{t('A teacher\'s own percentage replaces the default, and a course\'s percentage replaces the teacher\'s. Leave a box empty to use the wider one.', 'نسبة المدرس تحل محل الافتراضية، ونسبة الكورس تحل محل نسبة المدرس. اترك الخانة فارغة لاستخدام النسبة الأعم.')}</p>
+          <b>{t('Academy percentage (default for every teacher)', 'نسبة الأكاديمية (الافتراضية لكل مدرس)')}</b>{' '}
+          <ShareForm key={`d-${def}`} scope="default" value={acOf(def)} />
+          <p className="small mut" style={{ margin: '6px 0 0' }}>{t('The teacher gets the rest. A teacher\'s own percentage replaces the default, and a course\'s replaces the teacher\'s. Leave a box empty to use the wider one. A new percentage counts for openings after the change.', 'يحصل المدرس على الباقي. نسبة المدرس تحل محل الافتراضية، ونسبة الكورس تحل محل نسبة المدرس. اترك الخانة فارغة لاستخدام النسبة الأعم. النسبة الجديدة تُحسب على ما يُفتح بعد التغيير.')}</p>
+        </div>
+      )}
+
+      {!admin && (
+        <div className="panel finteacher">
+          <div className="hd"><b>{t('Your account with the academy', 'حسابك مع الأكاديمية')}</b><span className="small mut">{t(`Your share: ${pctOf({ id: null }, user.id)}%`, `نسبتك: ${pctOf({ id: null }, user.id)}%`)}</span></div>
+          <Account tid={user.id} />
         </div>
       )}
 
       <h3 style={{ marginTop: 22 }}>{admin ? t('Teachers', 'المدرسون') : t('My courses', 'كورساتي')}</h3>
-      {!teacherIds.length && <p className="mut">{admin ? t('No teachers with courses yet.', 'لا يوجد مدرسون لديهم كورسات بعد.') : t('No courses of yours yet.', 'لا توجد كورسات لك بعد.')}</p>}
-      {teacherIds.map((tid) => {
-        const list = byTeacher[tid];
+      {!(admin ? accIds : teacherIds).length && <p className="mut">{admin ? t('No teachers with courses yet.', 'لا يوجد مدرسون لديهم كورسات بعد.') : t('No courses of yours yet.', 'لا توجد كورسات لك بعد.')}</p>}
+      {admin && accIds.length > 3 && <ListFilter placeholder={t('Find a teacher by code, email, mobile or name', 'ابحث عن مدرس بالكود أو البريد أو الرقم أو الاسم')} empty={t('No one matches.', 'لا يوجد أحد بهذا البحث.')} />}
+      {(admin ? accIds : teacherIds).map((tid) => {
+        const list = byTeacher[tid] || [];
+        const tp = tRow[tid] || {};
         return (
-          <div className="panel finteacher" key={tid}>
-            <div className="hd">
-              <span><b>{tName[tid] || t('Teacher', 'مدرس')}</b> <span className="small mut">· {list.reduce((a, x) => a + x.students, 0)} {t('students', 'طالب')} · {money(sum(list, 'teacher'))} {t('earned', 'أرباح')}</span></span>
-              {admin && <span className="small">{t('Teacher %', 'نسبة المدرس')} <ShareForm scope="teacher" target={tid} value={tShare[tid]} placeholder={`${def}`} /></span>}
-            </div>
-            <CourseTable list={list} />
-            {list.map((x) => (
-              <details key={x.s.id}><summary>{t('Lessons', 'الدروس')}: {x.s.name}</summary><LessonTable x={x} /></details>
-            ))}
+          <div className="panel finteacher" key={tid} data-find={admin ? findText(tp.full_name, tp.email, tp.student_code, tp.phone) : undefined}>
+            {admin && (
+              <div className="hd">
+                <span><b>{tName[tid] || t('Teacher', 'مدرس')}</b> <span className="small mut">· {list.reduce((a, x) => a + x.students, 0)} {t('students', 'طالب')}</span></span>
+                <span className="small">{t('Academy %', 'نسبة الأكاديمية')} <ShareForm key={`t-${tid}-${tShare[tid]}`} scope="teacher" target={tid} value={acOf(tShare[tid])} placeholder={`${acOf(def)}`} /></span>
+              </div>
+            )}
+            {admin && <Account tid={tid} />}
+            {!!list.length && <details style={{ marginTop: 10 }} open={!admin}><summary>{t('Courses and lesson values', 'الكورسات وقيمة الدروس')}</summary>
+              <CourseTable list={list} />
+              {list.map((x) => (
+                <details key={x.s.id}><summary>{t('Lessons', 'الدروس')}: {x.s.name}</summary><LessonTable x={x} /></details>
+              ))}
+            </details>}
           </div>
         );
       })}

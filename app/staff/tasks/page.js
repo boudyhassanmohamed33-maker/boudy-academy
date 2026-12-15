@@ -16,11 +16,13 @@ export default async function MyTasks({ searchParams }) {
   const { sb, user, profile } = await requireStaff();
   if (!['assistant', 'manager', 'teacher', 'admin'].includes(profile.role)) notFound();
   const sp = await searchParams;
-  const [{ data: tasks }, { data: bal }, { data: payouts }, { data: adjust }] = await Promise.all([
+  const [{ data: tasks }, { data: bal }, { data: payouts }, { data: adjust }, { data: sess }] = await Promise.all([
     sb.rpc('my_tasks'),
     sb.rpc('staff_balance', { p_staff: user.id }),
     sb.from('pay_ledger').select('id, amount, note, created_at').eq('staff_id', user.id).eq('kind', 'payout').order('created_at', { ascending: false }).limit(12),
     sb.from('pay_ledger').select('id, kind, amount, note, created_at').eq('staff_id', user.id).in('kind', ['bonus', 'deduction']).is('task_id', null).order('created_at', { ascending: false }).limit(30),
+    // a scientific assistant's finished chat sessions (the amount shows only after the session is closed)
+    profile.role === 'assistant' ? sb.from('pay_ledger').select('id, kind, amount, created_at').eq('staff_id', user.id).in('kind', ['session', 'late', 'noreply']).order('created_at', { ascending: false }).limit(30) : { data: [] },
   ]);
   const list = Array.isArray(tasks) ? tasks : [];
   const now = Date.now();
@@ -79,6 +81,21 @@ export default async function MyTasks({ searchParams }) {
             ))}
           </tbody>
         </table></div>
+      )}
+
+      {sess?.length > 0 && (
+        <>
+          <h3 style={{ marginTop: 22 }}>{t('Chat sessions', 'جلسات المحادثة')}</h3>
+          <div className="tablewrap"><table className="acct">
+            <thead><tr><th>{t('Date', 'التاريخ')}</th><th>{t('Amount', 'المبلغ')}</th></tr></thead>
+            <tbody>
+              {sess.map((a) => (
+                <tr key={a.id}><td>{cairo(a.created_at, lang)}</td>
+                  <td><b dir="ltr">{a.kind === 'session' ? '+' : '−'} {fmtEGP(a.amount, lang)}</b> <span className={`tag ${a.kind === 'session' ? 'ok' : 'bad'}`}>{a.kind === 'session' ? t('Session closed', 'جلسة منتهية') : a.kind === 'late' ? t('Late reply', 'رد متأخر') : t('Closed without a reply', 'أُنهيت بلا رد')}</span></td></tr>
+              ))}
+            </tbody>
+          </table></div>
+        </>
       )}
 
       {adjust?.length > 0 && (

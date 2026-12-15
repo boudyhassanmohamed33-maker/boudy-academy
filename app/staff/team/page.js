@@ -14,6 +14,8 @@ import TeamForm from './TeamForm';
 import ContactForm from './ContactForm';
 import { deleteContact } from '@/app/actions/admin';
 import { trackName, sortTracks, courseScope } from '@/lib/tracks';
+import ListFilter from '@/components/ListFilter';
+import { findText } from '@/lib/find';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +30,7 @@ export default async function Team({ searchParams }) {
   const weekAgo = Date.now() - 7 * 864e5;
   const now = new Date(Date.now() + 6e4).toISOString();
   const [{ data: staff }, { data: subs }, { data: links }, { data: replies }, { data: waiting }, { data: ended }, { data: contacts }, { data: perms }, { data: s7 }, { data: s30 }, { data: ledger }] = await Promise.all([
-    sb.from('profiles').select('id, full_name, email, phone, role, staff_track, blocked, avatar_path, is_test').in('role', ['teacher', 'assistant', 'admin', 'manager', 'sales']).is('removed_at', null).order('role').order('full_name'),
+    sb.from('profiles').select('id, full_name, email, phone, student_code, role, staff_track, blocked, avatar_path, is_test').in('role', ['teacher', 'assistant', 'admin', 'manager', 'sales']).is('removed_at', null).order('role').order('full_name'),
     sb.from('subjects').select('id, name, level, faculty, published, university_id, universities(id, name, kind, position)').order('name'),
     sb.from('staff_subjects').select('staff_id, subject_id'),
     sb.from('chat_messages').select('sender_id, created_at').eq('from_staff', true).gte('created_at', monthAgo).order('created_at', { ascending: false }).limit(5000),
@@ -53,8 +55,8 @@ export default async function Team({ searchParams }) {
     .sort((a, b) => trackOrder.indexOf(a.trackId) - trackOrder.indexOf(b.trackId) || String(a.scope).localeCompare(String(b.scope)) || a.name.localeCompare(b.name));
   const nameOf = Object.fromEntries(subjects.map((s) => [s.id, `${s.name}${s.scope ? ` · ${s.scope}` : ''} (${s.uni})`]));
   // registered accounts the admin can pick from (not the admin, not removed)
-  const { data: accRows } = admin ? await sb.from('profiles').select('id, email, full_name, role, student_code, is_test').neq('role', 'admin').is('removed_at', null).order('created_at', { ascending: false }).limit(5000) : { data: [] };
-  const accounts = (accRows || []).filter((a) => a.email).map((a) => ({ id: a.id, email: a.email, full_name: a.full_name || '', role: a.role, student_code: a.student_code || '', is_test: !!a.is_test }));
+  const { data: accRows } = admin ? await sb.from('profiles').select('id, email, phone, full_name, role, student_code, is_test').neq('role', 'admin').is('removed_at', null).order('created_at', { ascending: false }).limit(5000) : { data: [] };
+  const accounts = (accRows || []).filter((a) => a.email).map((a) => ({ id: a.id, email: a.email, full_name: a.full_name || '', role: a.role, student_code: a.student_code || '', phone: a.phone || '', is_test: !!a.is_test }));
   const subjOf = {};
   (links || []).forEach((l) => { (subjOf[l.staff_id] ??= []).push(l.subject_id); });
   const stat = {};
@@ -95,7 +97,7 @@ export default async function Team({ searchParams }) {
               </form>
             ))}
             <ActForm action={makeCoAdmin} submit={t('Make co-admin', 'تعيين مديرًا مشاركًا')}>
-              <label className="f">{t('Email of a team member', 'بريد عضو في الفريق')}<input name="email" type="email" required dir="ltr" maxLength={200} placeholder="name@gmail.com" /></label>
+              <label className="f">{t('Code, email or mobile of a team member', 'كود عضو الفريق أو بريده أو رقمه')}<input name="email" required dir="ltr" maxLength={200} placeholder="BA7K2M9Q · name@gmail.com · 010..." /></label>
             </ActForm>
           </div>
         )}
@@ -132,12 +134,13 @@ export default async function Team({ searchParams }) {
       <div>
         <h2>{t('Team', 'الفريق')}</h2>
         
+        <ListFilter placeholder={t('Find a team member by code, email, mobile or name', 'ابحث عن عضو بالكود أو البريد أو الرقم أو الاسم')} empty={t('No one matches.', 'لا يوجد أحد بهذا البحث.')}>
         <div className="cards">
           {(staff || []).map((m) => {
             const s = stat[m.id] || {};
             const mine = subjOf[m.id] || [];
             return (
-              <div className={`staffcard ${m.blocked ? 'off' : ''}`} key={m.id}>
+              <div className={`staffcard ${m.blocked ? 'off' : ''}`} key={m.id} data-find={findText(m.full_name, m.email, m.student_code, m.phone)}>
                 <div className="top">
                   <span><b>{staffName(m, lang) || m.email}</b> <span className="tag">{roleLabel(m, lang)}</span> {m.is_test && <span className="tag test">TEST</span>} {m.blocked && <span className="tag bad">{t('Suspended', 'موقوف')}</span>}<br /><span className="small mut">{m.email}{m.phone ? <> · <a href={`tel:${m.phone}`}>{m.phone}</a></> : ` · ${t('no mobile yet', 'لا يوجد هاتف بعد')}`}</span></span>
                 </div>
@@ -184,6 +187,7 @@ export default async function Team({ searchParams }) {
             );
           })}
         </div>
+        </ListFilter>
       </div>
     </div></div>
   );

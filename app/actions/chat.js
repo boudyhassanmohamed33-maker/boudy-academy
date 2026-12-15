@@ -64,5 +64,5 @@ export async function endChat(fd) {
   revalidatePath('/staff/chats');
   revalidatePath(`/staff/chats/${id}`);
   // a closed chat is gone for the science assistant, so take him back to the waiting list
-  if (profile.role === 'assistant') redirect('/staff/chats');
+  if (profile.role === 'assistant') redirect(`/staff/chats?ended=${encodeURIComponent(id)}`);
 }

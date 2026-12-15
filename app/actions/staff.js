@@ -12,6 +12,7 @@ import { parseChapters } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
 import { priceFields } from '@/lib/price';
 import { normPhone, okPhone } from '@/lib/phone';
+import { readTokens, findPeople } from '@/lib/people';
 
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 const num = (fd, k) => { const n = Number(fd.get(k)); return Number.isFinite(n) ? n : 0; };
@@ -215,14 +216,18 @@ async function setLessonRows(sb, subject_id, ids, lessonIds, state) {
   return ins.error || null;
 }
 
+// a teacher who does not take the money himself: the academy opens his courses for students
+const NO_OPEN = (t) => t('The academy opens your courses and lectures for students after they pay. Ask the admin to turn on "the teacher collects from students" for you.',
+  'تفتح الأكاديمية كورساتك ومحاضراتك للطلاب بعد الدفع. لفتحها بنفسك اطلب من المدير تفعيل «المدرس يحاسب الطلاب بنفسه».');
+
 // one student, from the students page or the subject page
 export async function setOverride(fd) {
   if (await managerRequest('setOverride', fd)) return;
   const { sb } = await requireTeacher();
   const student_id = str(fd, 'student_id'), subject_id = str(fd, 'subject_id');
-  // only the subject's own teacher (or the admin) may change access to it (checked again in the database)
-  const { data: own } = await sb.rpc('owns_subject', { sid: subject_id });
-  if (own !== true) return;
+  // the admin, or the course's own teacher when he takes the money from his students himself (checked again in the database)
+  const { data: can } = await sb.rpc('can_open_access', { sid: subject_id });
+  if (can !== true) return;
   const lesson_id = str(fd, 'lesson_id') || null;
   const state = String(fd.get('state') || '');
   if (lesson_id) {
@@ -249,12 +254,15 @@ export async function setAccessByEmail(_p, fd) {
   const subject_id = str(fd, 'subject_id');
   const action = fd.get('action') === 'lock' ? 'lock' : 'open';
   const scope = ['some', 'all'].includes(fd.get('scope')) ? fd.get('scope') : 'subject';
-  const emails = [...new Set(String(fd.get('emails') || '').toLowerCase().split(/[\s,;،]+/)
-    .map((e) => e.trim()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))].slice(0, 200);
-  if (!subject_id) return { error: 'Choose a course.' };
-  if (!emails.length) return { error: 'Enter at least one student email.' };
+  const who = String(fd.get('emails') || '').slice(0, 20000);
+  const tok = readTokens(who);
+  const { t } = await getT();
+  if (!subject_id) return { error: t('Choose a course.', 'اختر الكورس.') };
+  if (!tok.emails.length && !tok.codes.length && !tok.phones.length) return { error: t('Enter at least one student code, email or mobile number.', 'اكتب كود طالب أو بريده أو رقمه على الأقل.') };
   const { data: own } = await sb.rpc('owns_subject', { sid: subject_id });
-  if (own !== true) return { error: 'This course is not assigned to you.' };
+  if (own !== true) return { error: t('This course is not assigned to you.', 'هذا الكورس غير مسند إليك.') };
+  const { data: can } = await sb.rpc('can_open_access', { sid: subject_id });
+  if (can !== true) return { error: NO_OPEN(t) };
   let lessonIds = [];
   if (scope === 'some') {
     const want = [...new Set(fd.getAll('lesson_id').map(String))].slice(0, 300);
@@ -265,8 +273,8 @@ export async function setAccessByEmail(_p, fd) {
     if (lessonIds.length !== want.length) return { error: 'A selected lecture is not part of this course.' };
   }
   // the lookup runs with full rights: a teacher may open a course for a student they cannot see yet
-  const { data: found, error: fe } = await supabaseAdmin().from('profiles').select('id, email').eq('role', 'student').in('email', emails);
-  if (fe) return { error: 'Something went wrong. Please try again.' };
+  const { found, missing, error: fe } = await findPeople(who, { roles: ['student'] });
+  if (fe) return { error: t('Something went wrong. Please try again.', 'حدث خطأ، حاول مرة أخرى.') };
   const ids = (found || []).map((x) => x.id);
   let err = null;
   if (ids.length) {
@@ -282,8 +290,6 @@ export async function setAccessByEmail(_p, fd) {
     }
   }
   if (err) return { error: 'Could not save: ' + err.message };
-  const have = new Set((found || []).map((x) => x.email));
-  const missing = emails.filter((e) => !have.has(e));
   revalidatePath('/staff', 'layout');
   const n = ids.length;
   const msg = {

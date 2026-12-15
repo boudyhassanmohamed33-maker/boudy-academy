@@ -3,6 +3,7 @@ import { useActionState, useEffect, useRef, useState } from 'react';
 import { createTask } from '@/app/actions/tasks';
 import DateTimePick from '@/components/DateTimePick';
 import { useT } from '@/components/LangCtx';
+import { findText, matchFind } from '@/lib/find';
 
 // The admin's "New task" form: who, what, how it is handed in and from / until when.
 // The amount is set later, when the admin accepts the finished task.
@@ -12,6 +13,13 @@ export default function WorkForm({ team, courses, who = '' }) {
   const ref = useRef(null);
   const [kind, setKind] = useState('link');
   const [person, setPerson] = useState(who);
+  const [find, setFind] = useState('');
+  // typing a code / email / mobile that fits one person picks them
+  const pickFind = (v) => {
+    setFind(v);
+    const hits = v.trim() ? team.filter((m) => matchFind(findText(m.full_name, m.email, m.student_code, m.phone), v)) : [];
+    if (hits.length === 1) setPerson(hits[0].id);
+  };
   const [course, setCourse] = useState('');
   const role = team.find((m) => m.id === person)?.role || '';
   const lessons = courses.find((c) => c.id === course)?.lessons || [];
@@ -23,10 +31,11 @@ export default function WorkForm({ team, courses, who = '' }) {
       <h3 style={{ margin: 0 }}>{t('New task', 'مهمة جديدة')}</h3>
       <div className="row2">
         <label className="f">{t('Team member', 'عضو الفريق')}
+          <input type="search" className="listfind" value={find} onChange={(e) => pickFind(e.target.value)} placeholder={t('Code, email, mobile or name', 'الكود أو البريد أو الرقم أو الاسم')} autoComplete="off" dir="auto" />
           <select name="assignee" value={person} onChange={(e) => setPerson(e.target.value)} required>
-            <option value="" disabled>{t('Choose by name or email', 'اختر بالاسم أو البريد')}</option>
+            <option value="" disabled>{find.trim() ? t('Choose from the matches', 'اختر من النتائج') : t('Choose a team member', 'اختر عضو الفريق')}</option>
             {groups.map(([r, label]) => {
-              const list = team.filter((m) => m.role === r);
+              const list = team.filter((m) => m.role === r && (m.id === person || matchFind(findText(m.full_name, m.email, m.student_code, m.phone), find)));
               return list.length ? <optgroup key={r} label={label}>{list.map((m) => <option key={m.id} value={m.id}>{m.full_name || m.email} · {m.email}</option>)}</optgroup> : null;
             })}
           </select></label>

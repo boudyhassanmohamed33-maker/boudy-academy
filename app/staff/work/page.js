@@ -25,7 +25,7 @@ export default async function Work({ searchParams }) {
     .order('created_at', { ascending: false }).limit(300);
   if (who) q = q.eq('assignee', who);
   const [{ data: team }, { data: subs }, { data: tasks }] = await Promise.all([
-    sb.from('profiles').select('id, full_name, email, role, staff_track').in('role', ['assistant', 'manager', 'teacher', 'admin']).eq('blocked', false).is('removed_at', null).order('full_name').limit(500),
+    sb.from('profiles').select('id, full_name, email, phone, student_code, role, staff_track').in('role', ['assistant', 'manager', 'teacher', 'admin']).eq('blocked', false).is('removed_at', null).order('full_name').limit(500),
     sb.from('subjects').select('id, name, universities(name, short, kind, position), lessons(id, title, position)').order('name').limit(500),
     q,
   ]);
@@ -64,7 +64,7 @@ export default async function Work({ searchParams }) {
     <div className="band"><div className="wrap" style={{ maxWidth: 1000 }}>
       <h2>{t('Tasks', 'المهام')}</h2>
       <p className="small mut" style={{ marginTop: 0 }}>{t('Each task shows only to the person you give it to. When they finish it, you set its amount as you accept it. Only then is it added to their dues in Team pay and shown to them.', 'كل مهمة تظهر لعضو الفريق المكلّف بها فقط. بعد إنجازها تحدد مبلغها عند قبولها، وعندها فقط يُضاف إلى مستحقاته في مستحقات الفريق ويظهر له.')}</p>
-      <WorkForm team={(team || []).map(({ id, full_name, email, role }) => ({ id, full_name, email, role }))} courses={ordered} who={who} />
+      <WorkForm team={(team || []).map(({ id, full_name, email, role, student_code, phone }) => ({ id, full_name, email, role, student_code: student_code || '', phone: phone || '' }))} courses={ordered} who={who} />
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 22 }}>
         <span className="small mut">{t('Show', 'عرض')}:</span>

@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { getT } from '@/lib/lang';
 import { TEAM_ROLES } from '@/lib/roles';
+import { findPerson } from '@/lib/people';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,10 +18,12 @@ export async function makeCoAdmin(_p, fd) {
   const { t } = await getT();
   const me = await requireOwner();
   if (!me) return { error: t('Only the main admin can do this.', 'هذا متاح للمدير الرئيسي فقط.') };
-  const email = String(fd.get('email') || '').trim().toLowerCase().slice(0, 200);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: t('Enter a valid email.', 'اكتب بريدًا صحيحًا.') };
-  const { data: p } = await me.sb.from('profiles').select('id, role, full_name, is_test, blocked, removed_at').eq('email', email).maybeSingle();
-  if (!p || p.removed_at) return { error: t('No account uses this email.', 'لا يوجد حساب بهذا البريد.') };
+  const email = String(fd.get('email') || '').trim().slice(0, 200);
+  if (!email) return { error: t('Enter a code, email or mobile.', 'اكتب الكود أو البريد أو الرقم.') };
+  // found by code, email or mobile (the owner is already checked), then read back with the owner's own rights
+  const { person } = await findPerson(email);
+  const { data: p } = person ? await me.sb.from('profiles').select('id, role, full_name, is_test, blocked, removed_at').eq('id', person.id).maybeSingle() : { data: null };
+  if (!p || p.removed_at) return { error: t('No account matches this code, email or mobile.', 'لا يوجد حساب بهذا الكود أو البريد أو الرقم.') };
   if (p.role === 'admin') return { error: t('This account is already an admin.', 'هذا الحساب مدير بالفعل.') };
   if (!TEAM_ROLES.includes(p.role) || p.is_test) return { error: t('Add this person to the team first, then make them a co-admin.', 'أضف هذا الشخص إلى الفريق أولًا، ثم اجعله مديرًا مشاركًا.') };
   if (p.blocked) return { error: t('This account is suspended.', 'هذا الحساب موقوف.') };

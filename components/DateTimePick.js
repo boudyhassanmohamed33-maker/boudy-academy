@@ -27,7 +27,7 @@ export default function DateTimePick({ name, defaultValue = '' }) {
         {HOURS.map((h) => <option key={h} value={h}>{hLabel(h)}</option>)}
       </select>
       <select value={min} onChange={(e) => setMin(Number(e.target.value))} aria-label={t('Minutes', 'الدقائق')} disabled={!date}>
-        {MINS.map((x) => <option key={x} value={x}>:{pad(x)}</option>)}
+        {MINS.map((x) => <option key={x} value={x}>{pad(x)} {t('min', 'دقيقة')}</option>)}
       </select>
       {date && <button type="button" className="btn ghost sm" onClick={() => setDate('')}>{t('Clear', 'مسح')}</button>}
     </span>

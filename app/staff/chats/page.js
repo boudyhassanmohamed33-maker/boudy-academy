@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireStaff } from '@/lib/auth';
-import { since, cairo } from '@/lib/util';
+import { since, cairo, fmtEGP } from '@/lib/util';
 import AutoRefresh from '@/components/AutoRefresh';
 import Avatar from '@/components/Avatar';
 import { getT } from '@/lib/lang';
@@ -46,13 +46,16 @@ export default async function StaffChats({ searchParams }) {
   const [{ data: chats, error }, rules, earn, hours] = await Promise.all([
     q,
     assistant ? sb.from('assistant_pay_rules').select('late_minutes, late_deduction, noreply_deduction').eq('id', true).maybeSingle() : { data: null },
-    assistant ? sb.rpc('assistant_earnings', { p_staff: profile.id, p_from: new Date(0).toISOString(), p_to: new Date(Date.now() + 6e4).toISOString() }) : { data: null },
+    // right after he closes a session: what it added (no price is shown before the work is done)
+    assistant && /^[0-9a-f-]{36}$/i.test(String(sp?.ended || '')) ? sb.from('pay_ledger').select('kind, amount').eq('staff_id', profile.id).eq('chat_id', sp.ended).limit(20) : { data: null },
     assistant ? sb.from('staff_shifts').select('dow, start_min, end_min').eq('staff_id', profile.id) : { data: null },
   ]);
   const off = assistant && !onDuty(hours?.data);
   const next = off ? nextShift(hours?.data) : null;
   for (const c of chats || []) c.student = maskStudent(c.student, profile, lang);
-  const r = rules?.data, e = earn?.data?.[0];
+  const r = rules?.data;
+  const got = (earn?.data || []).reduce((a, x) => a + (x.kind === 'session' || x.kind === 'bonus' ? 1 : -1) * Number(x.amount || 0), 0);
+  const gotSession = (earn?.data || []).some((x) => x.kind === 'session');
   const link = (t) => `/staff/chats?tab=${t}${sp?.by ? `&by=${sp.by}` : ''}${mineOnly ? '&mine=1' : ''}`;
   return (
     <div className="band"><div className="wrap inbox">
@@ -60,9 +63,16 @@ export default async function StaffChats({ searchParams }) {
       {mineOnly && <p className="small mut" style={{ marginTop: -6 }}>{t('Only chats about the courses you teach.', 'المحادثات الخاصة بالكورسات التي تشرحها فقط.')}{' '}<Link href="/staff/chats">{t('See all chats', 'عرض كل المحادثات')}</Link></p>}
       {assistant && r && (
         <p className="panel payrule small" style={{ margin: '0 0 14px' }}>
-          {t('Each session you answer and then close earns', 'كل جلسة ترد عليها ثم تنهيها تكسبك')} <b>EGP {Number(e?.price ?? 0).toLocaleString('en')}</b>{t('. Please reply within', '. يرجى الرد خلال')}{' '}<b>{r.late_minutes} {t('minutes', 'دقيقة')}</b>
-          {Number(r.late_deduction) > 0 ? <> {t('(a later reply takes off', '(الرد المتأخر يخصم')} EGP {Number(r.late_deduction).toLocaleString('en')})</> : null}
-          {Number(r.noreply_deduction) > 0 ? <>{t(", and don't close a session before answering (", '، ولا تنهِ جلسة قبل الرد (خصم ')}EGP {Number(r.noreply_deduction).toLocaleString('en')}{t(' off)', ')')}</> : null}.
+          {t('Each session you answer and then close is added to your earnings, and you see its amount when you close it. Please reply within', 'كل جلسة ترد عليها ثم تنهيها تُضاف إلى أرباحك، وترى مبلغها عند إنهائها. يرجى الرد خلال')}{' '}<b>{r.late_minutes} {t('minutes', 'دقيقة')}</b>
+          {Number(r.late_deduction) > 0 || Number(r.noreply_deduction) > 0 ? <>{t('; a late reply or closing a session without a reply is deducted', '، والرد المتأخر أو إنهاء جلسة بلا رد يُخصم')}</> : null}.
+        </p>
+      )}
+      {assistant && sp?.ended && (
+        <p className="okmsg" role="status" style={{ margin: '0 0 14px' }}>
+          {gotSession
+            ? <>{t('Session closed.', 'تم إنهاء الجلسة.')}{' '}<b dir="ltr">{got >= 0 ? '+' : '−'} {fmtEGP(Math.abs(got), lang)}</b>{' '}{t('added to your earnings.', 'أُضيفت إلى أرباحك.')} <Link href="/staff/tasks">{t('My earnings', 'أرباحي')}</Link></>
+            : got < 0 ? <>{t('Session closed without a reply.', 'تم إنهاء الجلسة بلا رد.')}{' '}<b dir="ltr">− {fmtEGP(-got, lang)}</b></>
+            : t('Session closed. It is not counted because it had no reply from you.', 'تم إنهاء الجلسة، ولا تُحسب لأنها بلا رد منك.')}
         </p>
       )}
       {off && (

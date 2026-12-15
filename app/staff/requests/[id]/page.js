@@ -35,7 +35,8 @@ export default async function RequestPage({ params }) {
   const nameOf = Object.fromEntries((staff || []).map((p) => [p.id, p.full_name]));
   const st = REQ_STATUS[r.status] || REQ_STATUS.new;
   const item = reqItem(r, t);
-  const canDecide = profile.role === 'admin' || profile.role === 'teacher';
+  // a teacher approves only when he takes the money from his students himself
+  const canDecide = profile.role === 'admin' || (profile.role === 'teacher' && (await sb.rpc('can_open_access', { sid: r.subject_id })).data === true);
   const canMessage = profile.role === 'admin' || profile.role === 'manager';
   const Row = ({ k, v, ltr }) => (v ? <div className="kvrow"><span className="mut small">{k}</span><span dir={ltr ? 'ltr' : 'auto'}>{v}</span></div> : null);
   return (

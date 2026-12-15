@@ -1,9 +1,9 @@
 'use server';
+import { findPerson } from '@/lib/people';
 import { revalidatePath } from 'next/cache';
 import { parseVideoUrl, parseDriveFile, driveFileUrl } from '@/lib/video';
 import { requireTeacher } from '@/lib/auth';
 import { getT } from '@/lib/lang';
-import { supabaseAdmin } from '@/lib/supabase/admin';
 import { priceFields } from '@/lib/price';
 
 // Extra content under a lecture, a review or a book: any number of videos, sheets (PDF),
@@ -163,15 +163,14 @@ export async function openReviewByEmail(_p, fd) {
   const r = await parentRow(sb, 'review', review_id);
   if (!r) return { error: t('This review was not found.', 'لم يتم العثور على هذه المراجعة.') };
   const q = str(fd, 'who', 200).toLowerCase();
-  if (!q) return { error: t('Enter the student email or code.', 'اكتب بريد الطالب أو الكود.') };
-  const col = q.includes('@') ? 'email' : 'student_code';
-  // the lookup runs with full rights, like opening a course by email
-  const { data: st } = await supabaseAdmin().from('profiles').select('id, full_name').eq('role', 'student').ilike(col, q.replace(/[%_\\]/g, (c) => '\\' + c)).limit(2);
-  const s = st || [];
-  if (s.length !== 1) return { error: t('No student with this email or code.', 'لا يوجد طالب بهذا البريد أو الكود.') };
+  if (!q) return { error: t('Enter the student code, email or mobile.', 'اكتب كود الطالب أو بريده أو رقمه.') };
+  // the lookup runs with full rights, like opening a course for a student
+  const { person } = await findPerson(q, { roles: ['student'] });
+  const s = person ? [person] : [];
+  if (s.length !== 1) return { error: t('No student with this code, email or mobile.', 'لا يوجد طالب بهذا الكود أو البريد أو الرقم.') };
   const state = fd.get('state') === 'locked' ? 'locked' : 'open';
   const { error } = await sb.from('review_access').upsert({ review_id, student_id: s[0].id, state });
-  if (error) return { error: t('Could not save: ', 'تعذّر الحفظ: ') + error.message };
+  if (error) return { error: /row-level security|policy/i.test(error.message) ? t('The academy opens your reviews for students after they pay.', 'تفتح الأكاديمية مراجعاتك للطلاب بعد الدفع.') : t('Could not save: ', 'تعذّر الحفظ: ') + error.message };
   revalidatePath(`/staff/content/review/${review_id}`);
   return { ok: (state === 'open' ? t('Opened for ', 'تم الفتح لـ ') : t('Locked for ', 'تم الإغلاق لـ ')) + (s[0].full_name || q) };
 }

@@ -25,7 +25,7 @@ export default function RequestActions({ id, status, note, canDecide }) {
         {canDecide && cur !== 'approved' && <Btn to="approved" label={t('Approve and open', 'موافقة وفتح')} cls="" />}
         {canDecide && cur !== 'declined' && cur !== 'approved' && <Btn to="declined" label={t('Decline', 'رفض')} />}
       </div>
-      {!canDecide && <p className="small mut" style={{ margin: '6px 0 0' }}>{t('Approving is for the admin or the course teacher.', 'الموافقة للمدير أو مدرس الكورس.')}</p>}
+      {!canDecide && <p className="small mut" style={{ margin: '6px 0 0' }}>{t('Approving and opening is for the admin, or the course teacher when he takes the money himself.', 'الموافقة والفتح للمدير، أو لمدرس الكورس إذا كان يحاسب الطلاب بنفسه.')}</p>}
       {st?.error && <p className="err small" role="alert">{st.error === 'not allowed' ? t('Not allowed.', 'غير مسموح.') : t('Could not save. Please try again.', 'تعذر الحفظ. حاول مرة أخرى.')}</p>}
       {st?.ok && <p className="okmsg small" role="status">{st.status === 'approved' ? t('Approved. The course is open for the student.', 'تمت الموافقة وفُتح الكورس للطالب.') : t('Saved.', 'تم الحفظ.')}</p>}
     </form>

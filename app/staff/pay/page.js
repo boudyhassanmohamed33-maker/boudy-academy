@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import ListFilter from '@/components/ListFilter';
+import { findText } from '@/lib/find';
 import { roleLabel } from '@/lib/roles';
 import { getT } from '@/lib/lang';
 import { notFound } from 'next/navigation';
@@ -21,9 +23,11 @@ const cairoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Afr
 const mins = (m, ar) => { m = Number(m) || 0; return m >= 60 ? (ar ? `${Math.floor(m / 60)} س ${m % 60} د` : `${Math.floor(m / 60)} h ${m % 60} min`) : (ar ? `${m} د` : `${m} min`); };
 const secs = (s, ar) => (s == null ? '—' : s >= 60 ? (ar ? `${Math.floor(s / 60)} د ${s % 60} ث` : `${Math.floor(s / 60)} min ${s % 60} s`) : (ar ? `${s} ث` : `${s} s`));
 
-// Team pay: the science assistants' chat sessions (one price per finished session, set by the admin), plus
-// every team member's task amounts and bonuses. "Pay out" records what was handed over and zeroes the balance.
-// The admin and the admin team (read only) see everyone; an assistant sees only their own page.
+// Team pay. Scientific assistants: chat sessions (one price per finished session, set by the admin), tasks, bonuses.
+// Admin assistants: tasks, bonuses and deductions only (no session price). Teachers are paid by a share of what
+// students pay (Finances), so they show here only when they have task amounts or bonuses.
+// "Record the payout" saves what was handed over and takes it off the balance.
+// The admin and the admin team (read only) see everyone; a member sees their own pay on My tasks.
 export default async function Pay({ searchParams }) {
   const { lang, t } = await getT();
   const { sb, user, profile } = await requireStaff();
@@ -33,9 +37,15 @@ export default async function Pay({ searchParams }) {
   // the science assistant sees only the students' messages (round 12), so not this page either
   if (!boss) notFound();
 
-  const { data: assistants } = boss
-    ? await sb.from('profiles').select('id, full_name, email, avatar_path, blocked, role, staff_track').in('role', ['assistant', 'manager', 'teacher']).is('removed_at', null).eq('is_test', false).order('full_name')
+  const { data: people } = boss
+    ? await sb.from('profiles').select('id, full_name, email, phone, student_code, avatar_path, blocked, role, staff_track').in('role', ['assistant', 'manager', 'teacher']).is('removed_at', null).eq('is_test', false).order('full_name')
     : { data: null };
+  // teachers only when they have task amounts or bonuses here
+  const tIds = (people || []).filter((p) => p.role === 'teacher').map((p) => p.id);
+  const { data: tLed } = tIds.length ? await sb.from('pay_ledger').select('staff_id').in('staff_id', tIds).limit(5000) : { data: [] };
+  const tWith = new Set((tLed || []).map((x) => x.staff_id));
+  const GROUPS = [['assistant', t('Scientific assistants', 'المساعدون العلميون')], ['manager', t('Admin assistants', 'المساعدون الإداريون')], ['teacher', t('Teachers (tasks only)', 'مدرسون (مهام فقط)')]];
+  const assistants = GROUPS.flatMap(([r]) => (people || []).filter((p) => p.role === r && (r !== 'teacher' || tWith.has(p.id))));
   const who = boss ? ((assistants || []).find((a) => a.id === sp?.who) || (assistants || [])[0] || null) : { id: user.id, full_name: profile.full_name, avatar_path: profile.avatar_path };
   const today = cairoToday();
   const from = day(sp?.from) || today.slice(0, 8) + '01';
@@ -51,23 +61,33 @@ export default async function Pay({ searchParams }) {
   ]);
   const e = earn?.data?.[0] || {};
   const payouts = (lines?.data || []).filter((l) => l.kind === 'payout');
+  const chat = who?.role === 'assistant' || (!boss && profile.role === 'assistant');
   const q = (o) => `/staff/pay?${new URLSearchParams({ ...(who && boss ? { who: who.id } : {}), from, to, ...o })}`;
 
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 'none' }}>
       <h2>{boss ? t('Team pay', 'مستحقات الفريق') : t('My earnings', 'أرباحي')}</h2>
-      {boss && <p className="small mut" style={{ marginTop: 0 }}>{t('A task amount is added when you accept the finished task and set its amount (see Tasks). Recording a payout saves the money handed over, shows it as paid to both of you and takes it off the balance. You can pay all of it or part of it.', 'مبلغ المهمة يُضاف عند قبول المهمة المنجزة وتحديد مبلغها (راجع المهام). تسجيل الصرف يحفظ المبلغ المسلَّم، ويظهر لكما كمبلغ تم صرفه، ويُخصم من الرصيد، ويمكنك صرف الرصيد كله أو جزء منه.')}</p>}
+      {boss && <p className="small mut" style={{ marginTop: 0 }}>{t('Scientific assistants are paid per chat session, plus tasks and bonuses. Admin assistants are paid for tasks and bonuses only. Teachers are paid by a share of what students pay, on Finances. A task amount is added when you accept the finished task and set its amount. Recording a payout takes it off the balance; you can pay all of it or part of it. Each member sees their own pay on My tasks.', 'المساعد العلمي يُحاسَب بالجلسة مع المهام والمكافآت. المساعد الإداري يُحاسَب بالمهام والمكافآت فقط. المدرس يُحاسَب بنسبة مما يدفعه الطلاب في صفحة «المعاملات المالية». مبلغ المهمة يُضاف عند قبول المهمة المنجزة وتحديد مبلغها. تسجيل الصرف يُخصم من الرصيد، ويمكنك صرف الرصيد كله أو جزء منه. يرى كل عضو مستحقاته في صفحة «مهامي».')}</p>}
 
-      <div className="panel payrule">
+      {!chat && who && (
+        <div className="panel payrule">
+          <b>{who.role === 'teacher' ? t('Teacher: tasks and bonuses', 'المدرس: المهام والمكافآت') : t('Admin assistant pay', 'مستحقات المساعد الإداري')}</b>
+          <p className="small" style={{ margin: '6px 0 0' }}>{who.role === 'teacher'
+            ? t('Only task amounts, bonuses and deductions are here. The teacher\'s share of what students pay is on Finances.', 'هنا مبالغ المهام والمكافآت والخصومات فقط. نصيب المدرس مما يدفعه الطلاب في صفحة «المعاملات المالية».')
+            : t('No session price. The balance is the amounts of accepted tasks plus bonuses, minus deductions and payouts. They see the same on My tasks.', 'لا يُحسب له سعر جلسات. رصيده = مبالغ المهام المقبولة + المكافآت − الخصومات − ما تم صرفه، ويرى ذلك في صفحة «مهامي».')}</p>
+        </div>
+      )}
+
+      {chat && <div className="panel payrule">
         <b>{t('How pay works', 'كيف يُحسب الأجر')}</b>
         <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
-          <li>{t('Each chat session you answer and then close earns', 'كل جلسة محادثة ترد عليها ثم تنهيها تكسب')}{' '}<b>{fmtEGP(boss ? (rules?.session_price ?? 0) : (e.price ?? rules?.session_price ?? 0), lang)}</b>{boss ? t(' (the general price; a team member can have their own price below)', ' (السعر العام، ويمكن تحديد سعر خاص لأي عضو بالأسفل)') : ''}. {t('A session is usually one or two questions.', 'الجلسة غالبًا سؤال أو سؤالان.')}</li>
+          <li>{t('Each chat session the scientific assistant answers and then closes earns', 'كل جلسة محادثة يرد عليها المساعد العلمي ثم ينهيها تُحسب له بـ')}{' '}<b>{fmtEGP(admin ? (rules?.session_price ?? 0) : (e.price ?? 0), lang)}</b>{admin ? t(' (the general price; an assistant can have their own price below)', ' (السعر العام، ويمكن تحديد سعر جلسة خاص لأي مساعد بالأسفل)') : ''}. {t('The assistant sees the amount only after closing the session.', 'ولا يرى المساعد المبلغ إلا بعد إنهاء الجلسة.')}</li>
           <li>{t('Reply within', 'الرد خلال')}{' '}<b>{rules?.late_minutes ?? 2} {t('minutes', 'دقيقة')}</b>{' '}{t("of the student's message.", 'من رسالة الطالب.')}{Number(rules?.late_deduction) > 0 && <>{' '}{t('A later reply takes off', 'الرد المتأخر يخصم')}{' '}<b>{fmtEGP(rules.late_deduction, lang)}</b>.</>}</li>
           {Number(rules?.noreply_deduction) > 0 && <li>{t('Closing a session while a question has no reply takes off', 'إنهاء جلسة بها سؤال بلا رد يخصم')}{' '}<b>{fmtEGP(rules.noreply_deduction, lang)}</b>.</li>}
           <li>{t('A new price counts only for sessions after the change. Earlier sessions keep their price.', 'السعر الجديد يُحسب فقط للجلسات بعد التغيير، والجلسات السابقة تحتفظ بسعرها.')}</li>
         </ul>
-        <Ar>كل جلسة تُغلقها بعد الرد عليها تُحسب لك بالسعر المحدد. الرد المتأخر أو إغلاق الجلسة بدون رد قد يُخصم.</Ar>
-      </div>
+        <Ar>كل جلسة يُنهيها المساعد بعد الرد عليها تُحسب له. الرد المتأخر أو إنهاء الجلسة بدون رد قد يُخصم.</Ar>
+      </div>}
 
       <div className="two" style={{ marginTop: 16 }}>
         <div>
@@ -75,20 +95,23 @@ export default async function Pay({ searchParams }) {
             <div className="panel">
               <b>{t('Team members', 'أعضاء الفريق')}</b>
               {!assistants?.length ? <p className="mut">{t('No team members yet. Add them on the Team page.', 'لا يوجد أعضاء فريق بعد. أضفهم من صفحة الفريق.')}</p> : (
+                <ListFilter placeholder={t('Find by code, email, mobile or name', 'ابحث بالكود أو البريد أو الرقم أو الاسم')} empty={t('No one matches.', 'لا يوجد أحد بهذا البحث.')}>
                 <div className="chatlist" style={{ marginTop: 8 }}>
-                  {assistants.map((a) => (
-                    <Link key={a.id} className={`chatrow ${who?.id === a.id ? 'on' : ''}`} href={`/staff/pay?who=${a.id}&from=${from}&to=${to}`}>
+                  {assistants.map((a, i) => (<span key={a.id} style={{ display: 'contents' }}>
+                    {(i === 0 || assistants[i - 1].role !== a.role) && <span className="small mut" style={{ fontWeight: 700, margin: '6px 4px 2px' }}>{GROUPS.find(([r]) => r === a.role)?.[1]}</span>}
+                    <Link key={a.id} data-find={findText(a.full_name, a.email, a.student_code, a.phone)} className={`chatrow ${who?.id === a.id ? 'on' : ''}`} href={`/staff/pay?who=${a.id}&from=${from}&to=${to}`}>
                       <Avatar id={a.id} path={a.avatar_path} name={a.full_name} size={36} />
                       <span className="body"><b>{a.full_name || a.email}</b><span className="small mut" style={{ display: 'block' }}>{roleLabel(a, lang)}</span>{a.blocked && <span className="tag bad" style={{ marginInlineStart: 6 }}>{t('Suspended', 'موقوف')}</span>}</span>
                     </Link>
-                  ))}
+                  </span>))}
                 </div>
+                </ListFilter>
               )}
             </div>
           )}
           {admin && (
             <div className="panel" style={{ marginTop: 16 }}>
-              <b>{t('General rules', 'القواعد العامة')}</b>
+              <b>{t('Chat session rules (scientific assistants)', 'قواعد جلسات المحادثة (المساعدون العلميون)')}</b>
               <ActForm key={`rules-${rules?.session_price}-${rules?.late_minutes}-${rules?.late_deduction}-${rules?.noreply_deduction}`} action={savePayRules}>
                 <div className="row2">
                   <label className="f">{t('Price per session (EGP)', 'سعر الجلسة (جنيه)')}<input name="session_price" inputMode="decimal" defaultValue={rules?.session_price ?? 10} /><Ar>سعر الجلسة الافتراضي</Ar></label>
@@ -117,17 +140,17 @@ export default async function Pay({ searchParams }) {
                   <div><small>{t('Paid in total', 'إجمالي المدفوع')}</small><b>{fmtEGP(e.total_paid ?? 0, lang)}</b></div>
                   <div><small>{t('Payouts', 'المدفوعات')}</small><b>{e.payouts ?? 0}</b></div>
                 </div>
-                <p className="small mut" style={{ margin: 0 }}>{t('Price per session for this member now:', 'سعر الجلسة لهذا العضو الآن:')}{' '}<b>{fmtEGP(e.price ?? 0, lang)}</b>{' '}
-                  {boss && (own?.data?.session_price == null
+                {chat && <p className="small mut" style={{ margin: 0 }}>{t('Session price for this assistant now:', 'سعر الجلسة لهذا المساعد الآن:')}{' '}<b>{fmtEGP(e.price ?? 0, lang)}</b>{' '}
+                  {admin && (own?.data?.session_price == null
                     ? <span className="tag">{t('General price', 'السعر العام')}</span>
-                    : <span className="tag or">{t(`Own price · general is ${fmtEGP(rules?.session_price ?? 0, lang)}`, `سعر خاص · السعر العام ${fmtEGP(rules?.session_price ?? 0, lang)}`)}</span>)}</p>
+                    : <span className="tag or">{t(`Own price · general is ${fmtEGP(rules?.session_price ?? 0, lang)}`, `سعر خاص · السعر العام ${fmtEGP(rules?.session_price ?? 0, lang)}`)}</span>)}</p>}
                 {admin && (
                   <div className="row2" style={{ marginTop: 10, alignItems: 'end' }}>
-                    <ActForm key={`price-${who.id}-${own?.data?.session_price ?? 'g'}`} action={saveStaffPrice} className="inline-f" submit={t('Save price', 'حفظ السعر')}>
+                    {chat && <ActForm key={`price-${who.id}-${own?.data?.session_price ?? 'g'}`} action={saveStaffPrice} className="inline-f" submit={t('Save price', 'حفظ السعر')}>
                       <input type="hidden" name="staff_id" value={who.id} />
-                      <label className="f" style={{ margin: 0 }}>{t('Own price for this member (EGP)', 'سعر خاص لهذا العضو (جنيه)')}<input name="session_price" inputMode="decimal" defaultValue={own?.data?.session_price ?? ''} placeholder={`${t('Empty = general', 'فارغ = العام')} (${rules?.session_price ?? 10})`} />
-                        <span className="small mut">{t('Leave it empty to use the general price.', 'اتركه فارغًا ليُطبَّق السعر العام.')}</span></label>
-                    </ActForm>
+                      <label className="f" style={{ margin: 0 }}>{t('Session price for this assistant (EGP)', 'سعر جلسة خاص بهذا المساعد (جنيه)')}<input name="session_price" inputMode="decimal" defaultValue={own?.data?.session_price ?? ''} placeholder={`${t('Empty = general', 'فارغ = العام')} (${rules?.session_price ?? 10})`} />
+                        <span className="small mut">{t('Leave it empty to use the general price. The assistant does not see prices before closing a session.', 'اتركه فارغًا ليُطبَّق السعر العام. لا يرى المساعد الأسعار قبل إنهاء الجلسة.')}</span></label>
+                    </ActForm>}
                     {Number(e.balance ?? 0) > 0 ? <ActForm key={`pay-${who.id}-${e.balance}`} action={payOut} submit={t('Record the payout', 'تسجيل الصرف')} btn="btn sm dark"
                       confirm={t(`Record this payout to ${who.full_name || ''}?`, `تسجيل صرف هذا المبلغ إلى ${who.full_name || ''}؟`)}>
                       <input type="hidden" name="staff_id" value={who.id} />
@@ -164,17 +187,19 @@ export default async function Pay({ searchParams }) {
                 </form>
                 <table className="calc">
                   <tbody>
+                    {chat && <>
                     <tr><td>{t('Sessions finished', 'الجلسات المنتهية')}</td><td>{e.sessions ?? 0}</td><td>+ {fmtEGP(e.sessions_total ?? 0, lang)}</td></tr>
                     <tr><td>{t('Late replies', 'الردود المتأخرة')}</td><td>{e.late ?? 0}</td><td>− {fmtEGP(e.late_total ?? 0, lang)}</td></tr>
                     <tr><td>{t('Closed without a reply', 'أُنهيت بلا رد')}</td><td>{e.noreply ?? 0}</td><td>− {fmtEGP(e.noreply_total ?? 0, lang)}</td></tr>
+                    </>}
                     <tr><td>{t('Bonuses and tasks', 'المكافآت والمهام')}</td><td></td><td>+ {fmtEGP(e.bonuses ?? 0, lang)}</td></tr>
                     <tr><td>{t('Other deductions', 'خصومات أخرى')}</td><td></td><td>− {fmtEGP(e.deductions ?? 0, lang)}</td></tr>
                     <tr className="tot"><td>{t('Earned in this period', 'المكتسب في هذه الفترة')}</td><td></td><td>{fmtEGP(e.net ?? 0, lang)}</td></tr>
                   </tbody>
                 </table>
-                <p className="small mut" style={{ marginBottom: 0 }}>
+                {chat && <p className="small mut" style={{ marginBottom: 0 }}>
                   {t('Time active on the site:', 'مدة النشاط على الموقع:')}{' '}<b>{mins(e.minutes, lang === 'ar')}</b>{' '}{t('· Questions answered:', '· الأسئلة التي تم الرد عليها:')}{' '}<b>{e.answered ?? 0}</b>{' '}{t('· Average reply time:', '· متوسط وقت الرد:')}{' '}<b>{secs(e.avg_response_sec, lang === 'ar')}</b>{' '}{t('· Late replies:', '· الردود المتأخرة:')}{' '}<b>{e.late_replies ?? 0}</b>
-                </p>
+                </p>}
                 <p className="small" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 0 }}>
                   <Link href={q({ from: today, to: today })}>{t('Today', 'اليوم')}</Link>
                   <Link href={q({ from: new Date(Date.now() - 6 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), to: today })}>{t('Last 7 days', 'آخر 7 أيام')}</Link>
