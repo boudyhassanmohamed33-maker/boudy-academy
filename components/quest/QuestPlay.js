@@ -6,7 +6,7 @@ import { Confetti } from '@/components/RequestButton';
 import { makeLevel, newState, step, levelSpec, passDoor, THEME_LABEL, powerOn, powerLeft } from '@/lib/quest/engine';
 import { drawFrame, follow } from '@/lib/quest/draw';
 import * as snd from '@/lib/quest/sound';
-import { questBegin, questDoor, questAnswer, questClear, questLose, questLeave } from '@/app/actions/quest';
+import { questBegin, questDoor, questAnswer, questClear, questLose, questLeave, questPracticeBegin, questPracticeDoor, questPracticeAnswer } from '@/app/actions/quest';
 
 // game questions: copying, cutting, the long-press menu and dragging are blocked (the answer buttons still work)
 const stopCopy = (ev) => ev.preventDefault();
@@ -20,9 +20,16 @@ const SOUND = { jump: 'jump', bounce: 'bounce', star: 'star', crack: 'crack', hu
 // preview: { made, start } for the team's "Try it" (nothing is saved, doors show a sample).
 // level0: the level the student goes on from (a loss sends them back to the start of the same level).
 // trial: the free run of a student with no course (no questions, not ranked): a few lives, no level limit, until he leaves.
-// pitch: the academy's lines shown at the doors of the free game, one per door. onTrialEnd: called when the free game ends.
-export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1, trial = false, preview = null, pitch = [], onTrialEnd = null }) {
+// pitch: the academy facts shown in the free game (at each door and after each level), a different one each time.
+// onTrialEnd: called when the free game ends.
+// guest: { lives } for a visitor who is not signed in: the same free game, played only in the browser (nothing is sent).
+// practice: the admin team tries the real game (real levels, doors and questions) and nothing is saved anywhere.
+// joinHref: where "Join the draw" goes (the paid entry). coursesHref: where "Browse courses" goes.
+export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1, trial = false, preview = null, pitch = [], onTrialEnd = null,
+  guest = null, practice = false, joinHref = '#join', coursesHref = null }) {
   const t = useT();
+  const free = (trial || !!guest) && !preview;
+  const local = !!preview || !!guest;
   const [phase, setPhase] = useState('intro');   // intro | loading | play | paused | door | level | over
   const [pw, setPw] = useState(null);   // the power on now: { kind, left } (seconds)
   const pwRef = useRef('');
@@ -42,6 +49,8 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
   const [muted, setMutedS] = useState(false);
   const [lives, setLives] = useState(0);
   const doorN = useRef(0);
+  const factAt = useRef(-1);
+  const lvlScore = useRef(0);
   const wrapRef = useRef(null); const canvasRef = useRef(null); const imgRef = useRef(null);
   const game = useRef(null); const size = useRef({ dpr: 1, scale: 1, view: { w: 520, h: 400 }, cssW: 520, cssH: 400 });
   const keys = useRef({ left: false, right: false, jump: false, dash: false, slide: false, hit: false });
@@ -50,6 +59,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
   useEffect(() => {
     setMutedS(snd.isMuted());
     const img = new Image(); img.src = '/boudy-avatar.png'; imgRef.current = img;
+    factAt.current = Math.floor(Math.random() * 1000);
     return () => { snd.stopMusic(); clearTimeout(timer.current); };
   }, []);
 
@@ -83,6 +93,13 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     drawFrame(ctx, g.st, g.cam, s.view, imgRef.current);
   }
 
+  // the next academy fact: a different one each time, round the list from a random place
+  function nextFact() {
+    if (!pitch.length) return null;
+    if (factAt.current < 0) factAt.current = 0;
+    return pitch[(factAt.current + doorN.current++) % pitch.length];
+  }
+
   function load(n) {
     const spec = levelSpec(world, n, made.current);
     const L = makeLevel(spec.seed, spec.theme, spec.difficulty, spec.length);
@@ -101,6 +118,16 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     keys.current = { left: false, right: false, jump: false, dash: false, slide: false, hit: false };
     setPhase('loading');
     if (preview) { made.current = preview.made || []; load(Math.max(1, preview.start || 1)); setPhase('play'); return; }
+    if (guest) { made.current = []; setLives(Math.max(1, Number(guest.lives) || 3)); load(1); setPhase('play'); return; }
+    if (practice) {
+      const p = await questPracticeBegin(world);
+      if (p.error) { setErr(p.error); setPhase('intro'); return; }
+      made.current = Array.isArray(p.data.levels) ? p.data.levels : [];
+      lvlScore.current = 0;
+      load(Math.max(1, from || 1));
+      setPhase('play');
+      return;
+    }
     const r = await questBegin(world);
     if (r.error) { setErr(r.error); setPhase(r.used ? 'used' : 'intro'); return; }
     made.current = Array.isArray(r.data.levels) ? r.data.levels : [];
@@ -153,11 +180,12 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     keys.current = { left: false, right: false, jump: false, dash: false, slide: false, hit: false };
     setPhase('door');
     if (preview) { setDoor({ sample: true }); return; }
+    if (guest) { snd.sfx.door(); setDoor({ trial: true, line: nextFact() }); return; }
     setDoor({ loading: true });
-    const r = await questDoor(world);
+    const r = practice ? await questPracticeDoor(world, levelRef.current) : await questDoor(world);
     if (r.error) { endRun('error', { msg: r.error }); return; }
     if (r.data.lost) { if (r.data.score !== undefined) setScore(Number(r.data.score) || 0); endRun('late', { back: r.data.level }, true); return; }
-    if (r.data.trial) { snd.sfx.door(); setDoor({ trial: true, line: pitch.length ? pitch[doorN.current++ % pitch.length] : null }); return; }
+    if (r.data.trial) { snd.sfx.door(); setDoor({ trial: true, line: nextFact() }); return; }
     if (!r.data.question) { passDoor(game.current.st); setDoor(null); setPhase('play'); return; }
     const secs = Math.max(1, Number(r.data.seconds) || 30);
     setDoor({ q: r.data.question, secs, until: Date.now() + secs * 1000 });
@@ -179,9 +207,19 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     if (busy || !door?.q || door.result) return;
     snd.unlock();
     setBusy(true);
-    const r = await questAnswer(world, door.q.id, pick);
+    const r = practice ? await questPracticeAnswer(world, door.q.id, pick) : await questAnswer(world, door.q.id, pick);
     setBusy(false);
     if (r.error) { endRun('error', { msg: r.error }); return; }
+    if (r.data.ok && practice) {
+      // the practice score is worked out here the same way as the real one, and saved nowhere
+      snd.sfx.right();
+      const secsLeft = Math.max(0, (door.until - Date.now()) / 1000);
+      const pts = 10 + Math.round(5 * Math.min(1, secsLeft / Math.max(1, door.secs))) + Math.min(Math.max(levelRef.current - 1, 0), 10);
+      const v = score + pts;
+      setScore(v); setBestScore((b) => Math.max(b, v));
+      setDoor({ ...door, picked: pick, result: { ok: true, explain: r.data.explain || null, pts, fun: 0 } });
+      return;
+    }
     if (r.data.ok) {
       snd.sfx.right();
       const pts = Number(r.data.points) || 0; const fun = Number(r.data.fun) || 0;
@@ -192,7 +230,8 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
       return;
     }
     snd.sfx.wrong();
-    if (r.data.score !== undefined) setScore(Number(r.data.score) || 0);
+    if (practice) setScore(lvlScore.current);
+    else if (r.data.score !== undefined) setScore(Number(r.data.score) || 0);
     endRun(r.data.late || pick === null ? 'late' : 'wrong', { q: door.q, picked: pick, answer: r.data.answer, explain: r.data.explain, back: r.data.level }, true);
   }
 
@@ -207,16 +246,18 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     snd.sfx.win();
     const n = levelRef.current;
     setPhase('level');
-    if (!preview) {
+    if (practice) { lvlScore.current = score; setBest((b) => Math.max(b, n)); }
+    if (!local && !practice) {
       const r = await questClear(world, n);
       if (r.error) { endRun('error', { msg: r.error }); return; }
       if (r.data.trial_done) { endRun('trialdone', {}, true); onTrialEnd?.(); return; }
       setBest((b) => Math.max(b, Number(r.data.best) || 0));
       if (r.data.score !== undefined) setScore(Number(r.data.score) || 0);
     }
-    setDone({ n });
+    setDone({ n, line: free ? nextFact() : null });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => next(n + 1), 2400);
+    // the free game waits on the level screen (it carries the invitation to the draw); the real game goes on by itself
+    if (!free) timer.current = setTimeout(() => next(n + 1), 2400);
   }
   function next(n) {
     clearTimeout(timer.current);
@@ -236,6 +277,15 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     setOver({ why, n, ...extra });
     setFrom(trial || why === 'trialdone' ? 1 : Math.max(1, Number(extra.back) || n));
     setPhase('over');
+    if (practice) { setScore(lvlScore.current); return; }
+    if (guest) {
+      // the visitor's free game: the lives are counted here, in the browser
+      if (why === 'error') return;
+      const v = Math.max(0, lives - 1);
+      setLives(v);
+      if (v > 0) setOver((o) => ({ ...o, life: true, lives: v }));
+      return;
+    }
     if (!preview && !told && why !== 'error') {
       const r = await questLose(world);
       if (trial) {
@@ -264,7 +314,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     snd.stopMusic();
     setDoor(null);
     setPhase('left');
-    await questLeave(world);
+    if (!guest) await questLeave(world);
     onTrialEnd?.();
   }
 
@@ -290,10 +340,12 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
     error: t('The game stopped.', 'توقفت اللعبة.'),
     trialdone: t('Your free game is over!', 'انتهت محاولتك المجانية!'),
   }[over.why];
-  const freeEnd = trial && !preview;
+  const freeEnd = free;
   const promo = (
-    <p className="qtip small">{t('Contest players answer a question at each door, earn 🔥 streaks for every right answer, climb the ranking and enter the prize draw. Join the contest to play with questions.', 'المشتركون في المسابقة يجيبون عن سؤال عند كل باب، ويكسبون 🔥 استريكات عن كل إجابة صحيحة، ويصعدون في الترتيب، ويدخلون السحب على الجوائز. اشترك في المسابقة لتلعب بالأسئلة.')}</p>
+    <p className="qtip small">{t('Draw players answer a question at each door, earn 🔥 streaks for every right answer, climb the ranking and enter the prize draw.', 'المشتركون في السحب يجيبون عن سؤال عند كل باب، ويكسبون 🔥 استريكات عن كل إجابة صحيحة، ويصعدون في الترتيب، ويدخلون السحب على الجوائز.')}</p>
   );
+  const joinBtn = <a className="btn" href={joinHref}>🎟️ {t('Join the draw', 'اشترك في السحب')}</a>;
+  const coursesLink = coursesHref ? <a className="small qcourses" href={coursesHref}>{t('Browse courses ›', 'تصفّح الكورسات ›')}</a> : null;
 
   return (
     <div className="quest" dir="ltr">
@@ -302,8 +354,10 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
         <span className="qtheme" title={t(th[1], th[2])}>{th[0]} <span className="qhide">{t(th[1], th[2])}</span></span>
         {freeEnd && <span className="qtrial">{t('Free game', 'محاولة مجانية')}{lives > 0 && ['play', 'door', 'paused'].includes(phase) ? <> · {'❤️'.repeat(Math.min(lives, 10))}</> : null}</span>}
         {freeEnd && ['play', 'door', 'paused'].includes(phase) && <button type="button" className="qleave" onClick={leave}>{t('Leave', 'خروج')}</button>}
-        {!preview && !trial && <span className="qscore" title={t('Your score', 'نتيجتك')}>🎯 {score}</span>}
-        {!preview && !trial && <span title={t('Your best score', 'أعلى نتيجة لك')}>🏆 {bestScore}</span>}
+        {practice && <span className="qtrial">{t('Practice', 'تجربة')}</span>}
+        {!preview && !free && <span className="qscore" title={practice ? t('Practice score (not saved)', 'نتيجة التجربة (لا تُحفظ)') : t('Your score', 'نتيجتك')}>🎯 {score}</span>}
+        {!preview && !free && !practice && <span title={t('Your best score', 'أعلى نتيجة لك')}>🏆 {bestScore}</span>}
+        {freeEnd && <a className="qjoinhud" href={joinHref}>🎟️ {t('Join the draw', 'اشترك في السحب')}</a>}
         {pw && phase === 'play' && POWERS[pw.kind] && (
           <span className={`qpw on ${pw.kind}`} title={POWERS[pw.kind][1]}>{POWERS[pw.kind][0]} <span className="qhide">{POWERS[pw.kind][1]}</span> <b>{pw.kind === 'clone' ? `${pw.left}s · ${3 - pw.used}×` : `${pw.left}s`}</b></span>
         )}
@@ -318,8 +372,9 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
             <h3>{t('BoUdy Quest', 'تحدّي BoUdy')}</h3>
             <ul className="qhow">
               <li>{t('Jump from platform to platform up to the flag. Each level is longer and harder, with no end.', 'اقفز من منصة إلى منصة حتى العلم. كل مستوى أطول وأصعب من الذي قبله، بلا نهاية.')}</li>
+              {practice && <li>{t('Practice for the admin team: the real levels, doors and questions. Nothing is saved: no score, streaks, ranking or draw.', 'تجربة للتيم الإداري: نفس المستويات والأبواب والأسئلة الحقيقية. لا يُحفظ شيء: لا نتيجة ولا استريكات ولا ترتيب ولا سحب.')}</li>}
               {freeEnd
-                ? <li>{t('This is your free game, without questions and with no level limit. Play as long as you like; at each door you learn more about the academy.', 'هذه محاولتك المجانية، بدون أسئلة وبلا حد للمستويات. العب كما تحب، وعند كل باب تتعرف أكثر على الأكاديمية.')}</li>
+                ? <li>{t('This is the free game, without questions and with no level limit. Play as long as you like; at each door you learn more about the academy. It does not earn streaks or enter the draw.', 'هذه هي اللعبة المجانية، بدون أسئلة وبلا حد للمستويات. العب كما تحب، وعند كل باب تتعرف أكثر على الأكاديمية. لا تكسب فيها استريكات ولا تدخل السحب.')}</li>
                 : <li>{t('At each question door the game stops: answer before the time runs out. Your score comes from right answers, and fast answers get more.', 'عند كل باب أسئلة تتوقف اللعبة: أجب قبل انتهاء الوقت. نتيجتك من الإجابات الصحيحة، والإجابة الأسرع تأخذ نقاطًا أكثر.')}</li>}
               <li>{freeEnd
                 ? t('You have a few lives: a fall, fire or a monster takes one and starts the same level again. The free game ends when the lives run out or you press Leave.', 'معك عدة أرواح: السقوط أو النار أو الوحوش تأخذ روحًا وتعيد نفس المستوى. تنتهي المحاولة المجانية عند نفاد الأرواح أو عند الضغط على «خروج».')
@@ -331,15 +386,16 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
             </div>
             <p className="small qkeys">{t('Keys: ← → to move, Space to jump, Shift to dash, ↓ to slide, J to punch. Phone: the buttons under the game. The punch beats every monster, even horned ones; the slide goes under bats and kicks small monsters.', 'الأزرار: ← → للحركة، المسافة للقفز، Shift للاندفاع، ↓ للانزلاق، J للكمة. على الهاتف: الأزرار أسفل اللعبة. اللكمة تهزم أي وحش حتى صاحب القرون، والانزلاق يمر تحت الخفافيش ويركل الوحوش الصغيرة.')}</p>
             {err && <p className="err">{err}</p>}
-            <button type="button" className="btn" onClick={start} disabled={phase === 'loading'}>{phase === 'loading' ? t('Starting…', 'جارٍ البدء…') : preview ? t('Try it', 'جرّب') : freeEnd ? t('Play for free', 'العب مجانًا') : from > 1 ? t(`Go on from level ${from}`, `أكمل من المستوى ${from}`) : t('Start from level 1', 'ابدأ من المستوى 1')}</button>
+            <button type="button" className="btn" onClick={start} disabled={phase === 'loading'}>{phase === 'loading' ? t('Starting…', 'جارٍ البدء…') : preview || practice ? t('Try it', 'جرّب') : freeEnd ? t('Play for free', 'العب مجانًا') : from > 1 ? t(`Go on from level ${from}`, `أكمل من المستوى ${from}`) : t('Start from level 1', 'ابدأ من المستوى 1')}</button>
           </div>
         )}
 
         {phase === 'used' && (
           <div className="qover" dir="auto">
-            <h3>{t('Your free game is used', 'استخدمت محاولتك المجانية')}</h3>
+            <h3>{t('Your free games are used', 'استخدمت محاولاتك المجانية')}</h3>
             {promo}
-            <a className="btn" href="#join">🎟️ {t('Join the contest', 'اشترك في المسابقة')}</a>
+            {joinBtn}
+            {coursesLink}
             {err && <p className="small">{err}</p>}
           </div>
         )}
@@ -349,7 +405,8 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
             <h3>{t('Thanks for playing!', 'شكرًا على اللعب!')}</h3>
             <p>{t(`You reached level ${level}.`, `وصلت إلى المستوى ${level}.`)}</p>
             {promo}
-            <a className="btn" href="#join">🎟️ {t('Join the contest', 'اشترك في المسابقة')}</a>
+            <div className="qacts">{joinBtn}<button type="button" className="btn ghost" onClick={() => { setPhase('intro'); setErr(''); }}>{t('Play again', 'العب مرة أخرى')}</button></div>
+            {coursesLink}
           </div>
         )}
 
@@ -368,7 +425,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
                 <h3>🚪 {t('Question door', 'باب الأسئلة')}</h3>
                 {door.line ? <p className="qpitch">{door.line}</p> : null}
                 <p className="small">{t('Here, students in a course answer a question from their course before the time runs out. Each right answer adds to their score and gives 🔥 streaks, a place in the ranking and the prize draw.', 'هنا يجيب طلاب الكورسات عن سؤال من كورسهم قبل انتهاء الوقت. كل إجابة صحيحة تزيد نتيجتهم وتعطيهم 🔥 استريكات ومكانًا في الترتيب والسحب على الجوائز.')}</p>
-                <button type="button" className="btn" onClick={goOn} autoFocus>{t('Continue the free game', 'أكمل المحاولة المجانية')}</button>
+                <button type="button" className="btn" onClick={goOn} autoFocus>{t('Continue the free game', 'أكمل اللعبة المجانية')}</button>
               </>
             )}
             {door.sample && (
@@ -411,8 +468,16 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
           <div className="qover qwin" dir="auto">
             <Confetti />
             <h3>{t(`Level ${done?.n ?? level} done!`, `أنهيت المستوى ${done?.n ?? level}!`)}</h3>
-            {!preview && <p className="qpts">{t(`Score so far: ${score}`, `نتيجتك حتى الآن: ${score}`)}</p>}
-            {done && <button type="button" className="btn" onClick={() => next(done.n + 1)}>{t('Next level', 'المستوى التالي')}</button>}
+            {!preview && !free && <p className="qpts">{practice ? t(`Practice score: ${score}`, `نتيجة التجربة: ${score}`) : t(`Score so far: ${score}`, `نتيجتك حتى الآن: ${score}`)}</p>}
+            {free && done?.line ? <p className="qpitch">{done.line}</p> : null}
+            {free && (
+              <a className="qcallout" href={joinHref}>
+                <span className="qarrow" aria-hidden="true">➜</span>
+                <span>{t('Want to join the draw for the biggest prizes? Press here', 'عايز تنضم معانا للسحب على أكبر الجوائز؟ اضغط هنا')}</span>
+              </a>
+            )}
+            {done && <button type="button" className={free ? 'btn ghost' : 'btn'} onClick={() => next(done.n + 1)}>{t('Next level', 'المستوى التالي')}</button>}
+            {free && coursesLink}
           </div>
         )}
 
@@ -438,14 +503,15 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
               </>
             ) : freeEnd ? (
               <>
-                <p>{t(`You reached level ${over.n}. Your free game is over.`, `وصلت إلى المستوى ${over.n}. انتهت محاولتك المجانية.`)}</p>
+                <p>{t(`You reached level ${over.n}. This free game is over.`, `وصلت إلى المستوى ${over.n}. انتهت هذه اللعبة المجانية.`)}</p>
                 {promo}
-                <a className="btn" href="#join">🎟️ {t('Join the contest', 'اشترك في المسابقة')}</a>
+                <div className="qacts">{joinBtn}<button type="button" className="btn ghost" onClick={() => { setOver(null); setPhase('intro'); }}>{t('Play again', 'العب مرة أخرى')}</button></div>
+                {coursesLink}
               </>
             ) : (
               <>
-                {!preview && <p className="qpts">{t(`Your score: ${score}`, `نتيجتك: ${score}`)}</p>}
-                <p>{t(`You were on level ${over.n}.`, `كنت في المستوى ${over.n}.`)}{!preview && <> {t(`Your best score: ${bestScore} (best level ${best}).`, `أعلى نتيجة لك: ${bestScore} (أعلى مستوى ${best}).`)}</>}{won > 0 && <> {t(`🔥 Streaks this run: ${won}.`, `🔥 استريكات هذه المحاولة: ${won}.`)}</>}</p>
+                {!preview && <p className="qpts">{practice ? t(`Practice score: ${score}`, `نتيجة التجربة: ${score}`) : t(`Your score: ${score}`, `نتيجتك: ${score}`)}</p>}
+                <p>{t(`You were on level ${over.n}.`, `كنت في المستوى ${over.n}.`)}{!preview && !practice && <> {t(`Your best score: ${bestScore} (best level ${best}).`, `أعلى نتيجة لك: ${bestScore} (أعلى مستوى ${best}).`)}</>}{won > 0 && <> {t(`🔥 Streaks this run: ${won}.`, `🔥 استريكات هذه المحاولة: ${won}.`)}</>}</p>
                 <button type="button" className="btn" onClick={start}>{preview ? t('Try again', 'جرّب مرة أخرى') : t(`Try level ${from} again`, `أعد المستوى ${from}`)}</button>
               </>
             )}

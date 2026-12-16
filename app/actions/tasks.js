@@ -11,12 +11,13 @@ import { getT } from '@/lib/lang';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 
-// who may give tasks: the admin (to anyone, with money), or a teacher (only to the science assistants of his own courses, without money)
+// who may give tasks: the admin (to anyone, with money); a teacher (only to the scientific team of their own courses, without money);
+// the admin team (to the scientific team and the admin team, without money; the admin is told each time)
 async function taskGiver() {
   const me = await getMe();
   const role = me.profile?.role;
-  if (!me.user || !me.profile || me.profile.blocked || !['admin', 'teacher'].includes(role)) notFound();
-  return { ...me, admin: role === 'admin' };
+  if (!me.user || !me.profile || me.profile.blocked || !['admin', 'teacher', 'manager'].includes(role)) notFound();
+  return { ...me, admin: role === 'admin', mgr: role === 'manager' };
 }
 
 const refresh = () => { revalidatePath('/staff/work'); revalidatePath('/staff/tasks'); revalidatePath('/staff/pay'); };
@@ -24,7 +25,7 @@ const refresh = () => { revalidatePath('/staff/work'); revalidatePath('/staff/ta
 // The admin gives one team member a task: what to do, how to hand it in, from when / until when.
 // Its amount is set later, after the task is done (task_set_amount), and only then added to the person's dues.
 export async function createTask(_p, fd) {
-  const { sb, user, admin } = await taskGiver();
+  const { sb, user, profile, admin, mgr } = await taskGiver();
   const { t } = await getT();
   const assignee = str(fd, 'assignee', 60);
   const title = str(fd, 'title', 160);
@@ -40,16 +41,20 @@ export async function createTask(_p, fd) {
   if (title.length < 2) return { error: t('Write the task title.', 'اكتب عنوان المهمة.') };
   if (!starts || (dueTxt && !due)) return { error: t('Check the dates.', 'راجع التواريخ.') };
   if (due && new Date(due) <= new Date(starts)) return { error: t('The end must be after the start.', 'يجب أن يكون الموعد النهائي بعد البداية.') };
-  if (!admin) {
+  if (mgr) {
+    const { data: okM } = await sb.rpc('manager_can_target', { p_staff: assignee });
+    if (!okM) return { error: t('You can give tasks only to the scientific team and the admin team, not to yourself.', 'يمكنك إسناد المهام للتيم العلمي والتيم الإداري فقط، وليس لنفسك.') };
+    if (grant) return { error: t('Not allowed.', 'غير مسموح.') };
+  } else if (!admin) {
     const { data: okP } = await sb.rpc('teacher_can_task', { p_assignee: assignee });
-    if (!okP) return { error: t('You can give tasks only to the science assistants of your own courses.', 'يمكنك إسناد المهام لمساعدي المواد الخاصة بك فقط.') };
+    if (!okP) return { error: t('You can give tasks only to the scientific team of your own courses.', 'يمكنك إسناد المهام للتيم العلمي في موادك فقط.') };
     if (grant) return { error: t('Not allowed.', 'غير مسموح.') };
   }
   const { data: who } = admin ? await sb.from('profiles').select('id, role, full_name, blocked, removed_at').eq('id', assignee).maybeSingle() : { data: { role: 'assistant' } };
   if (!who || who.blocked || who.removed_at || !['teacher', 'assistant', 'manager', 'admin'].includes(who.role)) {
     return { error: t('This person is not an active team member.', 'هذا الشخص ليس عضوًا نشطًا في الفريق.') };
   }
-  if (grant && who.role !== 'manager') return { error: t('Following sign-ups can be given to an admin assistant only.', 'متابعة التسجيلات تُسند لمساعد إداري فقط.') };
+  if (grant && who.role !== 'manager') return { error: t('Following sign-ups can be given to the admin team only.', 'متابعة التسجيلات تُسند لعضو في التيم الإداري فقط.') };
   if (grant && !due) return { error: t('Set an end date for following sign-ups.', 'حدد موعد انتهاء لمتابعة التسجيلات.') };
   let lesson_id = null, lesson_field = null;
   if (lesson) {
@@ -58,7 +63,8 @@ export async function createTask(_p, fd) {
     if (!l) return { error: t('Unknown lecture.', 'محاضرة غير معروفة.') };
     lesson_id = l.id;
     // a link task on a lecture saves the link on that lecture when the person presses Done
-    lesson_field = proof === 'link' ? field : null;
+    // (an admin-team task only points at the lecture; it never changes it)
+    lesson_field = proof === 'link' && !mgr ? field : null;
   }
   const { data, error } = await sb.from('staff_tasks').insert({
     assignee, title, details: details || null, proof: grant ? 'none' : proof, lesson_id, lesson_field, grant_kind: grant,
@@ -66,6 +72,16 @@ export async function createTask(_p, fd) {
   }).select('id').single();
   if (error) return { error: t('Could not save the task: ', 'تعذر حفظ المهمة: ') + error.message };
   after(() => pushTo([assignee], { title: 'مهمة جديدة · New task', body: title.slice(0, 140), url: '/staff/tasks', tag: `task-${data.id}` }));
+  // a task from the admin team: the admin gets a notification on the phone too (the home page alert is written by the database)
+  if (mgr) after(async () => {
+    const ad = supabaseAdmin();
+    const [{ data: boss }, { data: to }] = await Promise.all([
+      ad.from('profiles').select('id').eq('role', 'admin').eq('blocked', false).limit(5),
+      ad.from('profiles').select('full_name, email').eq('id', assignee).maybeSingle(),
+    ]);
+    const by = profile.full_name || profile.email || '';
+    await pushTo((boss || []).map((b) => b.id), { title: 'مهمة من التيم الإداري · Admin team task', body: `${by} ← ${to?.full_name || to?.email || ''}: ${title}`.slice(0, 160), url: `/staff/work?who=${assignee}`, tag: `mtask-${data.id}` });
+  });
   refresh();
   return { ok: t('Task assigned.', 'تم إسناد المهمة.'), reset: true };
 }
@@ -77,6 +93,21 @@ export async function deleteTask(fd) {
   if (!UUID.test(id)) return;
   await sb.from('staff_tasks').delete().eq('id', id).in('status', ['open', 'returned']);
   refresh();
+}
+
+// the admin changes the title or the details of a task that is not finished yet (also one the admin team gave)
+export async function editTask(_p, fd) {
+  const { sb } = await requireAdmin();
+  const { t } = await getT();
+  const id = str(fd, 'id', 60);
+  const title = str(fd, 'title', 160);
+  const details = str(fd, 'details', 2000);
+  if (!UUID.test(id)) return { error: t('Unknown task.', 'مهمة غير معروفة.') };
+  if (title.length < 2) return { error: t('Write the task title.', 'اكتب عنوان المهمة.') };
+  const { data, error } = await sb.from('staff_tasks').update({ title, details: details || null }).eq('id', id).in('status', ['open', 'returned']).select('id');
+  if (error || !data?.length) return { error: t('Could not save.', 'تعذر الحفظ.') };
+  refresh();
+  return { ok: t('Saved.', 'تم الحفظ.') };
 }
 
 // the admin moves the end date of a task that is not finished yet (e.g. one more week of following sign-ups)

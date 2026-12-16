@@ -71,7 +71,7 @@ export default async function GradeAttempt({ params }) {
           <FileThumbs files={r[q.id]?.files} urls={fUrls} t={t} />
         </div>
       ))}
-      {looker && <p className="small mut">{t('You can look at the answers; grading is done by the teacher or an assistant.', 'يمكنك الاطلاع على الإجابات، والتصحيح يقوم به المدرس أو المساعد.')}</p>}
+      {looker && <p className="small mut">{t('You can look at the answers; grading is done by the teacher or the scientific team.', 'يمكنك الاطلاع على الإجابات، والتصحيح يقوم به المدرس أو التيم العلمي.')}</p>}
       {a.status !== 'in_progress' && !looker && (
         <GradeForm attemptId={id} feedback={a.feedback || ''} graded={a.status === 'graded'}
           essays={essays.map((q) => ({ id: q.id, n: (qs || []).indexOf(q) + 1, body: q.body, img: q.image_path ? qUrls[q.image_path] || '' : '', max: Number(q.points), answer: r[q.id]?.answer || '', points: r[q.id]?.points ?? '', fb: r[q.id]?.feedback || '',

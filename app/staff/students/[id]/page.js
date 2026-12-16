@@ -28,6 +28,8 @@ export default async function StudentDetail({ params }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const boss = profile.role === 'admin' || profile.role === 'manager';
+  // fees and promo codes are money: the admin only, never the admin team
+  const money = profile.role === 'admin';
   const { data: st } = await sb.from('profiles')
     .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, max_devices, lang, created_at, late_hold, universities(name, short, kind)')
     .eq('id', id).eq('role', 'student').maybeSingle();
@@ -37,15 +39,15 @@ export default async function StudentDetail({ params }) {
     sb.from('access_overrides').select('subject_id, lesson_id, state').eq('student_id', id),
     sb.from('subjects').select('id, name').order('name'),
     boss ? sb.from('student_devices').select('id, label, first_seen, last_seen, revoked').eq('student_id', id).order('last_seen', { ascending: false }) : { data: [] },
-    boss ? sb.from('student_course_payments').select('subject_id, total, paid, status, note, updated_at').eq('student_id', id) : { data: [] },
+    money ? sb.from('student_course_payments').select('subject_id, total, paid, status, note, updated_at').eq('student_id', id) : { data: [] },
     sb.from('lesson_views').select('lesson_id, opens, plays, last_at, lessons(title, subject_id)').eq('student_id', id).order('last_at', { ascending: false }).limit(60),
     sb.from('exam_attempts').select('id, status, total, auto_score, max_score, submitted_at, late, exams(title, subjects(name))').eq('student_id', id).order('submitted_at', { ascending: false, nullsFirst: true }).limit(60),
     sb.from('chats').select('id, title, status, last_message_at, subject_id').eq('student_id', id).order('last_message_at', { ascending: false }).limit(60),
   ]);
   // lessons this student is late on (deadline passed, not watched to the end)
   const { data: late } = await sb.from('lesson_late').select('lesson_id, warned_at, held_at, mailed_at, lessons(title, subjects(name))').eq('student_id', id).is('cleared_at', null).order('warned_at', { ascending: false }).limit(20);
-  // promo codes shown to this student (the admin and the admin team see them)
-  const { data: promos } = boss ? await sb.from('promo_offers').select('offered_at, redeemed_at, promo_codes(code, discount_kind, discount, active, expires_at, subjects(name))').eq('student_id', id).order('offered_at', { ascending: false }).limit(20) : { data: [] };
+  // promo codes shown to this student (the admin only)
+  const { data: promos } = money ? await sb.from('promo_offers').select('offered_at, redeemed_at, promo_codes(code, discount_kind, discount, active, expires_at, subjects(name))').eq('student_id', id).order('offered_at', { ascending: false }).limit(20) : { data: [] };
   let lastSignIn = null;
   if (profile.role === 'admin') {
     try { const { data } = await supabaseAdmin().auth.admin.getUserById(id); lastSignIn = data?.user?.last_sign_in_at || null; } catch {}
@@ -116,7 +118,7 @@ export default async function StudentDetail({ params }) {
                 <input name="parent_email" type="email" maxLength={200} defaultValue={st.parent_email || ''} dir="ltr" placeholder="parent@example.com" /></label>
               <p className="small mut" style={{ margin: 0 }}>{st.parent_email && st.parent_optout
                 ? t('The parent stopped these e-mails from the link in an e-mail. Saving again turns them back on, so only do it if the parent asked.', 'أوقف ولي الأمر هذه الرسائل من الرابط في الرسالة. الحفظ مرة أخرى يعيد تشغيلها، فافعل ذلك فقط إذا طلب ولي الأمر.')
-                : t('Only you and the admin team can add it, after you confirm it with the parent. Leave it empty to remove it.', 'تضيفه أنت وفريق الإدارة فقط بعد التأكد منه مع ولي الأمر. اتركه فارغًا لحذفه.')}</p>
+                : t('Only you and the admin team can add it, after you confirm it with the parent. Leave it empty to remove it.', 'تضيفه أنت والتيم الإداري فقط بعد التأكد منه مع ولي الأمر. اتركه فارغًا لحذفه.')}</p>
             </ActForm>
           )}
           {profile.role === 'admin' && <PackageForm id={st.id} tracks={sortTracks(tracks)} faculties={(await activeFaculties()).map(({ key, name_en, name_ar }) => ({ key, name_en, name_ar }))} uni={st.university_id} faculty={st.faculty} year={st.study_year} />}
@@ -147,14 +149,14 @@ export default async function StudentDetail({ params }) {
       )}
 
       <div className="panel" style={{ marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>{t('Courses, access and fees', 'الكورسات والوصول والرسوم')}</h3>
+        <h3 style={{ marginTop: 0 }}>{money ? t('Courses, access and fees', 'الكورسات والوصول والرسوم') : t('Courses and access', 'الكورسات والوصول')}</h3>
         {!courseRows.length ? <p className="mut small">{t('No course has been opened for this student yet.', 'لم يُفتح أي كورس لهذا الطالب بعد.')}</p> : (
-          <table className="acct"><thead><tr><th>{t('Course', 'الكورس')}</th><th>{t('Access', 'الوصول')}</th>{boss && <th>{t('Fees', 'الرسوم')}</th>}</tr></thead><tbody>
+          <table className="acct"><thead><tr><th>{t('Course', 'الكورس')}</th><th>{t('Access', 'الوصول')}</th>{money && <th>{t('Fees', 'الرسوم')}</th>}</tr></thead><tbody>
             {courseRows.map(({ s, sOv, opened, fee }) => (
               <tr key={s.id}>
                 <td>{s.name}</td>
                 <td>{sOv === 'all' ? <span className="tag ok">{t('All lessons', 'كل الدروس')}</span> : sOv === 'open' ? <span className="tag ok">{t('Open', 'مفتوح')} · {opened} {t('lessons', 'درس')}</span> : sOv === 'locked' ? <span className="tag bad">{t('Locked', 'مغلق')}</span> : <span className="tag">{t('Locked', 'مغلق')}</span>}</td>
-                {boss && <td>{fee ? <>{t('Paid', 'مدفوع')}{' '}<b>{fmtEGP(fee.paid, lang)}</b> {t('of', 'من')} {fmtEGP(fee.total, lang)}{Number(fee.total) - Number(fee.paid) > 0 ? <> · <span className="tag or">{t('Remaining', 'المتبقي')} {fmtEGP(Number(fee.total) - Number(fee.paid), lang)}</span></> : <> · <span className="tag ok">{t('Paid in full', 'تم السداد بالكامل')}</span></>}{fee.note ? <div className="small mut">{fee.note}</div> : null}</> : <span className="mut">—</span>}</td>}
+                {money && <td>{fee ? <>{t('Paid', 'مدفوع')}{' '}<b>{fmtEGP(fee.paid, lang)}</b> {t('of', 'من')} {fmtEGP(fee.total, lang)}{Number(fee.total) - Number(fee.paid) > 0 ? <> · <span className="tag or">{t('Remaining', 'المتبقي')} {fmtEGP(Number(fee.total) - Number(fee.paid), lang)}</span></> : <> · <span className="tag ok">{t('Paid in full', 'تم السداد بالكامل')}</span></>}{fee.note ? <div className="small mut">{fee.note}</div> : null}</> : <span className="mut">—</span>}</td>}
               </tr>
             ))}
           </tbody></table>

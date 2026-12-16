@@ -7,7 +7,8 @@ import { findText, matchFind } from '@/lib/find';
 
 // The admin's "New task" form: who, what, how it is handed in and from / until when.
 // The amount is set later, when the admin accepts the finished task.
-export default function WorkForm({ team, courses, who = '' }) {
+export default function WorkForm({ team, courses, who = '', mode = 'admin' }) {
+  const mgr = mode === 'manager';
   const t = useT();
   const [st, act, pending] = useActionState(createTask, null);
   const ref = useRef(null);
@@ -25,7 +26,8 @@ export default function WorkForm({ team, courses, who = '' }) {
   const lessons = courses.find((c) => c.id === course)?.lessons || [];
   // a saved task clears the form for the next one
   useEffect(() => { if (st?.reset) { ref.current?.reset(); setCourse(''); } }, [st]);
-  const groups = [['assistant', t('Science assistants', 'المساعدون العلميون')], ['manager', t('Admin assistants', 'المساعدون الإداريون')], ['teacher', t('Teachers', 'المدرسون')], ['admin', t('Admins', 'المديرون')]];
+  const groups = [['assistant', t('Scientific team', 'التيم العلمي')], ['manager', t('Admin team', 'التيم الإداري')], ['teacher', t('Teachers', 'المدرسون')], ['admin', t('Admins', 'المديرون')]];
+  const admin = mode === 'admin';
   return (
     <form ref={ref} action={act} className="panel workform">
       <h3 style={{ margin: 0 }}>{t('New task', 'مهمة جديدة')}</h3>
@@ -46,14 +48,14 @@ export default function WorkForm({ team, courses, who = '' }) {
         <textarea name="details" rows={2} maxLength={2000} placeholder={t('What exactly is needed', 'المطلوب بالتحديد')} /></label>
       <div className="f">{t('How it is handed in', 'طريقة التسليم')}
         <span className="seg">
-          {[['link', t('A link', 'رابط')], ['file', t('A file (PDF…)', 'ملف (PDF…)')], ['none', t('Just "Done"', 'زر «تم» فقط')], ...(role === 'manager' ? [['signups', t('Follow sign-ups', 'متابعة التسجيلات')]] : [])].map(([k, label]) => (
+          {[['link', t('A link', 'رابط')], ['file', t('A file (PDF…)', 'ملف (PDF…)')], ['none', t('Just "Done"', 'زر «تم» فقط')], ...(role === 'manager' && admin ? [['signups', t('Follow sign-ups', 'متابعة التسجيلات')]] : [])].map(([k, label]) => (
             <label key={k} className={kind === k ? 'on' : ''}><input type="radio" name="proof_pick" value={k} checked={kind === k} onChange={() => setKind(k)} />{label}</label>
           ))}
         </span>
       </div>
       <input type="hidden" name="proof" value={kind === 'signups' ? 'none' : kind} />
       {kind === 'signups' && <input type="hidden" name="grant_kind" value="signups" />}
-      {kind === 'signups' && <p className="small mut" style={{ margin: 0 }}>{t('Between the start and the end below, this admin assistant can accept or decline new students. After the end it stops by itself.', 'بين البداية والنهاية المحددتين، يستطيع هذا المساعد الإداري قبول الطلاب الجدد أو رفضهم، وبعد النهاية يتوقف ذلك تلقائيًا.')}</p>}
+      {kind === 'signups' && <p className="small mut" style={{ margin: 0 }}>{t('Between the start and the end below, this admin team member can accept or decline new students. After the end it stops by itself.', 'بين البداية والنهاية المحددتين، يستطيع عضو التيم الإداري هذا قبول الطلاب الجدد أو رفضهم، وبعد النهاية يتوقف ذلك تلقائيًا.')}</p>}
       {kind === 'link' && (
         <div className="row2">
           <label className="f">{t('Lecture (optional)', 'المحاضرة (اختياري)')}
@@ -70,7 +72,7 @@ export default function WorkForm({ team, courses, who = '' }) {
           )}
         </div>
       )}
-      {kind === 'link' && course && (
+      {kind === 'link' && course && !mgr && (
         <label className="f">{t('Where the link goes when it is done', 'أين يُحفظ الرابط عند الإنجاز')}
           <select name="lesson_field" defaultValue="video">
             <option value="video">{t('Solution video of this lecture', 'فيديو الحل لهذه المحاضرة')}</option>
@@ -83,7 +85,8 @@ export default function WorkForm({ team, courses, who = '' }) {
         <label className="f">{t('Starts (empty = now)', 'البداية (فارغ = الآن)')}<DateTimePick name="starts_at" /></label>
         <label className="f">{kind === 'signups' ? t('Ends', 'النهاية') : t('Due (optional)', 'الموعد النهائي (اختياري)')}<DateTimePick name="due_at" /></label>
       </div>
-      <p className="small mut" style={{ margin: 0 }}>{t('You set the amount after the task is done, when you accept it.', 'تحدد مبلغ المهمة بعد إنجازها، عند قبولها.')}</p>
+      {admin && <p className="small mut" style={{ margin: 0 }}>{t('You set the amount after the task is done, when you accept it.', 'تحدد مبلغ المهمة بعد إنجازها، عند قبولها.')}</p>}
+      {mgr && <p className="small mut" style={{ margin: 0 }}>{t('No money is attached. The admin is notified of this task. A lecture you pick is only a reference; nothing on it changes.', 'لا يرتبط بالمهمة أي مبلغ، ويصل المدير إشعار بها. المحاضرة التي تختارها للإشارة فقط ولا يتغير فيها شيء.')}</p>}
       {st?.error && <p className="err" role="alert" style={{ margin: 0 }}>{st.error}</p>}
       {st?.ok && <p className="okmsg" role="status" style={{ margin: 0 }}>{st.ok}</p>}
       <button className="btn" disabled={pending}>{pending ? t('Saving…', 'جارٍ الحفظ…') : t('Assign task', 'إسناد المهمة')}</button>

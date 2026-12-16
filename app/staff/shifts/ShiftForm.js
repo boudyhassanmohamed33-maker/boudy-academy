@@ -13,7 +13,7 @@ const PRESETS = [
   ['Clear', 'مسح', []],
 ];
 
-// The admin adds one block of hours to a science assistant: which days, from when to when.
+// The admin adds one block of hours to a scientific team member: which days, from when to when.
 // It shows how many hours that is per day and per week before saving.
 export default function ShiftForm({ staffId }) {
   const t = useT();

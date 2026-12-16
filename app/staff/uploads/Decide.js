@@ -14,7 +14,7 @@ export default function Decide({ id }) {
       <label className="f">{t('Bonus (EGP)', 'المكافأة (ج.م)')}
         <input name="amount" inputMode="decimal" placeholder="50" dir="ltr" maxLength={9} />
       </label>
-      <label className="f">{t('Note to the assistant (optional)', 'ملاحظة للمساعد (اختياري)')}
+      <label className="f">{t('Note to the team member (optional)', 'ملاحظة للعضو (اختياري)')}
         <input name="note" maxLength={300} placeholder={t('e.g. Clear and complete', 'مثلًا: شرح واضح وكامل')} />
       </label>
       {st?.error && <p className="err" style={{ margin: 0 }}>{st.error}</p>}

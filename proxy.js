@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
-import { mgrKeyOf, mgrOn } from './lib/mgr';
+import { mgrKeyOf, mgrOn, mgrNever } from './lib/mgr';
 
 const STUDENT_AREAS = ['/dashboard', '/universities', '/subjects', '/lesson', '/ask', '/account', '/pay', '/watch', '/read', '/exams', '/device'];
 const DEVICE_COOKIE = 'ba_dev';
@@ -70,6 +70,13 @@ async function handle(request) {
       return NextResponse.redirect(url);
     }
     // the admin assistant: a part the admin switched off is closed (the menu hides it too)
+    // money and the admin's own settings never open for the admin team
+    if (me?.role === 'manager' && mgrNever(path)) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/staff';
+      url.search = '?closed=2';
+      return NextResponse.redirect(url);
+    }
     const key = me?.role === 'manager' && (path.startsWith('/staff') || path.startsWith('/sales')) ? mgrKeyOf(path) : null;
     if (key) {
       const { data: mp } = await sb.from('manager_perms').select('perms').eq('staff_id', user.id).maybeSingle();

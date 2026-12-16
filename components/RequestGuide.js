@@ -32,7 +32,7 @@ const GUIDES = {
   quest: {
     title: ['Game entry without a subscription', 'دخول المسابقة بدون اشتراك'],
     steps: [
-      ['Open the payment screenshot the student sent to the place set on this page.', 'افتح صورة التحويل التي أرسلها الطالب إلى المكان المحدد في هذه الصفحة.'],
+      ['Open the payment screenshot the student sent to the place set on the Game settings page.', 'افتح صورة التحويل التي أرسلها الطالب إلى المكان المحدد في صفحة إعدادات اللعبة.'],
       ['Check the amount, the date and the number it was sent to (cash wallet or InstaPay).', 'تأكد من المبلغ والتاريخ والرقم المحوَّل إليه (محفظة أو إنستاباي).'],
       ['Make sure the same screenshot was not used before.', 'تأكد أن نفس صورة التحويل لم تُستخدم من قبل.'],
       ['If everything matches, approve. If there is a problem, decline, or suspend the account if it looks like fraud.', 'إذا تطابق كل شيء اضغط «قبول». إذا وُجدت مشكلة اضغط «رفض»، أو أوقف الحساب إذا بدا أنه تحايل.'],

@@ -25,7 +25,7 @@ export default async function Approvals() {
     <div className="req">
       <Avatar id={r.by?.id} path={r.by?.avatar_path} name={r.by?.full_name} size={40} />
       <div className="body">
-        <span className="small mut">{r.by?.full_name || t('Admin team', 'فريق الإدارة')} · {REQUEST_KINDS[r.kind] || r.kind} · {cairo(r.created_at, lang)}</span>
+        <span className="small mut">{r.by?.full_name || t('Admin team', 'التيم الإداري')} · {REQUEST_KINDS[r.kind] || r.kind} · {cairo(r.created_at, lang)}</span>
         <b>{r.summary}</b>
         {r.note && <span className="small mut">{r.note}</span>}
       </div>
@@ -37,9 +37,9 @@ export default async function Approvals() {
       <h2>{admin ? t('Approvals', 'الموافقات') : t('My requests', 'طلباتي')}</h2>
       {!admin && <RequestGuide kind="approvals" />}
       <p className="small mut">{admin
-        ? t('Changes asked for by the admin team. Nothing changes until you approve it.', 'تغييرات طلبها فريق الإدارة. لا يتغير شيء حتى توافق عليه.')
+        ? t('Changes asked for by the admin team. Nothing changes until you approve it.', 'تغييرات طلبها التيم الإداري. لا يتغير شيء حتى توافق عليه.')
         : t('Your changes wait here until the admin approves them.', 'تنتظر تغييراتك هنا حتى يوافق عليها المدير.')}</p>
-      <Ar>{admin ? 'طلبات فريق الإدارة. لا يتم أي تغيير قبل موافقتك.' : 'تنتظر طلباتك هنا حتى يوافق عليها المدير.'}</Ar>
+      <Ar>{admin ? 'طلبات التيم الإداري. لا يتم أي تغيير قبل موافقتك.' : 'تنتظر طلباتك هنا حتى يوافق عليها المدير.'}</Ar>
       <h3>Waiting ({pending?.length || 0})</h3>
       {!pending?.length && <p className="mut">{t('Nothing is waiting.', 'لا يوجد شيء في الانتظار.')}</p>}
       <div className="reqs">

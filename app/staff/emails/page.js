@@ -56,7 +56,7 @@ export default async function Emails() {
       <h3>{t('Parents\' exam cards', 'كروت ولي الأمر')}</h3>
       <div className="panel">
         <p className="small" style={{ marginTop: 0 }}>{t(`When a student with a parent e-mail finishes an exam, the parent gets a card with the name, the exam and the grade (exams with written answers: after marking). From the mark you set it is a celebration card. Students with a parent e-mail now: ${nParents || 0}. You and the admin team add it in the student's profile.`,
-          `عندما ينهي طالب له بريد ولي أمر أي امتحان، يصل لولي الأمر كارت فيه الاسم والامتحان والدرجة (الامتحانات ذات الإجابات المكتوبة: بعد التصحيح). ومن الدرجة التي تحددها يكون الكارت كارت احتفال. عدد الطلاب الذين لهم بريد ولي أمر الآن: ${nParents || 0}. تضيفه أنت وفريق الإدارة من ملف الطالب.`)}</p>
+          `عندما ينهي طالب له بريد ولي أمر أي امتحان، يصل لولي الأمر كارت فيه الاسم والامتحان والدرجة (الامتحانات ذات الإجابات المكتوبة: بعد التصحيح). ومن الدرجة التي تحددها يكون الكارت كارت احتفال. عدد الطلاب الذين لهم بريد ولي أمر الآن: ${nParents || 0}. تضيفه أنت والتيم الإداري من ملف الطالب.`)}</p>
         <ActForm action={saveMailSettings} submit={t('Save', 'حفظ')}>
           <label className="chk"><input type="checkbox" name="on" defaultChecked={fs?.parent_mail_on !== false} /> {t('Send exam cards to parents', 'إرسال كروت الامتحانات لأولياء الأمور')}</label>
           <label className="f">{t('Celebration card from (%)', 'كارت الاحتفال من (%)')}<input name="cheer" type="number" min={1} max={100} defaultValue={fs?.parent_cheer_pct ?? 90} dir="ltr" style={{ maxWidth: 120 }} /></label>

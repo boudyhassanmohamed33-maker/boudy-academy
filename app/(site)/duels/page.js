@@ -13,7 +13,11 @@ export default async function Duels() {
   const { t } = await getT();
   const ad = supabaseAdmin();
   const student = profile.role === 'student';
-  const { data: subs, error } = await ad.from('subjects').select('id, name, teacher_id').eq('duels_on', true).order('name').limit(100);
+  const [{ data: subs, error }, { data: fs }] = await Promise.all([
+    ad.from('subjects').select('id, name, teacher_id').eq('duels_on', true).order('name').limit(100),
+    ad.from('fun_settings').select('duels_all_on').maybeSingle(),
+  ]);
+  const closed = fs?.duels_all_on === false;
   let mine = [];
   if (!error && subs?.length) {
     if (student) {
@@ -29,9 +33,11 @@ export default async function Duels() {
     <div className="band"><div className="wrap" style={{ maxWidth: 760 }}>
       <Link className="back" href="/dashboard" style={{ color: 'var(--mut)' }}>{t('‹ Home', '‹ الرئيسية')}</Link>
       <h2>{t('Duels', 'التحديات')} ⚔️</h2>
+      {closed && profile.role === 'admin' && <p className="small err">{t('Duels are turned off for students on the Game settings page.', 'التحديات متوقفة للطلاب من صفحة إعدادات اللعبة.')}</p>}
       <p className="small mut" style={{ marginTop: 0 }}>{t('Challenge a classmate by his code, or post an open challenge for anyone in your course. You both answer the same timed questions, each on your own time. Nobody sees the other\'s score until you have both finished; then the winner goes up on the course wall and wins streaks 🔥.',
         'تحدَّ زميلك بكوده، أو انشر تحديًا مفتوحًا لأي زميل في الكورس. كل واحد يجاوب على نفس الأسئلة الموقوتة في الوقت اللي يناسبه. محدش يعرف نتيجة التاني غير لما الاتنين يخلصوا، وبعدها الفائز يظهر على لوحة الكورس ويكسب استريكات 🔥.')}</p>
-      {error ? <p className="panel mut">{t('Duels are not ready yet.', 'التحديات غير جاهزة بعد.')}</p>
+      {closed && profile.role !== 'admin' ? <p className="panel mut">{t('Duels are closed for now.', 'التحديات مغلقة حاليًا.')}</p>
+        : error ? <p className="panel mut">{t('Duels are not ready yet.', 'التحديات غير جاهزة بعد.')}</p>
         : !mine.length ? <p className="panel mut">{t('None of your courses has duels yet. Your teacher can turn them on.', 'لا يوجد تحديات في كورساتك بعد، ويمكن للمدرس تفعيلها.')}</p> : (
           <div className="stack">
             {mine.map((s) => (

@@ -51,7 +51,7 @@ export default async function Accounts({ searchParams }) {
   const { data: rows, count } = await q;
   const studentTab = ['students', 'banned', 'owing'].includes(tab);
   const link = (o) => `/staff/accounts?${new URLSearchParams({ tab, ...(term ? { q: term } : {}), ...o })}`;
-  const ROLE = { student: 'Student', assistant: 'Science assistant', teacher: 'Teacher', manager: 'Admin team', sales: 'Sales' };
+  const ROLE = { student: 'Student', assistant: 'Scientific team', teacher: 'Teacher', manager: 'Admin team', sales: 'Sales' };
 
   return (
     <div className="band" style={{ paddingTop: 12 }}>

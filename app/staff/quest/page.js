@@ -8,7 +8,7 @@ import { scopeSubjects } from '@/lib/staff';
 import { trackName, sortTracks } from '@/lib/tracks';
 import { ACADEMY, worldOf, worldParam } from '@/lib/quest/world';
 import { THEMES, THEME_LABEL } from '@/lib/quest/engine';
-import { saveQuestion, deleteQuestion, importQuestions, saveQuestLevel, deleteQuestLevel, moveQuestLevel, saveQuestSettings, saveRival, rivalAction, saveQuestPrize, questPrizeAction, saveCourseStreaks } from '@/app/actions/quest';
+import { saveQuestion, deleteQuestion, importQuestions, saveQuestLevel, deleteQuestLevel, moveQuestLevel, saveRival, rivalAction, saveQuestPrize, questPrizeAction, saveCourseStreaks } from '@/app/actions/quest';
 import ActForm from '@/components/ActForm';
 import ImagePick from '@/components/ImagePick';
 import QuestPics from '@/components/quest/QuestPics';
@@ -151,21 +151,7 @@ export default async function QuestAdmin({ searchParams }) {
     <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>
       {head}
 
-      {admin && (
-        <details className="panel" open={!fs?.quest_prize}>
-          <summary><b>🏆 {t('Streaks and the big prize', 'الاستريكات والجائزة الكبرى')}</b></summary>
-          <ActForm action={saveQuestSettings} submit={t('Save', 'حفظ')}>
-            <div className="row2">
-              <label className="f">{t('🔥 Streaks for each question a student answers right (once per question; a course can set its own)', '🔥 استريكات كل سؤال يجيبه الطالب صح (مرة واحدة لكل سؤال، ويمكن لكل كورس تحديد رقمه)')}<input name="quest_points" type="number" min="0" max="1000" defaultValue={fs?.quest_points ?? 10} dir="ltr" /></label>
-              <label className="f">{t('Prize end date (empty = no end)', 'تاريخ انتهاء الجائزة (فارغ = بلا نهاية)')}<input name="prize_until" type="date" defaultValue={fs?.quest_prize_until || ''} dir="ltr" /></label>
-            </div>
-            <label className="f">{t('The big prize, shown to every student (empty = none)', 'الجائزة الكبرى الظاهرة لكل الطلاب (فارغ = بلا جائزة)')}
-              <input name="prize" maxLength={300} defaultValue={fs?.quest_prize || ''} dir="auto" placeholder={t('A big prize for the highest score this month!', 'جائزة كبيرة لصاحب أعلى نتيجة هذا الشهر!')} /></label>
-            <ImagePick name="prize_image" bucket="quest-media" prefix="academy" label={t('Picture of the big prize', 'صورة الجائزة الكبرى')} initialPath={fs?.quest_prize_image || ''} initialUrl={(fs?.quest_prize_image && prizePics[fs.quest_prize_image]) || ''} />
-            <p className="small mut" style={{ margin: '4px 0 0' }}>{t('Every student sees it above the game as the big prize, with a line that it goes to the enrolled student with the highest score in the BoUdy Academy world across the whole academy, and who leads now. The game has no end, so word the prize for the highest score, not for finishing.', 'يراها كل الطلاب أعلى اللعبة كجائزة كبرى، مع سطر يوضح أنها للطالب المشترك صاحب أعلى نتيجة في عالم أكاديمية BoUdy على مستوى الأكاديمية كلها، ومن يتصدر الآن. اللعبة بلا نهاية، لذلك اجعل الجائزة لأعلى نتيجة وليس لإنهاء اللعبة.')}</p>
-          </ActForm>
-        </details>
-      )}
+      {admin && <p className="small"><Link href="/staff/game-settings">⚙️ {t('Streaks per question, the big prize, the switches, the amounts and the facts are on the Game settings page ›', 'استريكات كل سؤال والجائزة الكبرى والمفاتيح والمبالغ والمعلومات في صفحة إعدادات اللعبة ›')}</Link></p>}
 
       {admin && (
         <details className="panel">

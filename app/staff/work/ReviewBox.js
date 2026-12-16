@@ -1,6 +1,6 @@
 'use client';
 import { useActionState, useState } from 'react';
-import { reviewTask, moveTaskDue } from '@/app/actions/tasks';
+import { reviewTask, moveTaskDue, editTask } from '@/app/actions/tasks';
 import DateTimePick from '@/components/DateTimePick';
 import { useT } from '@/components/LangCtx';
 
@@ -43,6 +43,24 @@ export function MoveDue({ id, due }) {
       <form action={act} style={{ display: 'grid', gap: 6, marginTop: 6 }}>
         <input type="hidden" name="id" value={id} />
         <DateTimePick name="due_at" defaultValue={due} />
+        <button className="btn sm" disabled={pending}>{t('Save', 'حفظ')}</button>
+        {st && <span className={st.error ? 'err small' : 'okmsg small'}>{st.error || st.ok}</span>}
+      </form>
+    </details>
+  );
+}
+
+// The admin changes the title or details of a running task (also one the admin team gave)
+export function EditTask({ id, title, details }) {
+  const t = useT();
+  const [st, act, pending] = useActionState(editTask, null);
+  return (
+    <details>
+      <summary className="small">{t('Edit the task', 'تعديل المهمة')}</summary>
+      <form action={act} style={{ display: 'grid', gap: 6, marginTop: 6 }}>
+        <input type="hidden" name="id" value={id} />
+        <input name="title" required maxLength={160} defaultValue={title} aria-label={t('Task title', 'عنوان المهمة')} />
+        <textarea name="details" rows={2} maxLength={2000} defaultValue={details} aria-label={t('Details', 'التفاصيل')} />
         <button className="btn sm" disabled={pending}>{t('Save', 'حفظ')}</button>
         {st && <span className={st.error ? 'err small' : 'okmsg small'}>{st.error || st.ok}</span>}
       </form>

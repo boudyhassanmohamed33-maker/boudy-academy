@@ -37,12 +37,14 @@ export default async function Team({ searchParams }) {
     sb.from('chat_messages').select('sender_id, created_at').eq('from_staff', true).gte('created_at', monthAgo).order('created_at', { ascending: false }).limit(5000),
     sb.from('chats').select('id, title, waiting_since, subjects(name), student:profiles!chats_student_id_fkey(full_name)').eq('status', 'open').not('waiting_since', 'is', null).order('waiting_since').limit(10),
     sb.from('chats').select('ended_by').eq('status', 'ended').gte('ended_at', monthAgo).limit(5000),
-    sb.from('team_contacts').select('id, name, job, phone, note').order('name'),
-    sb.from('staff_permissions').select('staff_id, can_upload_pdf, can_grade, can_upload_video, session_price'),
+    admin ? sb.from('team_contacts').select('id, name, job, phone, note').order('name') : { data: [] },
+    // the admin team sees who has which extra job, never the price per session (database rule)
+    admin ? sb.from('staff_permissions').select('staff_id, can_upload_pdf, can_grade, can_upload_video, session_price') : sb.rpc('team_jobs'),
     sb.from('manager_perms').select('staff_id, perms'),
     sb.rpc('staff_stats', { p_from: new Date(weekAgo).toISOString(), p_to: now }),
     sb.rpc('staff_stats', { p_from: monthAgo, p_to: now }),
-    sb.from('pay_ledger').select('staff_id, kind, amount').limit(20000),
+    // balances: the admin only
+    admin ? sb.from('pay_ledger').select('staff_id, kind, amount').limit(20000) : { data: [] },
   ]);
   const permOf = Object.fromEntries((perms || []).map((p) => [p.staff_id, p]));
   const mpOf = Object.fromEntries((mperms || []).map((p) => [p.staff_id, p.perms]));
@@ -77,8 +79,9 @@ export default async function Team({ searchParams }) {
         {admin && <TeamForm subjects={subjects} accounts={accounts} edit={edit ? { ...edit, subjects: subjOf[edit.id] || [] } : null} />}
         {admin && edit && <p><Link href="/staff/team">{t('‹ Cancel editing', '‹ إلغاء التعديل')}</Link></p>}
         <p style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-          <Link className="btn sm" href="/staff/pay">{t('Team pay', 'مستحقات الفريق')}</Link>
-          {admin && <Link className="btn sm dark" href="/staff/work">{t('Tasks', 'المهام')}</Link>}
+          {admin && <Link className="btn sm" href="/staff/pay">{t('Team pay', 'مستحقات الفريق')}</Link>}
+          <Link className="btn sm dark" href="/staff/work">{admin ? t('Tasks', 'المهام') : t('Team tasks', 'مهام الفريق')}</Link>
+          {!admin && <Link className="btn sm" href="/staff/pay-requests">{t('Bonus and deduction requests', 'طلبات البونص والخصم')}</Link>}
           <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/staff/review">{t('Chat review', 'مراجعة المحادثات')}</Link>
         </p>
         {profile.is_owner && (
@@ -91,8 +94,8 @@ export default async function Team({ searchParams }) {
                 <span><b>{a.full_name || a.email}</b> <span className="small mut" dir="ltr">{a.email}</span></span>
                 <span className="acts">
                   <select name="role" defaultValue="manager" aria-label={t('Back to', 'يعود إلى')}>
-                    <option value="manager">{t('Back to admin assistant', 'يعود مساعدًا إداريًا')}</option>
-                    <option value="assistant">{t('Back to science assistant', 'يعود مساعدًا علميًا')}</option>
+                    <option value="manager">{t('Back to the admin team', 'يعود للتيم الإداري')}</option>
+                    <option value="assistant">{t('Back to the scientific team', 'يعود للتيم العلمي')}</option>
                     <option value="teacher">{t('Back to teacher', 'يعود مدرسًا')}</option>
                   </select>
                   <ConfirmButton msg={t('Remove admin powers from this account?', 'إزالة صلاحيات المدير من هذا الحساب؟')}>{t('Remove co-admin', 'إزالة المدير المشارك')}</ConfirmButton>
@@ -156,13 +159,13 @@ export default async function Team({ searchParams }) {
                 ) : (
                   <span className="small mut">{t('Active:', 'نشط:')} {hm(st7[m.id]?.minutes)} {t('in 7 days', 'في 7 أيام')} · {hm(st30[m.id]?.minutes)} {t('in 30 days', 'في 30 يومًا')}</span>
                 )}
-                {m.role === 'assistant' && (
+                {admin && m.role === 'assistant' && (
                   <span className="small">{t('Balance', 'الرصيد')}{' '}<b>{fmtEGP(bal[m.id] || 0, lang)}</b> · {t('price per session', 'سعر الجلسة')} {permOf[m.id]?.session_price != null ? fmtEGP(permOf[m.id].session_price, lang) : t('general', 'العام')} · <Link href={`/staff/pay?who=${m.id}`}>{t('Pay', 'صرف')}</Link></span>
                 )}
                 {m.role === 'assistant' && (admin ? (
                   <form action={savePermissions} className="perms">
                     <input type="hidden" name="staff_id" value={m.id} />
-                    <span className="small mut">{t('Extra tasks for this science assistant (off until you switch them on). Each upload comes to you in Assistant uploads, where you write the bonus.', 'مهام إضافية لهذا المساعد العلمي (متوقفة حتى تفعّلها). كل ما يرفعه يصلك في «رفع المساعدين» وتكتب له المكافأة هناك.')}</span>
+                    <span className="small mut">{t('Extra tasks for this scientific team member (off until you switch them on). Each upload comes to you in Scientific team uploads, where you write the bonus.', 'مهام إضافية لعضو التيم العلمي هذا (متوقفة حتى تفعّلها). كل ما يرفعه يصلك في «رفع التيم العلمي» وتكتب له المكافأة هناك.')}</span>
                     <label><input type="checkbox" name="can_upload_pdf" defaultChecked={!!permOf[m.id]?.can_upload_pdf} />{' '}{t('Add lecture and solution PDFs', 'إضافة ملفات PDF للمحاضرات والحلول')}</label>
                     <label><input type="checkbox" name="can_grade" defaultChecked={!!permOf[m.id]?.can_grade} />{' '}{t('Grade written answers', 'تصحيح الإجابات المكتوبة')}</label>
                     <label><input type="checkbox" name="can_upload_video" defaultChecked={!!permOf[m.id]?.can_upload_video} />{' '}{t('Add section and homework solution videos', 'إضافة فيديوهات حل السكشن والواجب')}</label>
@@ -173,7 +176,7 @@ export default async function Team({ searchParams }) {
                 ))}
                 {m.role === 'manager' && admin && (
                   <details className="mgrperms">
-                    <summary className="small"><b>{t('What this admin assistant can open', 'ما يستطيع هذا المساعد الإداري فتحه')}</b> · {MGR_PERMS.filter((p) => mgrOn(mpOf[m.id], p.key)).length}/{MGR_PERMS.length}</summary>
+                    <summary className="small"><b>{t('What this admin team member can open', 'ما يستطيع عضو التيم الإداري هذا فتحه')}</b> · {MGR_PERMS.filter((p) => mgrOn(mpOf[m.id], p.key)).length}/{MGR_PERMS.length}</summary>
                     <form action={saveManagerPerms} className="perms">
                       <input type="hidden" name="staff_id" value={m.id} />
                       <span className="small mut">{t('What you switch off disappears from their menu and its pages close. The last two are your own powers and start off.', 'ما تغلقه يختفي من قائمته وتُغلق صفحاته. آخر بندين من صلاحياتك أنت ويبدآن مغلقين.')}</span>

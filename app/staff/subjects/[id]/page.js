@@ -58,7 +58,7 @@ export default async function SubjectContent({ params, searchParams }) {
       <Link className="back" href="/staff/subjects" style={{ color: 'var(--mut)' }}>{t('‹ Courses', '‹ الكورسات')}</Link>
       <h2>{s.name} <span className="small mut">· {s.universities?.name}</span></h2>
       {OK[sp?.ok] && <p className="okmsg">{t(...OK[sp.ok])}</p>}
-      {looker && <p className="small mut">{t('View only. Changes to access, fees and discounts are sent to the admin for approval from the Students page and here.', 'للاطلاع فقط. التغييرات في الوصول والرسوم والخصومات تُرسل إلى المدير للموافقة من صفحة الطلاب ومن هنا.')}</p>}
+      {looker && <p className="small mut">{t('View only. Changes to access and discounts are sent to the admin for approval from the Students page and here.', 'للاطلاع فقط. التغييرات في الوصول والخصومات تُرسل إلى المدير للموافقة من صفحة الطلاب ومن هنا.')}</p>}
       {!looker && (
         <details className="panel" style={{ marginBottom: 16 }} open={!s.cover_path}>
           <summary><b>{t('Course cover picture', 'صورة غلاف الكورس')}</b> <span className="small mut">{s.cover_path ? '· set' : '· not set yet'}</span></summary>

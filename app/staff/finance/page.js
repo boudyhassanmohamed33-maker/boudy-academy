@@ -126,7 +126,7 @@ export default async function Finance() {
     });
   }
   const owedAll = r2(staffRows.reduce((a, x) => a + Math.max(0, x.owed), 0));
-  const roleName = (r) => (r === 'manager' ? t('Admin assistant', 'مساعد إداري') : t('Scientific assistant', 'مساعد علمي'));
+  const roleName = (r) => (r === 'manager' ? t('Admin team', 'التيم الإداري') : t('Scientific team', 'التيم العلمي'));
 
   const CourseTable = ({ list, academy }) => (
     <div className="tablewrap"><table className="acct">
@@ -301,7 +301,7 @@ export default async function Finance() {
         <div className="finsum">
           <div><b>{money(teachersOwe)}</b><span>{t('Teachers owe the academy', 'على المدرسين للأكاديمية')}</span></div>
           <div><b>{money(academyOwes)}</b><span>{t('The academy owes teachers', 'على الأكاديمية للمدرسين')}</span></div>
-          <div><b>{money(owedAll)}</b><span>{t('Owed to assistants', 'مستحق للمساعدين')}</span></div>
+          <div><b>{money(owedAll)}</b><span>{t('Owed to the team', 'مستحق للتيم')}</span></div>
           <div><b>{money(sum(allRows, 'got'))}</b><span>{t('Fees recorded on students', 'الرسوم المسجلة على الطلاب')}</span></div>
         </div>
       )}
@@ -355,8 +355,8 @@ export default async function Finance() {
 
       {admin && (
         <>
-          <h3 style={{ marginTop: 22 }}>{t('Assistants', 'المساعدون')}</h3>
-          {!staffRows.length ? <p className="mut">{t('No assistants yet.', 'لا يوجد مساعدون بعد.')}</p> : (
+          <h3 style={{ marginTop: 22 }}>{t('Assistants', 'التيم')}</h3>
+          {!staffRows.length ? <p className="mut">{t('No team members yet.', 'لا يوجد أعضاء في التيم بعد.')}</p> : (
             <div className="tablewrap"><table className="acct">
               <thead><tr>
                 <th>{t('Name', 'الاسم')}</th><th>{t('Sessions', 'الجلسات')}</th><th>{t('Replies (30 days)', 'الردود (30 يومًا)')}</th><th>{t('Uploads', 'الرفع')}</th>

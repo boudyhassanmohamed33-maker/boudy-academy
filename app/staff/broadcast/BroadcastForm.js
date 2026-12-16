@@ -55,7 +55,7 @@ export default function BroadcastForm({ students, groups, people = [], counts = 
   const TG = [
     ['all', t('Everyone', 'الجميع'), counts.all],
     ['students', t('Students only', 'الطلاب فقط'), counts.students],
-    ['assistants', t('Assistants only', 'المساعدين فقط'), counts.assistants],
+    ['assistants', t('Team only', 'التيم فقط'), counts.assistants],
     ['teachers', t('Teachers only', 'المدرسين فقط'), counts.teachers],
     ['person', t('One person', 'شخص بعينه'), null],
     ['picked', t('Choose students', 'اختيار طلاب'), null],

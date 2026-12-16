@@ -1678,3 +1678,22 @@ body:has(.install) .pushask{display:none}
 .hifx{position:fixed;inset:0;z-index:70;pointer-events:none;overflow:hidden}
 .hitoast{position:absolute;top:18px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:99px;background:var(--bg);color:var(--ink);font-weight:800;box-shadow:0 10px 30px #0004;animation:cwpop .45s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.hitoast{animation:none}}
+/* round 30: the free game's join button, the level callout, the facts and the fixed "Join the draw" button */
+.qjoinhud{border-radius:99px;padding:3px 10px;font-weight:800;background:#f5b301;color:#1d2b4a;text-decoration:none;white-space:nowrap}
+.qcallout{display:flex;align-items:center;gap:10px;margin:8px auto;max-width:420px;padding:10px 14px;border-radius:14px;background:#f5b301;color:#1d2b4a;font-weight:800;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.qcallout .qarrow{font-size:1.6em;line-height:1;display:inline-block;animation:qnudge 1s ease-in-out infinite}
+[dir=rtl] .qcallout .qarrow,.qcallout[dir=rtl] .qarrow{transform:scaleX(-1)}
+@keyframes qnudge{0%,100%{translate:0 0}50%{translate:6px 0}}
+@media (prefers-reduced-motion:reduce){.qcallout .qarrow{animation:none}}
+.qacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.qcourses{display:block;margin-top:8px;color:inherit;opacity:.85}
+.qfab{position:fixed;z-index:25;top:72px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:99px;background:#f5b301;color:#1d2b4a;font-weight:800;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.25);white-space:nowrap}
+.qfab:focus-visible{outline:3px solid var(--navy);outline-offset:2px}
+.qfact{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(245,179,1,.14);font-weight:700}
+/* round 30: game settings */
+.gsec{display:grid;gap:12px;margin:0 0 14px;border:1px solid var(--line)}
+.gsec legend{padding:0 6px}
+.gsrow{align-items:flex-start}
+.gsrow input{margin-top:4px}
+.gsec textarea{width:100%;min-height:180px}
+.tag.warn{color:#b45309;border-color:currentColor}

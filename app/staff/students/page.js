@@ -44,6 +44,8 @@ export default async function Students({ searchParams }) {
   const { sb, user, profile } = await requireViewer();
   const boss = profile.role === 'admin' || profile.role === 'manager';
   const mgr = profile.role === 'manager';
+  // money (student fees) is for the admin only; the admin team never sees it
+  const money = profile.role === 'admin';
   const sp = await searchParams;
   const { lang, t } = await getT();
   const canOpen = await teacherCollects(sb, profile);
@@ -75,7 +77,7 @@ export default async function Students({ searchParams }) {
         sb.from('access_overrides').select('subject_id, lesson_id, state').eq('student_id', st.id),
         sb.from('subscriptions').select('subject_id, ends_at').eq('student_id', st.id).gte('ends_at', new Date().toISOString()),
         boss ? sb.from('student_devices').select('id, label, first_seen, last_seen, revoked').eq('student_id', st.id).order('last_seen', { ascending: false }) : { data: [] },
-        boss ? sb.from('student_course_payments').select('subject_id, total, paid, status, note, updated_at').eq('student_id', st.id) : { data: [] },
+        money ? sb.from('student_course_payments').select('subject_id, total, paid, status, note, updated_at').eq('student_id', st.id) : { data: [] },
         sb.from('lesson_views').select('lesson_id, opens, plays, last_at, lessons(title, subject_id)').eq('student_id', st.id).order('last_at', { ascending: false }).limit(40),
         boss ? sb.from('change_requests').select('id, summary, created_at').eq('status', 'pending').contains('payload', { student_id: [st.id] }).order('created_at') : { data: [] },
       ]);
@@ -205,7 +207,7 @@ export default async function Students({ searchParams }) {
                 <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>{detail.reqs.map((r) => <li key={r.id}>{r.summary}</li>)}</ul>
               </div>
             )}
-            {boss && (
+            {money && (
               <details className="box" style={{ marginTop: 14 }}>
                 <summary>{t('Fees', 'الرسوم')} {detail.fees.length ? <span className="tag">{t(`${detail.fees.filter((f) => f.status === 'paid').length} of ${detail.fees.length} paid in full`, `${detail.fees.filter((f) => f.status === 'paid').length} من ${detail.fees.length} مدفوع بالكامل`)}</span> : null}</summary>
                 <div className="acc">
@@ -218,7 +220,7 @@ export default async function Students({ searchParams }) {
                           {f.status === 'paid' ? t('Paid in full', 'تم السداد بالكامل') : t(`Paid ${fmtEGP(f.paid, lang)} of ${fmtEGP(f.total, lang)} · ${fmtEGP(Math.max(0, f.total - f.paid), lang)} left`, `مدفوع ${fmtEGP(f.paid, lang)} من ${fmtEGP(f.total, lang)} · المتبقي ${fmtEGP(Math.max(0, f.total - f.paid), lang)}`)}</span></div>
                     );
                   })}
-                  <ActForm action={saveFees} submit={mgr ? t('Ask the admin', 'إرسال إلى المدير') : t('Save fees', 'حفظ الرسوم')}>
+                  <ActForm action={saveFees} submit={t('Save fees', 'حفظ الرسوم')}>
                     <input type="hidden" name="student_id" value={detail.st.id} />
                     <label className="f">{t('Course', 'الكورس')}<select name="subject_id" required defaultValue="">
                       <option value="" disabled>{t('Choose a course', 'اختر كورسًا')}</option>

@@ -28,7 +28,7 @@ export default async function StaffChat({ params }) {
         <div className="band"><div className="wrap">
           <div className="empty">
             <h3>{t('This chat is no longer with you', 'هذه المحادثة لم تعد معك')}</h3>
-            <p className="mut">{t('It was closed, another assistant is answering it, or your working hours ended.', 'تم إنهاؤها، أو يرد عليها مساعد آخر، أو انتهت مواعيد عملك.')}</p>
+            <p className="mut">{t('It was closed, another team member is answering it, or your working hours ended.', 'تم إنهاؤها، أو يرد عليها عضو آخر من التيم، أو انتهت مواعيد عملك.')}</p>
             <Link className="btn" href="/staff/chats">{t('Student messages', 'رسائل الطلاب')}</Link>
           </div>
         </div></div>

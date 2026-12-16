@@ -32,7 +32,7 @@ async function call(fn, args) {
   if (error) {
     const m = String(error.message || '');
     if (/not allowed/.test(m)) return { error: t('This game is not open for you.', 'هذه اللعبة غير متاحة لك.') };
-    if (/trial used/.test(m)) return { error: t('You have used your free game. Join a course, or get a game pass, to keep playing.', 'استخدمت محاولتك المجانية. اشترك في كورس أو احصل على دخول اللعبة لتكمل اللعب.'), used: true };
+    if (/trial used/.test(m)) return { error: t('Free games are closed for you now. Join the draw to keep playing with questions.', 'المحاولات المجانية مغلقة لك الآن. اشترك في السحب لتكمل اللعب بالأسئلة.'), used: true };
     if (/too fast|no door|not playing|no question/.test(m)) return { error: t('The game was restarted. Start this level again.', 'أُعيد تشغيل اللعبة. ابدأ هذا المستوى من جديد.'), restart: true };
     return { error: t('Connection problem. Try again.', 'مشكلة في الاتصال. حاول مرة أخرى.') };
   }
@@ -66,6 +66,32 @@ export async function questLose(world) {
   const r = await call('quest_lose', { p_world: world });
   revalidatePath('/quest');
   return r;
+}
+
+// ---------------------------------------------------------------- the admin team tries the game (practice only)
+// Real levels, doors and questions; the database writes nothing (no state, score, streaks, ranking or draw).
+async function practiceCall(fn, args) {
+  const me = await getMe();
+  const { t } = await getT();
+  if (!me.user || !me.profile || me.profile.blocked || !['admin', 'manager'].includes(me.profile.role)) return { error: t('Not allowed.', 'غير مسموح.') };
+  if (args.p_world !== undefined && !isWorld(args.p_world)) return { error: t('Not allowed.', 'غير مسموح.') };
+  const { data, error } = await me.sb.rpc(fn, args);
+  if (error) return { error: /not allowed/.test(String(error.message)) ? t('Not allowed.', 'غير مسموح.') : t('Connection problem. Try again.', 'مشكلة في الاتصال. حاول مرة أخرى.') };
+  return { data: data || {} };
+}
+export async function questPracticeBegin(world) { return practiceCall('quest_practice_begin', { p_world: world }); }
+export async function questPracticeDoor(world, level) {
+  const r = await practiceCall('quest_practice_door', { p_world: world, p_level: int(level, 1, 100000, 1) });
+  const img = r.data?.question?.img;
+  if (r.data?.question) {
+    delete r.data.question.img;
+    if (img) r.data.question.imgUrl = (await signMany('quest-media', [img], 900))[img] || null;
+  }
+  return r;
+}
+export async function questPracticeAnswer(world, question, pick) {
+  if (!UUID.test(String(question)) || !isWorld(world)) return { error: 'bad' };
+  return practiceCall('quest_practice_answer', { p_question: question, p_pick: Number.isInteger(pick) ? pick : null });
 }
 
 // ---------------------------------------------------------------- the team: worlds, question bank, hand-made levels
@@ -364,7 +390,7 @@ export async function rivalAction(fd) {
   else if (act === 'off') await sb.from('quest_rivals').update({ active: false }).eq('id', id);
   else if (act === 'go') await sb.from('quest_rivals').update({ waiting: false, stepped_at: now }).eq('id', id);
   else if (act === 'del') await sb.from('quest_rivals').delete().eq('id', id);
-  revalidatePath('/staff/quest'); revalidatePath('/quest');
+  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/staff/game-settings');
 }
 
 // ---------------------------------------------------------------- the course's teacher (or the admin): streaks for his game, and the duels

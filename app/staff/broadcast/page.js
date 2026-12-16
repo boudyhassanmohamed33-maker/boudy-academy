@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Academy messages' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TARGETS = { all: ['Everyone', 'الجميع'], students: ['Students only', 'الطلاب فقط'], assistants: ['Assistants only', 'المساعدين فقط'],
+const TARGETS = { all: ['Everyone', 'الجميع'], students: ['Students only', 'الطلاب فقط'], assistants: ['Team only', 'التيم فقط'],
   teachers: ['Teachers only', 'المدرسين فقط'], person: ['One person', 'شخص بعينه'], picked: ['Chosen students', 'طلاب مختارون'] };
 
 // The admin and the admin assistant send one message, as "BoUdy Academy", to everyone, to students, assistants or

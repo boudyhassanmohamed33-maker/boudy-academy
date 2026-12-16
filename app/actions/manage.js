@@ -163,7 +163,7 @@ export async function decideUpload(_p, fd) {
   revalidatePath('/staff/uploads');
   revalidatePath('/staff/pay');
   revalidatePath('/staff/tasks');
-  return { ok: noBonus ? 'Saved: no bonus.' : `Saved: bonus ${amount} added to the assistant's pay.` };
+  return { ok: noBonus ? 'Saved: no bonus.' : `Saved: bonus ${amount} added to the team member's pay.` };
 }
 
 // ---------- support numbers shown to students (admin) ----------

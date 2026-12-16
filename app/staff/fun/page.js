@@ -5,7 +5,7 @@ import { isTeacher, isAdmin } from '@/lib/roles';
 import { getT } from '@/lib/lang';
 import { cairo } from '@/lib/util';
 import { trackName, sortTracks } from '@/lib/tracks';
-import { savePrize, deletePrize, decideRedeem, saveFunSettings, setTrackFun } from '@/app/actions/fun';
+import { savePrize, deletePrize, decideRedeem, setTrackFun } from '@/app/actions/fun';
 import ActForm from '@/components/ActForm';
 import ConfirmButton from '@/components/Confirm';
 
@@ -19,11 +19,10 @@ export default async function FunAdmin() {
   const { sb, user, profile } = await getMe();
   if (!user || !(isTeacher(profile) || isAdmin(profile))) notFound();
   const admin = isAdmin(profile);
-  const [{ data: prizes }, { data: reqs }, { data: settings }, { data: tracks }, people] = await Promise.all([
+  const [{ data: prizes }, { data: reqs }, { data: tracks }, people] = await Promise.all([
     (admin ? sb.from('fun_prizes').select('id, teacher_id, title, details, cost, stock, active, created_at') : sb.from('fun_prizes').select('id, teacher_id, title, details, cost, stock, active, created_at').eq('teacher_id', user.id))
       .order('active', { ascending: false }).order('cost').limit(300),
     sb.rpc('fun_requests'),
-    admin ? sb.from('fun_settings').select('show_names, watch_points, homework_points').maybeSingle() : { data: null },
     admin ? sb.from('universities').select('id, name, short, kind, position, fun_off').limit(200) : { data: [] },
     admin ? sb.from('profiles').select('id, full_name, email').in('role', ['teacher', 'admin']).limit(300) : { data: [] },
   ]);
@@ -108,15 +107,7 @@ export default async function FunAdmin() {
       {admin && (
         <>
           <h3 style={{ marginTop: 26 }}>{t('Settings (admin)', 'الإعدادات (المدير)')}</h3>
-          <div className="panel">
-            <ActForm action={saveFunSettings}>
-              <div className="row2">
-                <label className="f">{t('Streaks for watching a lesson (first play)', 'استريكات مشاهدة الدرس (أول تشغيل)')}<input name="watch_points" type="number" min="0" max="1000" defaultValue={settings?.watch_points ?? 5} dir="ltr" /></label>
-                <label className="f">{t('Streaks for a homework hand-in', 'استريكات تسليم الواجب')}<input name="homework_points" type="number" min="0" max="1000" defaultValue={settings?.homework_points ?? 10} dir="ltr" /></label>
-              </div>
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" name="show_names" defaultChecked={!!settings?.show_names} />{t('Show first names in the weekly ranking (otherwise student codes)', 'إظهار الأسماء الأولى في ترتيب الأسبوع (وإلا يظهر كود الطالب)')}</label>
-            </ActForm>
-          </div>
+          <p className="small"><Link href="/staff/game-settings">⚙️ {t('Streaks for watching and homework, and names in the ranking, are on the Game settings page ›', 'استريكات المشاهدة والواجب وإظهار الأسماء في الترتيب في صفحة إعدادات اللعبة ›')}</Link></p>
           <div className="panel" style={{ marginTop: 10 }}>
             <h4 style={{ marginTop: 0 }}>{t('On or off per track', 'تشغيل أو إيقاف لكل مسار')}</h4>
             <div style={{ display: 'grid', gap: 6 }}>

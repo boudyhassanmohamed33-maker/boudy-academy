@@ -6,7 +6,7 @@ import { STAFF_KINDS } from '@/lib/roles';
 import { useT } from '@/components/LangCtx';
 import { findText, matchFind } from '@/lib/find';
 
-const ROLE_TAG = { teacher: ['Teacher', 'مدرس'], assistant: ['Science assistant', 'مساعد علمي'], manager: ['Admin assistant', 'مساعد إداري'], sales: ['Sales', 'مبيعات'], student: ['Student', 'طالب'] };
+const ROLE_TAG = { teacher: ['Teacher', 'مدرس'], assistant: ['Scientific team', 'التيم العلمي'], manager: ['Admin team', 'التيم الإداري'], sales: ['Sales', 'مبيعات'], student: ['Student', 'طالب'] };
 
 // Pick a registered account (search by email, name or student code), then the job.
 // A teacher or science assistant can be given courses from any track and year at once.
@@ -92,7 +92,7 @@ export default function TeamForm({ subjects, accounts, edit }) {
       </div>
 
       {!science ? (
-        <p className="small mut">{kind === 'manager' ? t('The admin assistant sees every page and can work in Sales (links, codes, visitor questions). Each change to students, courses or money waits for your approval on the Approvals page.', 'المساعد الإداري يرى كل الصفحات ويمكنه العمل في المبيعات (الروابط والأكواد وأسئلة الزوار). أي تغيير في الطلاب أو الكورسات أو الأموال ينتظر موافقتك في صفحة الموافقات.') : t('The sales team sees only the Sales page: share links, codes, groups, contacts, visitor questions and ideas. Nothing about students or courses.', 'فريق المبيعات يرى صفحة المبيعات فقط: روابط المشاركة والأكواد والمجموعات وجهات الاتصال وأسئلة الزوار والأفكار، ولا شيء عن الطلاب أو الكورسات.')}</p>
+        <p className="small mut">{kind === 'manager' ? t('The admin team sees every page and can work in Sales (links, codes, visitor questions). Each change to students, courses or money waits for your approval on the Approvals page.', 'التيم الإداري يرى كل الصفحات ويمكنه العمل في المبيعات (الروابط والأكواد وأسئلة الزوار). أي تغيير في الطلاب أو الكورسات أو الأموال ينتظر موافقتك في صفحة الموافقات.') : t('The sales team sees only the Sales page: share links, codes, groups, contacts, visitor questions and ideas. Nothing about students or courses.', 'فريق المبيعات يرى صفحة المبيعات فقط: روابط المشاركة والأكواد والمجموعات وجهات الاتصال وأسئلة الزوار والأفكار، ولا شيء عن الطلاب أو الكورسات.')}</p>
       ) : (
         <div className="f" style={{ fontWeight: 700 }}>{kind === 'assistant' ? t('Answers chats for', 'يرد على محادثات') : t('Courses (any tracks and years)', 'الكورسات (أي مسار وأي صف)')}
           <div className="unipick">

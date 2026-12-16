@@ -13,8 +13,8 @@ export const metadata = { title: 'Test mode' };
 const KINDS = [
   { k: 'student', role: 'student', icon: 'user', title: ['Test student', 'طالب تجريبي'], text: ['See exactly what a student of the chosen track sees. Give it access to a course, then switch and check what opens.', 'شاهد بالضبط ما يراه طالب في المسار الذي تختاره. افتح له كورسًا ثم ادخل وتأكد مما يُفتح.'] },
   { k: 'teacher', role: 'teacher', icon: 'book', title: ['Test teacher', 'مدرس تجريبي'], text: ['A Thanaweya Amma or university teacher with the courses you pick: their lessons, exams and chats.', 'مدرس ثانوية عامة أو جامعة بالكورسات التي تختارها: دروسه واختباراته ومحادثاته.'] },
-  { k: 'assistant', role: 'assistant', icon: 'chat', title: ['Test scientific assistant', 'مساعد علمي تجريبي'], text: ['Answers chats, grades and uploads, on the courses you pick. Every switch starts on; change them on the Team page.', 'يرد على المحادثات ويصحح ويرفع الملفات في الكورسات التي تختارها. كل الصلاحيات مفعّلة، ويمكنك تغييرها من صفحة الفريق.'] },
-  { k: 'manager', role: 'manager', icon: 'team', title: ['Test admin team', 'فريق إدارة تجريبي'], text: ['Sees the management parts you switch on for admin assistants (Team page); every change becomes a request for your approval.', 'يرى أقسام الإدارة التي تفتحها للمساعد الإداري من صفحة الفريق، وكل تغيير يصبح طلبًا ينتظر موافقتك.'] },
+  { k: 'assistant', role: 'assistant', icon: 'chat', title: ['Test scientific team member', 'عضو تجريبي في التيم العلمي'], text: ['Answers chats, grades and uploads, on the courses you pick. Every switch starts on; change them on the Team page.', 'يرد على المحادثات ويصحح ويرفع الملفات في الكورسات التي تختارها. كل الصلاحيات مفعّلة، ويمكنك تغييرها من صفحة الفريق.'] },
+  { k: 'manager', role: 'manager', icon: 'team', title: ['Test admin team', 'فريق إدارة تجريبي'], text: ['Sees the management parts you switch on for the admin team (Team page); every change becomes a request for your approval.', 'يرى أقسام الإدارة التي تفتحها للتيم الإداري من صفحة الفريق، وكل تغيير يصبح طلبًا ينتظر موافقتك.'] },
 ];
 const SCOPED = ['student', 'teacher', 'assistant'];
 

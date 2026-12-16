@@ -15,7 +15,7 @@ export default function ChatThread({ messages, side, student, staff, lang = 'en'
         const real = staff && m.from_staff ? staff[m.sender_id] : null;
         const gone = side === 'team' && m.from_staff && !m.sender_id;
         const who = m.from_staff
-          ? (real ? `${real.full_name || m.sender_name} · ${real.role === 'admin' ? 'Admin' : real.role === 'teacher' ? 'Teacher' : 'Assistant'}`
+          ? (real ? `${real.full_name || m.sender_name} · ${real.role === 'admin' ? (ar ? 'المدير' : 'Admin') : real.role === 'teacher' ? (ar ? 'المدرس' : 'Teacher') : real.role === 'manager' ? (ar ? 'التيم الإداري' : 'Admin team') : (ar ? 'التيم العلمي' : 'Scientific team')}`
             : gone ? `${m.sender_name ? m.sender_name + ' · ' : ''}Former team member`
             : m.sender_name ? `${m.sender_name} · ${ar ? 'فريق BoUdy' : 'BoUdy team'}` : (ar ? 'فريق BoUdy' : 'BoUdy team'))
           : (side === 'team' ? (student?.full_name || (ar ? 'طالب' : 'Student')) : (ar ? 'أنت' : 'You'));

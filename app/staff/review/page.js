@@ -42,7 +42,7 @@ export default async function Review({ searchParams }) {
           {(team || []).map((m) => (
             <Link key={m.id} className={`chatrow ${who?.id === m.id ? 'on' : ''}`} href={`/staff/review?who=${m.id}`}>
               <Avatar id={m.id} path={m.avatar_path} name={m.full_name} size={40} />
-              <span className="body"><b>{m.full_name || m.email}</b><span className="small mut" style={{ display: 'block' }}>{m.role === 'assistant' ? t('Science assistant', 'مساعد علمي') : t('Teacher', 'مدرس')}</span></span>
+              <span className="body"><b>{m.full_name || m.email}</b><span className="small mut" style={{ display: 'block' }}>{m.role === 'assistant' ? t('Scientific team', 'التيم العلمي') : t('Teacher', 'مدرس')}</span></span>
             </Link>
           ))}
           {!team?.length && <p className="mut">{t('No science team yet.', 'لا يوجد فريق علمي بعد.')}</p>}
