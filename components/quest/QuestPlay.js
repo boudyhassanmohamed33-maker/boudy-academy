@@ -292,7 +292,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
   }[over.why];
   const freeEnd = trial && !preview;
   const promo = (
-    <p className="qtip small">{t('Students in a course answer a question at each door, earn 🔥 streaks for every right answer, climb the ranking and enter the prize draw. Join a course to keep playing with no limit.', 'طلاب الكورسات يجيبون عن سؤال عند كل باب، ويكسبون 🔥 استريكات عن كل إجابة صحيحة، ويصعدون في الترتيب، ويدخلون السحب على الجوائز. اشترك في كورس لتكمل اللعب بلا حد.')}</p>
+    <p className="qtip small">{t('Contest players answer a question at each door, earn 🔥 streaks for every right answer, climb the ranking and enter the prize draw. Join the contest to play with questions.', 'المشتركون في المسابقة يجيبون عن سؤال عند كل باب، ويكسبون 🔥 استريكات عن كل إجابة صحيحة، ويصعدون في الترتيب، ويدخلون السحب على الجوائز. اشترك في المسابقة لتلعب بالأسئلة.')}</p>
   );
 
   return (
@@ -339,6 +339,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
           <div className="qover" dir="auto">
             <h3>{t('Your free game is used', 'استخدمت محاولتك المجانية')}</h3>
             {promo}
+            <a className="btn" href="#join">🎟️ {t('Join the contest', 'اشترك في المسابقة')}</a>
             {err && <p className="small">{err}</p>}
           </div>
         )}
@@ -348,8 +349,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
             <h3>{t('Thanks for playing!', 'شكرًا على اللعب!')}</h3>
             <p>{t(`You reached level ${level}.`, `وصلت إلى المستوى ${level}.`)}</p>
             {promo}
-            <p className="small">{t('The ways to join are under the game.', 'طرق الاشتراك والمشاركة أسفل اللعبة.')}</p>
-            <a className="btn" href="/subjects">{t('See the courses', 'تصفّح الكورسات')}</a>
+            <a className="btn" href="#join">🎟️ {t('Join the contest', 'اشترك في المسابقة')}</a>
           </div>
         )}
 
@@ -440,8 +440,7 @@ export default function QuestPlay({ world, best0 = 0, bestScore0 = 0, level0 = 1
               <>
                 <p>{t(`You reached level ${over.n}. Your free game is over.`, `وصلت إلى المستوى ${over.n}. انتهت محاولتك المجانية.`)}</p>
                 {promo}
-                <p className="small">{t('The ways to join are under the game.', 'طرق الاشتراك والمشاركة أسفل اللعبة.')}</p>
-                <a className="btn" href="/subjects">{t('See the courses', 'تصفّح الكورسات')}</a>
+                <a className="btn" href="#join">🎟️ {t('Join the contest', 'اشترك في المسابقة')}</a>
               </>
             ) : (
               <>

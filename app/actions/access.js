@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { getMe } from '@/lib/auth';
 import { pushTo } from '@/lib/push';
@@ -57,4 +58,34 @@ export async function setRequest(prev, fd) {
   revalidatePath('/staff/requests');
   revalidatePath(`/staff/requests/${id}`);
   return { ok: true, status, at: Date.now() };
+}
+
+// Round 29: "Request to open this course" on a locked course. Sends the request (as above) and opens a support
+// chat with the academy about that course, then takes the student to that chat. Asking again opens the same chat.
+export async function requestCourseChat(fd) {
+  const { sb, user, profile } = await getMe();
+  if (!user || !profile) redirect('/login');
+  const s = ok(fd.get('subject_id'));
+  if (!s) redirect('/subjects');
+  if (profile.role !== 'student' || profile.blocked) redirect(`/subjects/${s}`);
+  const { data, error } = await sb.rpc('open_course_request', { p_subject: s });
+  const chat = ok(data?.chat);
+  if (error || !chat) redirect(`/subjects/${s}?req=${/too many/.test(error?.message || '') ? 'many' : 'error'}`);
+  const rid = ok(data?.request);
+  if (data?.fresh && rid) {
+    after(async () => {
+      try {
+        const adm = supabaseAdmin();
+        const [{ data: who }, { data: q }] = await Promise.all([
+          adm.rpc('access_request_staff', { p_id: rid }),
+          adm.from('access_requests').select('subjects(name)').eq('id', rid).maybeSingle(),
+        ]);
+        const ids = (Array.isArray(who) ? who : []).map((x) => (typeof x === 'string' ? x : x?.access_request_staff || x?.id)).filter(Boolean);
+        await pushTo(ids, { title: 'طلب فتح · Access request', body: `${profile.student_code || ''} ${profile.full_name || ''} · ${q?.subjects?.name || ''}`.trim(), url: `/staff/requests/${rid}`, tag: 'access' });
+      } catch (e) { console.error('[access] notify failed', e?.message); }
+    });
+  }
+  revalidatePath(`/subjects/${s}`);
+  revalidatePath('/ask');
+  redirect(`/ask/${chat}`);
 }

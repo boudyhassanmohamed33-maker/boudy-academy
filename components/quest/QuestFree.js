@@ -1,22 +1,8 @@
 'use client';
-import { useState } from 'react';
-import { useT } from '@/components/LangCtx';
 import QuestPlay from '@/components/quest/QuestPlay';
 
-// The free game of a visitor (no course): play until the lives run out or he leaves. The ways to join
-// (the contest entry without a course, the transfer numbers) open under the game once the free game ends.
-export default function QuestFree({ world, pitch, children }) {
-  const t = useT();
-  const [ended, setEnded] = useState(false);
-  return (
-    <>
-      <QuestPlay world={world} trial pitch={pitch} onTrialEnd={() => setEnded(true)} />
-      {ended && children ? (
-        <details className="panel qjoin" open>
-          <summary><b>{t('Join the contest without subscribing', 'المشاركة في المسابقة بدون اشتراك')}</b></summary>
-          {children}
-        </details>
-      ) : null}
-    </>
-  );
+// The free game of a student with no course: play until the lives run out or they leave.
+// The contest signup (paid entry, transfer numbers) is always on the game page under the game (#join).
+export default function QuestFree({ world, pitch }) {
+  return <QuestPlay world={world} trial pitch={pitch} />;
 }

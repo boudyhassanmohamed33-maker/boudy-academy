@@ -113,25 +113,23 @@ export default async function Quest({ searchParams }) {
         <>
           <div className="panel qpromo" role="note">
             <b>{t('Your free game', 'محاولتك المجانية')}</b>
-            <p className="small" style={{ margin: '4px 0 0' }}>{t('Play for free, without questions and with no level limit, until your lives run out or you leave. Students in a course answer questions at the doors, earn 🔥 streaks and enter the prize draw.', 'العب مجانًا بدون أسئلة وبلا حد للمستويات، حتى تنفد أرواحك أو تخرج. طلاب الكورسات يجيبون عن الأسئلة عند الأبواب ويكسبون 🔥 استريكات ويدخلون السحب على الجوائز.')}</p>
+            <p className="small" style={{ margin: '4px 0 8px' }}>{t('Play for free, without questions and with no level limit, until your lives run out or you leave. Contest players answer questions at the doors, earn 🔥 streaks and enter the prize draw.', 'العب مجانًا بدون أسئلة وبلا حد للمستويات، حتى تنفد أرواحك أو تخرج. المشتركون في المسابقة يجيبون عن الأسئلة عند الأبواب ويكسبون 🔥 استريكات ويدخلون السحب على الجوائز.')}</p>
+            <a className="btn sm" href="#join">🎟️ {t('Join the contest', 'اشترك في المسابقة')}</a>
           </div>
-          <QuestFree key={`${cur.world}-trial`} world={cur.world} pitch={PITCH}>{passCard}</QuestFree>
+          <QuestFree key={`${cur.world}-trial`} world={cur.world} pitch={PITCH} />
         </>
       )}
 
-      {mode === 'used' && (
-        <div className="panel qpromo" role="note">
-          <span className="qpromo-ic" aria-hidden="true">🎮</span>
-          <b>{t('Keep playing with questions', 'كمّل اللعب بالأسئلة')}</b>
-          <p className="small" style={{ margin: '4px 0 8px' }}>{t('You have used your free game. Students in a course play with no limit: they answer questions at the doors, earn 🔥 streaks, climb the ranking and enter the prize draw.', 'استخدمت محاولتك المجانية. طلاب الكورسات يلعبون بلا حد: يجيبون عن الأسئلة عند الأبواب، ويكسبون 🔥 استريكات، ويصعدون في الترتيب، ويدخلون السحب على الجوائز.')}</p>
-          <Link className="btn" href="/subjects">{t('See the courses', 'تصفّح الكورسات')}</Link>
-        </div>
-      )}
-      {mode === 'used' && passCard && (
-        <details className="panel qjoin">
-          <summary><b>{t('Join the contest without subscribing', 'المشاركة في المسابقة بدون اشتراك')}</b></summary>
-          {passCard}
-        </details>
+      {outsider && (
+        <section id="join" className="panel qpromo qjoinbox" aria-labelledby="qjoin-h">
+          <h3 id="qjoin-h" style={{ margin: '0 0 4px' }}>🎟️ {t('Join the contest', 'اشترك في المسابقة')}</h3>
+          <p className="small" style={{ margin: '0 0 8px' }}>
+            {mode === 'used'
+              ? t('You have used your free game. Join the contest to play with questions, earn 🔥 streaks, climb the ranking and enter the prize draw.', 'استخدمت محاولتك المجانية. اشترك في المسابقة لتلعب بالأسئلة، وتكسب 🔥 استريكات، وتصعد في الترتيب، وتدخل السحب على الجوائز.')
+              : t('Join the contest to play with questions, earn 🔥 streaks, climb the ranking and enter the prize draw.', 'اشترك في المسابقة لتلعب بالأسئلة، وتكسب 🔥 استريكات، وتصعد في الترتيب، وتدخل السحب على الجوائز.')}
+          </p>
+          {passCard || <p className="small mut" style={{ margin: 0 }}>{t('Joining the contest is not open right now. Ask the academy in the messages.', 'الاشتراك في المسابقة غير متاح الآن. اسأل الأكاديمية في الرسائل.')}</p>}
+        </section>
       )}
 
       <h3>{t('Ranking: highest score', 'الترتيب: أعلى نتيجة')}</h3>

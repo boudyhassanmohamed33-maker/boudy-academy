@@ -37,6 +37,8 @@ export default async function StaffChat({ params }) {
     notFound();
   }
   c.student = maskStudent(c.student, profile, lang);
+  // round 29: a chat the student opened from "Request to open this course" links to that request (read on its own, so the page works before the SQL file)
+  const { data: rq } = profile.role === 'assistant' ? { data: null } : await sb.from('chats').select('request_id').eq('id', id).maybeSingle();
   const [{ data: msgs }, { data: canPost }] = await Promise.all([
     sb.from('chat_messages').select('id, kind, body, duration_sec, from_staff, sender_id, sender_name, created_at').eq('chat_id', id).order('created_at').limit(500),
     sb.rpc('can_post_chat', { p_chat: id }),
@@ -63,6 +65,7 @@ export default async function StaffChat({ params }) {
             <span>
               <h2>{c.student?.full_name || t('Student', 'طالب')}</h2>
               <span className="small" style={{ opacity: 0.85 }}>{[c.title, c.subjects?.name, c.student?.email].filter(Boolean).join(' · ')}</span>
+              {rq?.request_id && <Link className="small" href={`/staff/requests/${rq.request_id}`} style={{ display: 'block', color: '#ffd166' }}>🔑 {t('Open the course request', 'افتح طلب فتح الكورس')}</Link>}
             </span>
           </span>
           {c.status === 'open' && !viewOnly ? (

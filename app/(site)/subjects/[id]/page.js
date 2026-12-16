@@ -15,6 +15,7 @@ import { staffName } from '@/lib/roles';
 import { firstWhatsApp, waLink, openCourseText } from '@/lib/support';
 import { ITEM_KIND, ITEM_ICON, itemHref } from '@/lib/contentKinds';
 import RequestButton from '@/components/RequestButton';
+import { requestCourseChat } from '@/app/actions/access';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,12 +32,15 @@ export default async function SubjectPage({ params, searchParams }) {
   const { data: s } = await sb.from('subjects').select('*').eq('id', id).single();
   if (!s) notFound();
   const ad = supabaseAdmin();
-  const [{ data: teacher }, { data: lessons }, { data: reviews }, { data: mats }, acc] = await Promise.all([
-    subjectTeacher(ad, s),
+  const [{ data: teacher }, acc] = await Promise.all([subjectTeacher(ad, s), accessState(user.id, id)]);
+  // round 29: a course that is not open shows nothing of its content (no lectures, counts, reviews or books).
+  // Nothing of it is read here, so nothing of it reaches the page.
+  const closed = !acc.subjectOpen;
+  const none = Promise.resolve({ data: [] });
+  const [{ data: lessons }, { data: reviews }, { data: mats }] = closed ? [{ data: [] }, { data: [] }, { data: [] }] : await Promise.all([
     sb.from('lessons').select('id, position, title, description, duration_min, bunny_video_id, solution_video_id, pdf_path, solution_path, free_preview, price, discount_on, discount_price, ask_submit').eq('subject_id', id).order('position'),
     sb.from('reviews').select('id, kind, title, bunny_video_id, pdf_path, free, price, discount_on, discount_price, position').eq('subject_id', id).order('position').order('created_at'),
     sb.from('materials').select('id, kind, title, file_path').eq('subject_id', id).order('created_at'),
-    accessState(user.id, id),
   ]);
   const student = profile?.role === 'student';
   const [whats, { data: myReqs }, { data: myPromos }, { data: qw }] = await Promise.all([
@@ -73,9 +77,9 @@ export default async function SubjectPage({ params, searchParams }) {
   );
   // which lessons / reviews have a video (read on the server; the links themselves never reach this page)
   const [{ data: lv }, { data: rv }, { data: ml }, { data: paySet }, { data: myPays }, { data: fee }] = await Promise.all([
-    ad.from('lesson_videos').select('lesson_id, video_url, solution_url, pdf_url, solution_pdf_url').in('lesson_id', (lessons || []).map((l) => l.id)),
-    ad.from('review_videos').select('review_id, video_url, pdf_url').in('review_id', (reviews || []).map((r) => r.id)),
-    ad.from('material_links').select('material_id, file_url').in('material_id', (mats || []).map((m) => m.id)),
+    closed ? none : ad.from('lesson_videos').select('lesson_id, video_url, solution_url, pdf_url, solution_pdf_url').in('lesson_id', (lessons || []).map((l) => l.id)),
+    closed ? none : ad.from('review_videos').select('review_id, video_url, pdf_url').in('review_id', (reviews || []).map((r) => r.id)),
+    closed ? none : ad.from('material_links').select('material_id, file_url').in('material_id', (mats || []).map((m) => m.id)),
     paid ? ad.from('pay_settings').select('vodafone_cash, instapay, note').eq('teacher_id', s.teacher_id).maybeSingle() : { data: null },
     paid ? ad.from('payments').select('id, status, plan, amount, review_note, created_at').eq('student_id', user.id).eq('subject_id', id)
       .eq('method', 'manual').order('created_at', { ascending: false }).limit(1) : { data: null },
@@ -89,7 +93,7 @@ export default async function SubjectPage({ params, searchParams }) {
   const tp = termPrice(s);
   const full = Number(s.month_price) * s.term_months;
   const extrasOpen = acc.subjectOpen;
-  const showTabs = acc.subjOv !== 'locked' && (acc.subjectOpen || !paid);
+  const showTabs = !closed && acc.subjOv !== 'locked';
   const revOf = (k) => (reviews || []).filter((r) => r.kind === k);
   // school tracks: each lecture's exam comes before the next lecture; work can be handed in on every lecture
   const lessonIds = (lessons || []).map((l) => l.id);
@@ -147,13 +151,20 @@ export default async function SubjectPage({ params, searchParams }) {
       </div>
       <div className="band">
         <div className="wrap">
+          {student && closed && sp?.req && <p className="panel err" role="alert">{sp.req === 'many' ? t('Too many requests today. Please try again tomorrow.', 'طلبات كثيرة اليوم. حاول مرة أخرى غدًا.') : t('The request could not be sent. Please try again.', 'تعذر إرسال الطلب. حاول مرة أخرى.')}</p>}
           {sp?.pay === 'error' && <p className="err">The payment page could not be opened. Please try again later.</p>}
           {!paid && !acc.subjectOpen && (
             <div className="panel">
               <b>🔒 {t('This course is not open to you yet', 'هذا الكورس غير متاح لك بعد')}</b><br />
               <span className="small">{t('Access is granted to your account email:', 'يتم فتح الكورس على البريد الإلكتروني لحسابك:')} <b dir="ltr">{profile?.email}</b></span>
               <p style={{ margin: '10px 0 0' }}>
-                {student ? <RequestButton subjectId={s.id} done={asked.has(':')} big label={t('Request to open this course', 'اطلب فتح الكورس')} />
+                {student ? (
+                  <form action={requestCourseChat} className="reqchat">
+                    <input type="hidden" name="subject_id" value={s.id} />
+                    <button className="btn req" type="submit">💬 {asked.has(':') ? t('Follow your request in Messages', 'تابع طلبك في رسائل الدعم') : t('Request to open this course', 'اطلب فتح الكورس')}</button>
+                    <span className="small mut" style={{ display: 'block', marginTop: 6 }}>{t('This opens a support chat with the academy about this course.', 'هتتحول لرسائل الدعم مع الأكاديمية بخصوص الكورس ده.')}</span>
+                  </form>
+                )
                   : whats
                   ? <a className="btn sm walock" href={waLink(whats, openCourseText(lang, s.name, profile?.student_code))} target="_blank" rel="noopener noreferrer">{t('Ask support on WhatsApp to open it', 'اطلب فتحه من الدعم على واتساب')}</a>
                   : <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/support">{t('Contact us to open it', 'تواصل معنا لفتحه')}</Link>}
