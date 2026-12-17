@@ -8,6 +8,8 @@ import NoOpenNote from '@/components/NoOpenNote';
 import { setBlocked, setOverride } from '@/app/actions/staff';
 import { paymentsEnabled } from '@/lib/site';
 import EmailAccess from './EmailAccess';
+import StudentFind from '@/components/StudentFind';
+import { toEnDigits } from '@/lib/phone';
 import ConfirmButton from '@/components/Confirm';
 import Avatar from '@/components/Avatar';
 import { getT } from '@/lib/lang';
@@ -54,21 +56,26 @@ export default async function Students({ searchParams }) {
   let mq = sb.from('subjects').select('id, name, university_id, faculty, level, universities(name, kind, position), lessons(id, title, position)').order('name');
   mq = await scopeSubjects(mq, sb, user, profile);
   const { data: mySubjects } = await mq;
-  const term = String(sp?.q || '').trim().replace(/[%,()]/g, '');
+  const term = toEnDigits(String(sp?.q || '')).trim().replace(/[%,()"*\\]/g, '');
   const { data: trackList } = await sb.from('universities').select('id, name, short, kind, position').order('name');
   const tracks = sortTracks(trackList);
   const facs = await getFaculties();
   const pickTrack = tracks.find((u) => u.id === sp?.track) || null;
-  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, student_code, is_test, universities(name, kind)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(60);
+  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, student_code, must_id, is_test, created_at, universities(name, kind)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(60);
   if (pickTrack) q = q.eq('university_id', pickTrack.id);
   if (facs.some((f) => f.key === sp?.fac)) q = q.eq('faculty', sp.fac);
   if (/^(p|[1-4]|sec[1-3]|prep3)$/.test(sp?.year || '')) q = q.eq('study_year', sp.year);
-  if (term) q = q.or(`full_name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%,student_code.ilike.%${term}%`);
+  if (term) q = q.or(`full_name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%,student_code.ilike.%${term}%,must_id.ilike.%${term}%`);
   const { data: students } = await q;
+  // opening a student here also clears their «جديد» mark
+  if (profile.role === 'admin' && /^[0-9a-f-]{36}$/i.test(sp?.s || '')) await sb.from('new_students').delete().eq('student_id', sp.s);
+  // «جديد»: students who signed up since round 31 and whose page the admin has not opened yet (the admin only)
+  const { data: fresh } = profile.role === 'admin' ? await sb.from('new_students').select('student_id') : { data: [] };
+  const isNew = new Set((fresh || []).map((r) => r.student_id));
 
   let detail = null;
   if (sp?.s) {
-    const { data: st } = await sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, max_devices, universities(name, kind)').eq('id', sp.s).eq('role', 'student').is('removed_at', null).maybeSingle();
+    const { data: st } = await sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, school_name, grade, city, student_code, must_id, max_devices, universities(name, kind)').eq('id', sp.s).eq('role', 'student').is('removed_at', null).maybeSingle();
     if (st) {
       let sq = sb.from('subjects').select('id, name, university_id, faculty, level, universities(name, kind), lessons(id, title, position, free_preview)').order('name');
       sq = await scopeSubjects(sq, sb, user, profile);
@@ -104,7 +111,7 @@ export default async function Students({ searchParams }) {
         {mgr && <p className="okmsg small">{t('You can look at everything. Any change you make is sent to the admin for approval.', 'يمكنك الاطلاع على كل شيء، وأي تغيير تجريه يُرسل إلى المدير للموافقة.')}</p>}
         {canOpen ? <EmailAccess subjects={mySubjects || []} /> : <NoOpenNote t={t} />}
         <form className="stufilter" style={{ marginBottom: 14 }}>
-          <input type="text" name="q" defaultValue={term} placeholder={t('Search by name, email, mobile or code', 'ابحث بالاسم أو البريد أو الهاتف أو الكود')} />
+          <StudentFind name="q" defaultValue={term} go placeholder={t('Search by university ID, code, name, email or mobile', 'ابحث بالرقم الجامعي أو الكود أو الاسم أو البريد أو الهاتف')} />
           <select name="track" defaultValue={pickTrack?.id || ''} aria-label={t('Package', 'الباقة')}>
             <option value="">{t('All packages', 'كل الباقات')}</option>
             {tracks.map((u) => <option key={u.id} value={u.id}>{trackName(u, t)}</option>)}
@@ -125,8 +132,9 @@ export default async function Students({ searchParams }) {
           {(students || []).map((s) => (
             <div className={`stu ${s.blocked ? 'off' : ''}`} key={s.id}>
               <div className="top">
-                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{packageText(s, s.universities, t)}</span>{s.approval && s.approval !== 'approved' && <> · <span className="tag or">{s.approval === 'pending' ? t('Waiting approval', 'بانتظار الموافقة') : t('Declined', 'مرفوض')}</span></>}{s.student_code && <> · <code className="small">{s.student_code}</code></>}</span></span>
+                <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{packageText(s, s.universities, t)}</span>{s.approval && s.approval !== 'approved' && <> · <span className="tag or">{s.approval === 'pending' ? t('Waiting approval', 'بانتظار الموافقة') : t('Declined', 'مرفوض')}</span></>}{s.student_code && <> · <code className="small">{s.student_code}</code></>}{s.must_id && <> · <span className="small" dir="ltr">ID {s.must_id}</span></>}</span></span>
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {isNew.has(s.id) && !s.is_test && <span className="tag newtag">{t('New', 'جديد')}</span>}
                   {s.is_test && <span className="tag test">TEST</span>}
                   {s.blocked && <span className="tag bad">{t('Banned', 'محظور')}</span>}
                   <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?s=${s.id}${term ? `&q=${encodeURIComponent(term)}` : ''}`}>{t('Manage', 'إدارة')}</Link>
@@ -141,7 +149,7 @@ export default async function Students({ searchParams }) {
         {!detail ? <p className="panel mut">{t('Select a student.', 'اختر طالبًا.')}</p> : (
           <div className="panel">
             <div className="top" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Avatar id={detail.st.id} path={detail.st.avatar_path} name={detail.st.full_name} size={56} /><span><h3 style={{ margin: 0 }}>{detail.st.full_name}</h3><span className="small mut"><Link href={`/staff/students/${detail.st.id}`} dir="ltr">{detail.st.email}</Link> · {detail.st.phone}</span><br /><span className="small">{t('Student code', 'كود الطالب')} <code dir="ltr">{detail.st.student_code}</code></span></span></span>
+              <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Avatar id={detail.st.id} path={detail.st.avatar_path} name={detail.st.full_name} size={56} /><span><h3 style={{ margin: 0 }}>{detail.st.full_name}</h3><span className="small mut"><Link href={`/staff/students/${detail.st.id}`} dir="ltr">{detail.st.email}</Link> · {detail.st.phone}</span><br /><span className="small">{t('Student code', 'كود الطالب')} <code dir="ltr">{detail.st.student_code}</code>{detail.st.must_id && <> · {t('University ID', 'الرقم الجامعي')} <b dir="ltr">{detail.st.must_id}</b></>}</span></span></span>
               {boss ? (
                 <form action={setBlocked}>
                   <input type="hidden" name="student_id" value={detail.st.id} />

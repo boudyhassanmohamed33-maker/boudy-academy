@@ -38,15 +38,10 @@ export async function requestAccess(subjectId, lessonId = null, reviewId = null)
 
 // The team handles a request: contacted / back to new / note (admin, admin team, the course's teacher);
 // approve / decline (the admin or the course's teacher). Approving opens what was asked for.
-export async function setRequest(prev, fd) {
-  const { sb, user } = await getMe();
-  if (!user) return { error: 'not allowed' };
-  const id = ok(fd.get('id'));
-  const status = String(fd.get('status') || '');
-  if (!id || !['new', 'contacted', 'approved', 'declined'].includes(status)) return { error: 'bad request' };
-  const note = fd.has('note') ? String(fd.get('note') || '').slice(0, 1000) : null;
+// one status change through the database (which checks who may do it); approving opens what was asked for
+async function applyRequest(sb, id, status, note) {
   const { error } = await sb.rpc('set_access_request', { p_id: id, p_status: status, p_note: note });
-  if (error) return { error: /not allowed/.test(error.message) ? 'not allowed' : 'could not save' };
+  if (error) return /not allowed/.test(error.message) ? 'not allowed' : 'could not save';
   if (status === 'approved') {
     after(async () => {
       try {
@@ -55,9 +50,44 @@ export async function setRequest(prev, fd) {
       } catch (e) { console.error('[access] notify failed', e?.message); }
     });
   }
+  return null;
+}
+
+export async function setRequest(prev, fd) {
+  const { sb, user } = await getMe();
+  if (!user) return { error: 'not allowed' };
+  const id = ok(fd.get('id'));
+  const status = String(fd.get('status') || '');
+  if (!id || !['new', 'contacted', 'approved', 'declined'].includes(status)) return { error: 'bad request' };
+  const note = fd.has('note') ? String(fd.get('note') || '').slice(0, 1000) : null;
+  const err = await applyRequest(sb, id, status, note);
+  if (err) return { error: err };
   revalidatePath('/staff/requests');
   revalidatePath(`/staff/requests/${id}`);
   return { ok: true, status, at: Date.now() };
+}
+
+// Round 31: one tap on a request card (contacted / open the course / decline with an optional reason).
+// The decline reason, when written, is kept as the request's note for the team.
+export async function quickRequest(fd) {
+  const { sb, user } = await getMe();
+  if (!user) return;
+  const id = ok(fd.get('id'));
+  const status = String(fd.get('status') || '');
+  if (!id || !['new', 'contacted', 'approved', 'declined'].includes(status)) return;
+  const reason = String(fd.get('reason') || '').trim().slice(0, 300);
+  await applyRequest(sb, id, status, status === 'declined' && reason ? `سبب الرفض: ${reason}` : null);
+  revalidatePath('/staff/requests');
+  revalidatePath(`/staff/requests/${id}`);
+}
+
+// Round 31: open several requests at once (each one goes through the same check and opening as one tap)
+export async function bulkApprove(fd) {
+  const { sb, user } = await getMe();
+  if (!user) return;
+  const ids = [...new Set(fd.getAll('pick').map(ok).filter(Boolean))].slice(0, 50);
+  for (const id of ids) await applyRequest(sb, id, 'approved', null);
+  revalidatePath('/staff/requests');
 }
 
 // Round 29: "Request to open this course" on a locked course. Sends the request (as above) and opens a support

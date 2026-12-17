@@ -4,14 +4,16 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { pick } from '@/lib/i18n';
 
-// A note at the top of the page for a student whose profile is not complete (no mobile number, no photo, or no
-// guardian number for school students). It shows every time the site is opened; "Later" hides it until the next
-// visit only. It never blocks anything.
+// A note at the top of the page for a student whose profile is not complete (no mobile number, no photo, no
+// guardian number for school students, or no university ID for MUST students). It shows every time the site is
+// opened; "Later" hides it until the next visit only. It blocks nothing by itself: it tells the student that the
+// academy may stop an account whose details stay incomplete (the admin decides, with «حظر»).
 const KEY = 'baProfileLater';
 const NAMES = {
   phone: ['your mobile number', 'رقم هاتفك'],
   photo: ['your photo', 'صورتك الشخصية'],
   guardian: ['your parent or guardian mobile', 'رقم هاتف ولي الأمر'],
+  mustid: ['your university ID', 'الرقم الجامعي'],
 };
 
 export default function ProfileNudge({ missing = [], lang = 'en' }) {
@@ -31,8 +33,8 @@ export default function ProfileNudge({ missing = [], lang = 'en' }) {
     <div className="pnudge" role="note">
       <span className="pnicon" aria-hidden="true">👤</span>
       <div className="pntext">
-        <b>{t('Complete your profile', 'أكمل بياناتك')}</b>
-        <small>{t(`Please add ${list.join(lang === 'ar' ? '، ' : ', ')} so the academy can reach you.`, `برجاء إضافة ${list.join('، ')} حتى تتمكن الأكاديمية من التواصل معك.`)}</small>
+        <b>{t('Your details must be complete', 'يجب استكمال بياناتك')}</b>
+        <small>{t(`Please add ${list.join(', ')}. The academy may stop accounts whose details stay incomplete.`, `برجاء إضافة ${list.join('، ')}. قد توقف الأكاديمية الحسابات التي تظل بياناتها غير مكتملة.`)}</small>
       </div>
       <span className="pnacts">
         <Link className="btn sm" href="/account">{t('Complete now', 'أكمل الآن')}</Link>

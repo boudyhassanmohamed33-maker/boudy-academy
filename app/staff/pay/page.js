@@ -15,9 +15,10 @@ import ConfirmButton from '@/components/Confirm';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Team pay' };
 
-const LABEL = { session: 'Session', late: 'Late reply', noreply: 'No reply', bonus: 'Bonus', deduction: 'Deduction', payout: 'Paid out' };
-const LABEL_AR = { session: 'جلسة', late: 'رد متأخر', noreply: 'بلا رد', bonus: 'مكافأة', deduction: 'خصم', payout: 'تم الصرف' };
-const PLUS = { session: true, bonus: true };
+const LABEL = { session: 'Session', late: 'Late reply', noreply: 'No reply', bonus: 'Bonus', deduction: 'Deduction', payout: 'Paid out', wage: 'Pay', advance: 'Advance' };
+const LABEL_AR = { session: 'جلسة', late: 'رد متأخر', noreply: 'بلا رد', bonus: 'مكافأة', deduction: 'خصم', payout: 'تم الصرف', wage: 'قبض', advance: 'سلفة' };
+const PLUS = { session: true, bonus: true, wage: true };
+const HAND = ['wage', 'bonus', 'deduction', 'advance'];
 const day = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s : null);
 const cairoToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 const mins = (m, ar) => { m = Number(m) || 0; return m >= 60 ? (ar ? `${Math.floor(m / 60)} س ${m % 60} د` : `${Math.floor(m / 60)} h ${m % 60} min`) : (ar ? `${m} د` : `${m} min`); };
@@ -71,14 +72,14 @@ export default async function Pay({ searchParams }) {
         <h2 style={{ margin: 0 }}>{boss ? t('Team pay', 'مستحقات الفريق') : t('My earnings', 'أرباحي')}</h2>
         <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/staff/pay-requests">{t('Bonus and deduction requests', 'طلبات البونص والخصم')}{pendingReqs ? <span className="tag or" style={{ marginInlineStart: 6 }}>{pendingReqs}</span> : null}</Link>
       </div>
-      {boss && <p className="small mut" style={{ marginTop: 0 }}>{t('The scientific team is paid per chat session, plus tasks and bonuses. The admin team is paid for tasks and bonuses only. Teachers are paid by a share of what students pay, on Finances. A task amount is added when you accept the finished task and set its amount. Recording a payout takes it off the balance; you can pay all of it or part of it. Each member sees their own pay on My tasks.', 'التيم العلمي يُحاسَب بالجلسة مع المهام والمكافآت. التيم الإداري يُحاسَب بالمهام والمكافآت فقط. المدرس يُحاسَب بنسبة مما يدفعه الطلاب في صفحة «المعاملات المالية». مبلغ المهمة يُضاف عند قبول المهمة المنجزة وتحديد مبلغها. تسجيل الصرف يُخصم من الرصيد، ويمكنك صرف الرصيد كله أو جزء منه. يرى كل عضو مستحقاته في صفحة «مهامي».')}</p>}
+      {boss && <p className="small mut" style={{ marginTop: 0 }}>{t('The scientific team is paid per chat session, plus tasks and bonuses. The admin team gets the pay you set directly («Pay»), plus tasks and bonuses. Teachers are paid by a share of what students pay, on Finances. A task amount is added when you accept the finished task and set its amount. Recording a payout takes it off the balance; you can pay all of it or part of it. Each member sees their own pay on My tasks.', 'التيم العلمي يُحاسَب بالجلسة مع المهام والمكافآت. التيم الإداري يأخذ القبض الذي تكتبه مباشرة «قبض» مع المهام والمكافآت. المدرس يُحاسَب بنسبة مما يدفعه الطلاب في صفحة «المعاملات المالية». مبلغ المهمة يُضاف عند قبول المهمة المنجزة وتحديد مبلغها. تسجيل الصرف يُخصم من الرصيد، ويمكنك صرف الرصيد كله أو جزء منه. يرى كل عضو مستحقاته في صفحة «مهامي».')}</p>}
 
       {!chat && who && (
         <div className="panel payrule">
           <b>{who.role === 'teacher' ? t('Teacher: tasks and bonuses', 'المدرس: المهام والمكافآت') : t('Admin team pay', 'مستحقات التيم الإداري')}</b>
           <p className="small" style={{ margin: '6px 0 0' }}>{who.role === 'teacher'
             ? t('Only task amounts, bonuses and deductions are here. The teacher\'s share of what students pay is on Finances.', 'هنا مبالغ المهام والمكافآت والخصومات فقط. نصيب المدرس مما يدفعه الطلاب في صفحة «المعاملات المالية».')
-            : t('No session price. The balance is the amounts of accepted tasks plus bonuses, minus deductions and payouts. They see the same on My tasks.', 'لا يُحسب له سعر جلسات. رصيده = مبالغ المهام المقبولة + المكافآت − الخصومات − ما تم صرفه، ويرى ذلك في صفحة «مهامي».')}</p>
+            : t('No session price. You set their pay directly with «Pay» below, and add a bonus for a task when you like. Balance = pay + bonuses + accepted task amounts − deductions − advances − payouts. An advance can take it below zero. They see the same on My tasks.', 'لا يُحسب له سعر جلسات. تكتب قبضه مباشرة من «قبض» بالأسفل، وتضيف مكافأة على أي مهمة حسب رغبتك. الرصيد = القبض + المكافآت + مبالغ المهام المقبولة − الخصومات − السلف − ما تم صرفه، وقد تجعله السلفة بالسالب. ويرى ذلك في صفحة «مهامي».')}</p>
         </div>
       )}
 
@@ -139,7 +140,7 @@ export default async function Pay({ searchParams }) {
                   {boss && <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/review?who=${who.id}`}>{t('Review chats', 'مراجعة المحادثات')}</Link>}
                 </div>
                 <div className="paynums">
-                  <div><small>{t('Balance now', 'الرصيد الحالي')}</small><b>{fmtEGP(e.balance ?? 0, lang)}</b></div>
+                  <div><small>{t('Balance now', 'الرصيد الحالي')}</small><b className={Number(e.balance ?? 0) < 0 ? 'neg' : ''} dir="ltr">{Number(e.balance ?? 0) < 0 ? '− ' : ''}{fmtEGP(Math.abs(Number(e.balance ?? 0)), lang)}</b></div>
                   <div><small>{t('Earned in total', 'إجمالي المكتسب')}</small><b>{fmtEGP(e.total_earned ?? 0, lang)}</b></div>
                   <div><small>{t('Paid in total', 'إجمالي المدفوع')}</small><b>{fmtEGP(e.total_paid ?? 0, lang)}</b></div>
                   <div><small>{t('Payouts', 'المدفوعات')}</small><b>{e.payouts ?? 0}</b></div>
@@ -162,26 +163,30 @@ export default async function Pay({ searchParams }) {
                         <input name="amount" type="number" min="1" max={Number(e.balance)} step="any" inputMode="decimal" required defaultValue={Number(e.balance)} />
                         <span className="small mut">{t(`Balance ${fmtEGP(e.balance, lang)}. You can pay part now and the rest later; the rest stays in the balance.`, `الرصيد ${fmtEGP(e.balance, lang)}. يمكنك صرف جزء الآن والباقي لاحقًا، ويبقى الباقي في الرصيد.`)}</span></label>
                       <label className="f" style={{ margin: 0 }}>{t('Note', 'ملاحظة')}{' '}<small>{t('Optional', 'اختياري')}</small><input name="note" maxLength={300} placeholder={t('Cash, Vodafone Cash…', 'نقدًا، فودافون كاش…')} /></label>
-                    </ActForm> : <p className="small mut" style={{ margin: 0 }}>{t('Nothing is due to pay out now.', 'لا يوجد رصيد مستحق للصرف الآن.')}</p>}
+                    </ActForm> : <p className="small mut" style={{ margin: 0 }}>{Number(e.balance ?? 0) < 0 ? t('The balance is below zero because of an advance. It evens out with the next pay.', 'الرصيد بالسالب بسبب سلفة، ويتسوّى مع القبض التالي.') : t('Nothing is due to pay out now.', 'لا يوجد رصيد مستحق للصرف الآن.')}</p>}
                   </div>
-                )}
-                {admin && (
-                  <details className="dedbox">
-                    <summary className="btn sm ghost">− {t('Deduct', 'خصم')}</summary>
-                    <ActForm key={`ded-${who.id}-${(lines?.data || []).length}`} action={addAdjustment} submit={t('Deduct from the balance', 'خصم من الرصيد')} btn="btn sm dark"
-                      confirm={t(`Deduct this amount from ${who.full_name || ''}?`, `خصم هذا المبلغ من ${who.full_name || ''}؟`)}>
-                      <input type="hidden" name="staff_id" value={who.id} />
-                      <input type="hidden" name="kind" value="deduction" />
-                      <div className="row2">
-                        <label className="f">{t('Amount (EGP)', 'المبلغ (جنيه)')}<input name="amount" type="number" min="1" max="100000" step="1" inputMode="numeric" required /></label>
-                        <label className="f">{t('Reason', 'السبب')}<input name="note" maxLength={300} required placeholder={t('e.g. Late on the lecture video', 'مثال: تأخير في رفع فيديو المحاضرة')} /></label>
-                      </div>
-                      <p className="small mut" style={{ margin: 0 }}>{t('It comes off the balance and the member sees the date, amount and reason. You can delete it from All entries below. Automatic late-reply deductions are separate.', 'يُخصم من الرصيد، ويرى العضو التاريخ والمبلغ والسبب. يمكنك حذفه من «كل القيود» بالأسفل. خصومات تأخير الرد التلقائية منفصلة عنه.')}</p>
-                    </ActForm>
-                  </details>
                 )}
               </div>
 
+              {admin && (
+                <div className="panel paymoney" style={{ marginTop: 16 }}>
+                  <b>{t('Pay, bonus, deduction or advance', 'قبض أو مكافأة أو خصم أو سلفة')}</b>
+                  <ActForm key={`adj-${who.id}-${(lines?.data || []).length}`} action={addAdjustment} submit={t('Save', 'حفظ')} btn="btn sm dark">
+                    <input type="hidden" name="staff_id" value={who.id} />
+                    <div className="row2">
+                      <label className="f">{t('Type', 'النوع')}<select name="kind" defaultValue={chat ? 'bonus' : 'wage'}>
+                        <option value="wage">{t('Pay (+), e.g. this week', 'قبض (+) مثل قبض هذا الأسبوع')}</option>
+                        <option value="bonus">{t('Bonus (+)', 'مكافأة (+)')}</option>
+                        <option value="deduction">{t('Deduction (−)', 'خصم (−)')}</option>
+                        <option value="advance">{t('Advance (−), taken from their pay', 'سلفة (−) تُخصم من القبض')}</option>
+                      </select></label>
+                      <label className="f">{t('Amount (EGP)', 'المبلغ (جنيه)')}<input name="amount" type="number" min="1" max="100000" step="any" inputMode="decimal" required /></label>
+                    </div>
+                    <label className="f">{t('Note', 'ملاحظة')}{' '}<small>{t('The team member sees it. Required for a deduction.', 'يراها عضو الفريق، ومطلوبة في الخصم.')}</small><input name="note" maxLength={300} placeholder={t('e.g. Pay for the week of 14 Dec', 'مثال: قبض أسبوع 14 ديسمبر')} /></label>
+                    <p className="small mut" style={{ margin: 0 }}>{t('Pay and bonuses add to the balance. Deductions and advances come off it, and an advance can take the balance below zero until the next pay. Entries added here can be deleted from All entries below.', 'القبض والمكافأة يُضافان إلى الرصيد. الخصم والسلفة يُخصمان منه، والسلفة قد تجعل الرصيد بالسالب حتى القبض التالي. يمكن حذف ما يُضاف هنا من «كل القيود» بالأسفل.')}</p>
+                  </ActForm>
+                </div>
+              )}
               <div className="panel" style={{ marginTop: 16 }}>
                 <form className="row2" style={{ alignItems: 'end' }}>
                   {boss && <input type="hidden" name="who" value={who.id} />}
@@ -196,7 +201,7 @@ export default async function Pay({ searchParams }) {
                     <tr><td>{t('Late replies', 'الردود المتأخرة')}</td><td>{e.late ?? 0}</td><td>− {fmtEGP(e.late_total ?? 0, lang)}</td></tr>
                     <tr><td>{t('Closed without a reply', 'أُنهيت بلا رد')}</td><td>{e.noreply ?? 0}</td><td>− {fmtEGP(e.noreply_total ?? 0, lang)}</td></tr>
                     </>}
-                    <tr><td>{t('Bonuses and tasks', 'المكافآت والمهام')}</td><td></td><td>+ {fmtEGP(e.bonuses ?? 0, lang)}</td></tr>
+                    <tr><td>{t('Pay, bonuses and tasks', 'القبض والمكافآت والمهام')}</td><td></td><td>+ {fmtEGP(e.bonuses ?? 0, lang)}</td></tr>
                     <tr><td>{t('Other deductions', 'خصومات أخرى')}</td><td></td><td>− {fmtEGP(e.deductions ?? 0, lang)}</td></tr>
                     <tr className="tot"><td>{t('Earned in this period', 'المكتسب في هذه الفترة')}</td><td></td><td>{fmtEGP(e.net ?? 0, lang)}</td></tr>
                   </tbody>
@@ -211,19 +216,6 @@ export default async function Pay({ searchParams }) {
                 </p>
               </div>
 
-              {admin && (
-                <div className="panel" style={{ marginTop: 16 }}>
-                  <b>{t('Add a bonus or a deduction', 'إضافة مكافأة أو خصم')}</b>
-                  <ActForm action={addAdjustment} submit={t('Add', 'إضافة')}>
-                    <input type="hidden" name="staff_id" value={who.id} />
-                    <div className="row2">
-                      <label className="f">{t('Type', 'النوع')}<select name="kind" defaultValue="bonus"><option value="bonus">{t('Bonus (+)', 'مكافأة (+)')}</option><option value="deduction">{t('Deduction (−)', 'خصم (−)')}</option></select></label>
-                      <label className="f">{t('Amount (EGP)', 'المبلغ (جنيه)')}<input name="amount" inputMode="decimal" required /></label>
-                    </div>
-                    <label className="f">{t('Reason', 'السبب')}{' '}<small>{t('The team member sees it', 'يراه عضو الفريق')}</small><input name="note" maxLength={300} /><Ar>السبب يظهر لعضو الفريق</Ar></label>
-                  </ActForm>
-                </div>
-              )}
 
               <div className="panel" style={{ marginTop: 16 }}>
                 <b>{t('Payouts', 'المدفوعات')}</b>
@@ -243,10 +235,10 @@ export default async function Pay({ searchParams }) {
                       {lines.data.map((l) => (
                         <tr key={l.id}>
                           <td className="small">{cairo(l.created_at, lang)}</td>
-                          <td><span className={`tag ${PLUS[l.kind] ? 'ok' : l.kind === 'payout' ? '' : 'bad'}`}>{(lang === 'ar' ? LABEL_AR : LABEL)[l.kind]}</span></td>
+                          <td><span className={`tag ${PLUS[l.kind] ? 'ok' : l.kind === 'payout' ? '' : l.kind === 'advance' ? 'or' : 'bad'}`}>{(lang === 'ar' ? LABEL_AR : LABEL)[l.kind]}</span></td>
                           <td dir="ltr">{PLUS[l.kind] ? '+' : '−'} {fmtEGP(l.amount, lang)}</td>
                           <td className="small">{l.chat_id && boss ? <Link href={`/staff/chats/${l.chat_id}`}>{l.note || t('Open chat', 'فتح المحادثة')}</Link> : l.task_id && /^Task · /.test(l.note || '') ? `${t('Task', 'مهمة')} · ${l.note.slice(7)}` : l.note || ''}</td>
-                          {admin && <td>{['bonus', 'deduction'].includes(l.kind) && !l.task_id && (
+                          {admin && <td>{HAND.includes(l.kind) && !l.task_id && (
                             <form action={deleteAdjustment}><input type="hidden" name="id" value={l.id} /><ConfirmButton msg={t('Delete this entry?', 'حذف هذا القيد؟')}>{t('Delete', 'حذف')}</ConfirmButton></form>
                           )}</td>}
                         </tr>

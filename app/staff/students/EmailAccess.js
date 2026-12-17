@@ -4,6 +4,7 @@ import { useActionState, useState } from 'react';
 import { setAccessByEmail } from '@/app/actions/staff';
 import { useT } from '@/components/LangCtx';
 import { trackName } from '@/lib/tracks';
+import StudentFind from '@/components/StudentFind';
 
 // Two steps per student email:
 //   1) "course entry": the student can enter the subject (lectures stay locked);
@@ -20,6 +21,13 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
   const [st, act, pending] = useActionState(setAccessByEmail, null);
   const [sid, setSid] = useState(subjectId || (subjects?.length === 1 ? subjects[0].id : ''));
   const [scope, setScope] = useState('subject');
+  const [who, setWho] = useState('');
+  // a student picked from the live search goes on its own line (by code, or email when there is no code)
+  const add = (s) => {
+    const key = s.code || s.email;
+    if (!key) return;
+    setWho((w) => { const lines = w.split(/\n/).map((x) => x.trim()).filter(Boolean); return lines.includes(key) ? w : [...lines, key].join('\n'); });
+  };
   const list = (subjectId ? lessons : subjects?.find((x) => x.id === sid)?.lessons) || [];
   const sorted = [...list].sort((a, b) => a.position - b.position);
   const cur = SCOPES.find(([k]) => k === scope);
@@ -35,8 +43,12 @@ export default function EmailAccess({ subjects, subjectId, lessons }) {
   return (
     <form action={act} className="panel" style={{ marginBottom: 18 }}>
       <h3 style={{ marginTop: 0 }}>{t('Open or lock access', 'فتح أو قفل الوصول')}</h3>
+      <div className="f">
+        <span>{t('Find a student', 'ابحث عن طالب')} <small>{t('type and tap the student to add them', 'اكتب ثم اضغط على الطالب لإضافته')}</small></span>
+        <StudentFind onPick={add} clearOnPick />
+      </div>
       <label className="f">{t('Students', 'الطلاب')} <small>{t('Code, email or mobile, one per line', 'الكود أو البريد أو رقم الهاتف، واحد في كل سطر')}</small>
-        <textarea name="emails" rows={3} dir="ltr" placeholder={'BA7K2M9Q\nstudent@gmail.com\n01012345678'} required />
+        <textarea name="emails" rows={3} dir="ltr" value={who} onChange={(e) => setWho(e.target.value)} placeholder={'BA7K2M9Q\nstudent@gmail.com\n01012345678'} required />
       </label>
       {subjectId ? <input type="hidden" name="subject_id" value={subjectId} /> : (
         <label className="f">{t('Course', 'الكورس')}

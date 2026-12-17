@@ -5,7 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import Avatar from '@/components/Avatar';
 import { cairo, cairoDate, fmtEGP } from '@/lib/util';
 import { getT } from '@/lib/lang';
-import { packageText, sortTracks } from '@/lib/tracks';
+import { packageText, sortTracks, isMust } from '@/lib/tracks';
+import { setMustId } from '@/app/actions/students';
 import { activeFaculties, getFaculties } from '@/lib/faculties';
 import PackageForm from './PackageForm';
 import ActForm from '@/components/ActForm';
@@ -31,9 +32,12 @@ export default async function StudentDetail({ params }) {
   // fees and promo codes are money: the admin only, never the admin team
   const money = profile.role === 'admin';
   const { data: st } = await sb.from('profiles')
-    .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, max_devices, lang, created_at, late_hold, universities(name, short, kind)')
+    .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, must_id, max_devices, lang, created_at, late_hold, universities(name, short, kind)')
     .eq('id', id).eq('role', 'student').maybeSingle();
   if (!st || (st.removed_at && profile.role !== 'admin')) notFound();
+  // the admin has opened this student: the «جديد» mark in the students list goes
+  if (profile.role === 'admin') await sb.from('new_students').delete().eq('student_id', id);
+  const mustUni = st.universities?.kind === 'uni' && isMust(st.universities);
 
   const [{ data: ovs }, { data: subjects }, { data: devices }, { data: fees }, { data: views }, { data: attempts }, { data: chats }] = await Promise.all([
     sb.from('access_overrides').select('subject_id, lesson_id, state').eq('student_id', id),
@@ -98,6 +102,7 @@ export default async function StudentDetail({ params }) {
         <div className="panel">
           <h3 style={{ marginTop: 0 }}>{t('Profile', 'الملف الشخصي')}</h3>
           <div className="kv">
+            {(mustUni || st.must_id) && <Row k={t('University ID', 'الرقم الجامعي')} v={st.must_id || t('Not added yet', 'لم يُضف بعد')} ltr={!!st.must_id} />}
             <Row k={t('Mobile', 'الهاتف')} v={st.phone} ltr />
             <Row k={t('WhatsApp', 'واتساب')} v={st.whatsapp} ltr />
             <Row k={t('Package', 'الباقة')} v={st.universities ? packageText(st, st.universities, t) : t('Not set', 'غير محدد')} />
@@ -119,6 +124,14 @@ export default async function StudentDetail({ params }) {
               <p className="small mut" style={{ margin: 0 }}>{st.parent_email && st.parent_optout
                 ? t('The parent stopped these e-mails from the link in an e-mail. Saving again turns them back on, so only do it if the parent asked.', 'أوقف ولي الأمر هذه الرسائل من الرابط في الرسالة. الحفظ مرة أخرى يعيد تشغيلها، فافعل ذلك فقط إذا طلب ولي الأمر.')
                 : t('Only you and the admin team can add it, after you confirm it with the parent. Leave it empty to remove it.', 'تضيفه أنت والتيم الإداري فقط بعد التأكد منه مع ولي الأمر. اتركه فارغًا لحذفه.')}</p>
+            </ActForm>
+          )}
+          {profile.role === 'admin' && (mustUni || st.must_id) && (
+            <ActForm action={setMustId} submit={t('Save ID', 'حفظ الرقم')} style={{ marginTop: 10 }}>
+              <input type="hidden" name="id" value={st.id} />
+              <label className="f">{t('University ID (MUST)', 'الرقم الجامعي (جامعة مصر)')}
+                <input name="must_id" dir="ltr" inputMode="numeric" maxLength={20} defaultValue={st.must_id || ''} placeholder="200012345" /></label>
+              <p className="small mut" style={{ margin: 0 }}>{t('The student writes it once; only you can change it after that. Leave it empty to remove it.', 'يكتبه الطالب مرة واحدة، وبعدها تعدّله أنت فقط. اتركه فارغًا لحذفه.')}</p>
             </ActForm>
           )}
           {profile.role === 'admin' && <PackageForm id={st.id} tracks={sortTracks(tracks)} faculties={(await activeFaculties()).map(({ key, name_en, name_ar }) => ({ key, name_en, name_ar }))} uni={st.university_id} faculty={st.faculty} year={st.study_year} />}

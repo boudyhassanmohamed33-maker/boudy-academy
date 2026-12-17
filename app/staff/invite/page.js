@@ -25,8 +25,8 @@ export default async function StaffInvite() {
     <div className="band"><div className="wrap" style={{ maxWidth: 960 }}>
       <Link className="back" href="/staff" style={{ color: 'var(--mut)' }}>{t('‹ Dashboard', '‹ لوحة التحكم')}</Link>
       <h2>{t('Invite a friend', 'ادعُ صاحبك')}</h2>
-      <p className="small mut" style={{ marginTop: 0 }}>{t('Every student has a page «Invite a friend» with his own link. A friend who opens the link and signs up is saved as his friend; when that friend joins a course (any course opened for him), the inviter gets streaks once. The page shows the top inviters to every student. Nothing is paid in money, and you decide the prize through the streaks shop.',
-        'لكل طالب صفحة «ادعُ صاحبك» فيها رابطه الخاص. الصديق الذي يفتح الرابط ويسجّل يُحفظ باسمه، وعندما يشترك هذا الصديق في كورس (يُفتح له أي كورس) يحصل صاحب الدعوة على استريكات مرة واحدة. وتظهر للطلاب قائمة أكثر من دعا أصحابه. لا يوجد أي مقابل مالي، والجوائز من متجر الاستريكات.')}</p>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('Every student has a page «Invite a friend» with their own link. A friend who opens the link and signs up is saved as their friend. Signing up alone gives nothing: the moment that friend\'s first course is opened, the inviter gets the streaks automatically, once per friend. The page shows the top inviters to every student. Nothing is paid in money, and you decide the prize through the streaks shop.',
+        'لكل طالب صفحة «ادعُ صاحبك» فيها رابطه الخاص. الصديق الذي يفتح الرابط ويسجّل يُحفظ باسمه. التسجيل وحده لا يعطي شيئًا: في اللحظة التي يُفتح فيها أول كورس لهذا الصديق يحصل صاحب الدعوة على الاستريكات تلقائيًا، مرة واحدة لكل صديق. وتظهر للطلاب قائمة أكثر من دعا أصحابه. لا يوجد أي مقابل مالي، والجوائز من متجر الاستريكات.')}</p>
       {admin && (
         <p className="small">
           {fs ? <>{fs.invite_on ? t('Invitations are on', 'الدعوات مفعّلة') : t('Invitations are off', 'الدعوات متوقفة')} · 🔥 {fs.invite_streaks ?? 20} · </> : null}

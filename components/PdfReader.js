@@ -33,6 +33,24 @@ function stamp(ctx, w, h, mark, dark) {
   ctx.restore();
 }
 
+// The academy logo, fixed at the top-left of every page (on screen and when printed)
+let logoP = null;
+function loadLogo() {
+  if (!logoP) logoP = new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = '/logo-word-pen.png'; });
+  return logoP;
+}
+async function drawLogo(ctx, w, h) {
+  const im = await loadLogo();
+  if (!im) return;
+  const lw = Math.max(40, Math.round(Math.min(w, h) * 0.17));
+  const lh = Math.round(lw * im.height / im.width);
+  const m = Math.round(Math.min(w, h) * 0.022);
+  ctx.save();
+  ctx.globalAlpha = 0.9;
+  ctx.drawImage(im, m, m, lw, lh);
+  ctx.restore();
+}
+
 // fetch [from, to) in 1 MB pieces, a few at a time; onPiece(begin, data) for each
 async function getRange(src, from, to, onPiece, parallel = 4) {
   const starts = [];
@@ -147,6 +165,7 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
     taskRef.current = task;
     try { await task.promise; } catch { return; }
     stamp(ctx, cv.width, cv.height, mark, false);
+    await drawLogo(ctx, cv.width, cv.height);
     setDrawn(true);
     wrap.scrollTop = 0;
     // get the next page ready so it opens at once
@@ -184,7 +203,7 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
     try { await (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); } catch {}
   };
 
-  // approved students only: every page drawn sharp with the student code on it, then the browser's print window
+  // every page drawn sharp with the academy logo (and, for university files, the student code), then the browser's print window
   const doPrint = async () => {
     const doc = docRef.current;
     if (!doc || !canPrint || printing) return;
@@ -202,6 +221,7 @@ export default function PdfReader({ src, mark, title, driveId, lang = 'en', prin
         const ctx = cv.getContext('2d');
         await pg.render({ canvasContext: ctx, canvas: cv, viewport: vp }).promise;
         stamp(ctx, cv.width, cv.height, mark, false);
+        await drawLogo(ctx, cv.width, cv.height);
         const img = document.createElement('img');
         img.src = cv.toDataURL('image/jpeg', 0.88);
         img.alt = '';

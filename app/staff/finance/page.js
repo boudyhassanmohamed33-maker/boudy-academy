@@ -117,15 +117,18 @@ export default async function Finance() {
       const l = (ledger || []).filter((x) => x.staff_id === m.id);
       const k = (kind) => r2(l.filter((x) => x.kind === kind).reduce((a, x) => a + Number(x.amount), 0));
       const n = (kind) => l.filter((x) => x.kind === kind).length;
+      // «قبض» (wage) and bonuses add; late, no-reply and manual deductions take off; payouts and advances «سلفة» are paid
       const minus = k('late') + k('noreply') + k('deduction');
-      const earned = r2(k('session') + k('bonus') - minus);
+      const earned = r2(k('session') + k('bonus') + k('wage') - minus);
+      const paid = r2(k('payout') + k('advance'));
       return {
-        m, sessions: n('session'), sessionsAmt: k('session'), bonus: k('bonus'), minus: r2(minus), paid: k('payout'), owed: r2(earned - k('payout')),
+        m, sessions: n('session'), sessionsAmt: k('session'), bonus: r2(k('bonus') + k('wage')), minus: r2(minus), advance: k('advance'), paid, owed: r2(earned - paid),
         replies: (waits || []).filter((w) => w.answered_by === m.id).length, uploads: (ups || []).filter((u) => u.staff_id === m.id).length,
       };
     });
   }
   const owedAll = r2(staffRows.reduce((a, x) => a + Math.max(0, x.owed), 0));
+  const signed = (n) => (Number(n) < 0 ? `− ${fmtEGP(r2(-n), lang)}` : fmtEGP(r2(n), lang));
   const roleName = (r) => (r === 'manager' ? t('Admin team', 'التيم الإداري') : t('Scientific team', 'التيم العلمي'));
 
   const CourseTable = ({ list, academy }) => (
@@ -305,13 +308,13 @@ export default async function Finance() {
           <div><b>{money(sum(allRows, 'got'))}</b><span>{t('Fees recorded on students', 'الرسوم المسجلة على الطلاب')}</span></div>
         </div>
       )}
-
       {admin && (
-        <div className="panel">
-          <b>{t('Academy percentage (default for every teacher)', 'نسبة الأكاديمية (الافتراضية لكل مدرس)')}</b>{' '}
-          <ShareForm key={`d-${def}`} scope="default" value={acOf(def)} />
-          <p className="small mut" style={{ margin: '6px 0 0' }}>{t('The teacher gets the rest. A teacher\'s own percentage replaces the default, and a course\'s replaces the teacher\'s. Leave a box empty to use the wider one. A new percentage counts for openings after the change.', 'يحصل المدرس على الباقي. نسبة المدرس تحل محل الافتراضية، ونسبة الكورس تحل محل نسبة المدرس. اترك الخانة فارغة لاستخدام النسبة الأعم. النسبة الجديدة تُحسب على ما يُفتح بعد التغيير.')}</p>
-        </div>
+        <nav className="finjump">
+          <a href="#fin-teachers">{t('Teachers', 'المدرسون')}</a>
+          {!!byTeacher.academy?.length && <a href="#fin-own">{t('Your courses', 'كورساتك')}</a>}
+          <a href="#fin-team">{t('Team', 'التيم')}</a>
+          <a href="#fin-pct">{t('Academy percentage', 'نسبة الأكاديمية')}</a>
+        </nav>
       )}
 
       {!admin && (
@@ -321,22 +324,40 @@ export default async function Finance() {
         </div>
       )}
 
-      <h3 style={{ marginTop: 22 }}>{admin ? t('Teachers', 'المدرسون') : t('My courses', 'كورساتي')}</h3>
+      <h3 id="fin-teachers" style={{ marginTop: 22 }}>{admin ? t('Teachers', 'المدرسون') : t('My courses', 'كورساتي')}</h3>
+      {admin && !!accIds.length && <p className="small mut" style={{ marginTop: 0 }}>{t('Tap a teacher to open their account, settings, transfers and courses.', 'اضغط على المدرس لفتح حسابه وإعداداته والتحويلات والكورسات.')}</p>}
       {!(admin ? accIds : teacherIds).length && <p className="mut">{admin ? t('No teachers with courses yet.', 'لا يوجد مدرسون لديهم كورسات بعد.') : t('No courses of yours yet.', 'لا توجد كورسات لك بعد.')}</p>}
       {admin && accIds.length > 3 && <ListFilter placeholder={t('Find a teacher by code, email, mobile or name', 'ابحث عن مدرس بالكود أو البريد أو الرقم أو الاسم')} empty={t('No one matches.', 'لا يوجد أحد بهذا البحث.')} />}
-      {(admin ? accIds : teacherIds).map((tid) => {
+      {admin && accIds.map((tid) => {
         const list = byTeacher[tid] || [];
         const tp = tRow[tid] || {};
+        const bal = balOf(tid);
+        const tm = termOf[tid] || {};
+        const due = tm.settle_on && tm.settle_on <= today && bal !== 0;
         return (
-          <div className="panel finteacher" key={tid} data-find={admin ? findText(tp.full_name, tp.email, tp.student_code, tp.phone) : undefined}>
-            {admin && (
-              <div className="hd">
-                <span><b>{tName[tid] || t('Teacher', 'مدرس')}</b> <span className="small mut">· {list.reduce((a, x) => a + x.students, 0)} {t('students', 'طالب')}</span></span>
-                <span className="small">{t('Academy %', 'نسبة الأكاديمية')} <ShareForm key={`t-${tid}-${tShare[tid]}`} scope="teacher" target={tid} value={acOf(tShare[tid])} placeholder={`${acOf(def)}`} /></span>
-              </div>
-            )}
-            {admin && <Account tid={tid} />}
-            {!!list.length && <details style={{ marginTop: 10 }} open={!admin}><summary>{t('Courses and lesson values', 'الكورسات وقيمة الدروس')}</summary>
+          <details className="finrow" key={tid} data-find={findText(tp.full_name, tp.email, tp.student_code, tp.phone)}>
+            <summary>
+              <span className="fr-name"><b>{tName[tid] || t('Teacher', 'مدرس')}</b><span className="small mut">{list.reduce((a, x) => a + x.students, 0)} {t('students', 'طالب')} · {t('academy', 'الأكاديمية')} {acOf(tShare[tid] ?? def)}%{tm.collects_self ? ` · ${t('collects himself', 'يحاسب بنفسه')}` : ''}</span></span>
+              <span className={`fr-bal ${bal < 0 ? 'owe' : bal > 0 ? 'get' : ''}`}>{bal < 0 ? t(`Owes ${money(-bal)}`, `عليه ${money(-bal)}`) : bal > 0 ? t(`Due ${money(bal)}`, `له ${money(bal)}`) : t('Settled', 'لا مستحقات')}{due && <span className="tag bad">{t('Due now', 'حان الموعد')}</span>}</span>
+            </summary>
+            <div className="fr-body">
+              <p className="small" style={{ margin: '0 0 8px' }}>{t('Academy percentage for this teacher', 'نسبة الأكاديمية لهذا المدرس')} <ShareForm key={`t-${tid}-${tShare[tid]}`} scope="teacher" target={tid} value={acOf(tShare[tid])} placeholder={`${acOf(def)}`} /></p>
+              <Account tid={tid} />
+              {!!list.length && <details style={{ marginTop: 10 }}><summary>{t('Courses and lesson values', 'الكورسات وقيمة الدروس')}</summary>
+                <CourseTable list={list} />
+                {list.map((x) => (
+                  <details key={x.s.id}><summary>{t('Lessons', 'الدروس')}: {x.s.name}</summary><LessonTable x={x} /></details>
+                ))}
+              </details>}
+            </div>
+          </details>
+        );
+      })}
+      {!admin && teacherIds.map((tid) => {
+        const list = byTeacher[tid] || [];
+        return (
+          <div className="panel finteacher" key={tid}>
+            {!!list.length && <details style={{ marginTop: 10 }} open><summary>{t('Courses and lesson values', 'الكورسات وقيمة الدروس')}</summary>
               <CourseTable list={list} />
               {list.map((x) => (
                 <details key={x.s.id}><summary>{t('Lessons', 'الدروس')}: {x.s.name}</summary><LessonTable x={x} /></details>
@@ -348,30 +369,40 @@ export default async function Finance() {
 
       {admin && !!byTeacher.academy?.length && (
         <>
-          <h3 style={{ marginTop: 22 }}>{t('Courses you teach (all to the academy)', 'كورسات تدرّسها بنفسك (بالكامل للأكاديمية)')}</h3>
+          <h3 id="fin-own" style={{ marginTop: 22 }}>{t('Courses you teach (all to the academy)', 'كورسات تدرّسها بنفسك (بالكامل للأكاديمية)')}</h3>
           <div className="panel"><CourseTable list={byTeacher.academy} academy /></div>
         </>
       )}
 
       {admin && (
         <>
-          <h3 style={{ marginTop: 22 }}>{t('Assistants', 'التيم')}</h3>
+          <h3 id="fin-team" style={{ marginTop: 22 }}>{t('Team', 'التيم')}</h3>
+          <p className="small mut" style={{ marginTop: 0 }}>{t('Pay «قبض», bonuses, deductions and advances «سلفة» are added on Team pay. Tap a name to open it.', 'القبض والمكافآت والخصومات والسلف تُسجَّل من صفحة «مستحقات الفريق». اضغط على الاسم لفتحها.')}</p>
           {!staffRows.length ? <p className="mut">{t('No team members yet.', 'لا يوجد أعضاء في التيم بعد.')}</p> : (
-            <div className="tablewrap"><table className="acct">
+            <div className="tablewrap"><table className="acct fintable">
               <thead><tr>
-                <th>{t('Name', 'الاسم')}</th><th>{t('Sessions', 'الجلسات')}</th><th>{t('Replies (30 days)', 'الردود (30 يومًا)')}</th><th>{t('Uploads', 'الرفع')}</th>
-                <th>{t('Bonuses', 'المكافآت')}</th><th>{t('Deductions', 'الخصومات')}</th><th>{t('Paid', 'المدفوع')}</th><th>{t('Owed', 'المستحق')}</th>
+                <th>{t('Name', 'الاسم')}</th><th>{t('Sessions', 'الجلسات')}</th><th>{t('Replies (30 days)', 'الردود (30 يومًا)')}</th>
+                <th>{t('Pay and bonuses', 'القبض والمكافآت')}</th><th>{t('Deductions', 'الخصومات')}</th><th>{t('Advances', 'السلف')}</th><th>{t('Paid', 'المدفوع')}</th><th>{t('Balance', 'الرصيد')}</th>
               </tr></thead>
               <tbody>{staffRows.map((x) => (
                 <tr key={x.m.id}>
                   <td><Link href={`/staff/pay?who=${x.m.id}`}><b>{x.m.full_name || t('Member', 'عضو')}</b></Link><br /><span className="small mut">{roleName(x.m.role)}</span></td>
-                  <td>{x.sessions} · {money(x.sessionsAmt)}</td><td>{x.replies}</td><td>{x.uploads}</td>
-                  <td>{money(x.bonus)}</td><td>{money(x.minus)}</td><td>{money(x.paid)}</td><td><b>{money(x.owed)}</b></td>
+                  <td>{x.m.role === 'manager' ? '—' : <>{x.sessions} · {money(x.sessionsAmt)}</>}</td><td>{x.m.role === 'manager' ? '—' : x.replies}</td>
+                  <td>{money(x.bonus)}</td><td>{money(x.minus)}</td><td>{money(x.advance)}</td><td>{money(x.paid)}</td>
+                  <td><b className={x.owed < 0 ? 'neg' : ''} dir="ltr">{signed(x.owed)}</b></td>
                 </tr>
               ))}</tbody>
             </table></div>
           )}
         </>
+      )}
+
+      {admin && (
+        <div className="panel" id="fin-pct" style={{ marginTop: 22 }}>
+          <b>{t('Academy percentage (default for every teacher)', 'نسبة الأكاديمية (الافتراضية لكل مدرس)')}</b>{' '}
+          <ShareForm key={`d-${def}`} scope="default" value={acOf(def)} />
+          <p className="small mut" style={{ margin: '6px 0 0' }}>{t('The teacher gets the rest. A teacher\'s own percentage replaces the default, and a course\'s replaces the teacher\'s. Leave a box empty to use the wider one. A new percentage counts for openings after the change.', 'يحصل المدرس على الباقي. نسبة المدرس تحل محل الافتراضية، ونسبة الكورس تحل محل نسبة المدرس. اترك الخانة فارغة لاستخدام النسبة الأعم. النسبة الجديدة تُحسب على ما يُفتح بعد التغيير.')}</p>
+        </div>
       )}
     </div></div>
   );

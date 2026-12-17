@@ -51,7 +51,7 @@ export default async function Team({ searchParams }) {
   const st7 = Object.fromEntries((s7 || []).map((x) => [x.staff_id, x]));
   const st30 = Object.fromEntries((s30 || []).map((x) => [x.staff_id, x]));
   const bal = {};
-  (ledger || []).forEach((l) => { bal[l.staff_id] = (bal[l.staff_id] || 0) + (['session', 'bonus'].includes(l.kind) ? 1 : -1) * Number(l.amount); });
+  (ledger || []).forEach((l) => { bal[l.staff_id] = (bal[l.staff_id] || 0) + (['session', 'bonus', 'wage'].includes(l.kind) ? 1 : -1) * Number(l.amount); });
   const hm = (m) => { m = Number(m) || 0; return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
   // every course, track by track (MUST, Thanaweya Amma, 3rd prep, other universities), with its year if it has one
   const trackOrder = sortTracks([...new Map((subs || []).filter((s) => s.universities).map((s) => [s.universities.id, s.universities])).values()]).map((u) => u.id);

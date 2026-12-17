@@ -120,26 +120,40 @@ export async function saveStaffPrice(_p, fd) {
   return { ok: raw ? t('Saved. This member now has their own price.', 'تم الحفظ، وأصبح لهذا العضو سعر خاص.') : t('Saved. This member now follows the general price.', 'تم الحفظ، وأصبح هذا العضو يتبع السعر العام.') };
 }
 
+// One place for money the admin adds by hand: «قبض» (pay he sets directly, +), bonus (+), deduction (−),
+// advance «سلفة» (taken early from the pay, −; it can take the balance below zero)
+const ADJ = ['wage', 'bonus', 'deduction', 'advance'];
 export async function addAdjustment(_p, fd) {
   const { t } = await getT();
   const { sb } = await requireAdmin();
   const staff_id = str(fd, 'staff_id', 60);
-  const kind = fd.get('kind') === 'bonus' ? 'bonus' : 'deduction';
+  const kind = ADJ.includes(String(fd.get('kind'))) ? String(fd.get('kind')) : 'bonus';
   const amount = money(fd, 'amount');
+  const note = str(fd, 'note', 300);
   if (!UUID.test(staff_id)) return { error: t('Choose a team member.', 'اختر عضو الفريق.') };
   if (!(amount > 0)) return { error: t('Enter an amount.', 'اكتب المبلغ.') };
-  if (kind === 'deduction' && !str(fd, 'note', 300)) return { error: t('Write the reason. The team member sees it.', 'اكتب سبب الخصم، فهو يظهر لعضو الفريق.') };
-  const { error } = await sb.from('pay_ledger').insert({ staff_id, kind, amount, note: str(fd, 'note', 300) || null });
+  if (kind === 'deduction' && !note) return { error: t('Write the reason. The team member sees it.', 'اكتب سبب الخصم، فهو يظهر لعضو الفريق.') };
+  const { error } = await sb.from('pay_ledger').insert({ staff_id, kind, amount, note: note || null });
   if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
   revalidatePath('/staff/pay');
-  return { ok: kind === 'bonus' ? t('Bonus added.', 'تمت إضافة المكافأة.') : t('Deduction added.', 'تمت إضافة الخصم.') };
+  revalidatePath('/staff/finance');
+  revalidatePath('/staff/tasks');
+  const ok = {
+    wage: t('Pay added.', 'تم تسجيل القبض.'),
+    bonus: t('Bonus added.', 'تمت إضافة المكافأة.'),
+    deduction: t('Deduction added.', 'تمت إضافة الخصم.'),
+    advance: t('Advance recorded. It comes off their pay.', 'تم تسجيل السلفة، وتُخصم من القبض.'),
+  };
+  return { ok: ok[kind] };
 }
 
-// only bonuses and deductions added by hand can be taken back
+// only entries added by hand here (not task amounts) can be taken back
 export async function deleteAdjustment(fd) {
   const { sb } = await requireAdmin();
-  await sb.from('pay_ledger').delete().eq('id', str(fd, 'id', 60)).in('kind', ['bonus', 'deduction']).is('task_id', null);
+  await sb.from('pay_ledger').delete().eq('id', str(fd, 'id', 60)).in('kind', ADJ).is('task_id', null);
   revalidatePath('/staff/pay');
+  revalidatePath('/staff/finance');
+  revalidatePath('/staff/tasks');
 }
 
 // "Pay out": records what was handed over (the whole balance or part of it) and lowers the balance by that much

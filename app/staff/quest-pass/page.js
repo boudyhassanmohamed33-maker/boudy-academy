@@ -34,7 +34,7 @@ export default async function QuestPasses({ searchParams }) {
         'يمكن للطلاب غير المشتركين في أي كورس الدفع للعب تحدّي BoUdy بالأسئلة ودخول السحب على الجائزة. راجع صورة التحويل ثم اضغط «فتح». يستمر الدخول حتى تاريخ انتهاء الجائزة المحدد وقتها (بدون تاريخ = بلا نهاية). اضغط على الطالب لعرض بياناته كاملة.')}</p>
       {!fs?.quest_pass_on && <p className="panel mut">{t('Paid entry is off now: students do not see it.', 'الدخول المدفوع متوقف الآن: لا يظهر للطلاب.')}</p>}
 
-      {admin && <p className="small"><Link href="/staff/game-settings">⚙️ {t('The amount, the transfer numbers, entries per student and the free game are on the Game settings page ›', 'المبلغ وأرقام التحويل وعدد مرات الدخول واللعب المجاني في صفحة إعدادات اللعبة ›')}</Link></p>}
+      {admin && <p className="small"><Link href="/staff/game-settings">⚙️ {t('The amount, entries per student and the free game are on Game settings ›', 'المبلغ وعدد مرات الدخول واللعب المجاني في «إعدادات اللعبة» ›')}</Link> · <Link href="/staff/support">💳 {t('Payment numbers are on Support numbers ›', 'أرقام الدفع في «أرقام الدعم» ›')}</Link></p>}
 
       <div style={{ display: 'flex', gap: 8, margin: '10px 0 16px', flexWrap: 'wrap' }}>
         {tabs.map(([k, l]) => <Link key={k} className={`btn sm ${show === k ? '' : 'ghost'}`} href={k === 'pending' ? '/staff/quest-pass' : `/staff/quest-pass?show=${k}`}>{l}</Link>)}

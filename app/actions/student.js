@@ -9,7 +9,8 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createIntention, paymobEnabled } from '@/lib/paymob';
 import { termPrice } from '@/lib/util';
 import { paymentsEnabled } from '@/lib/site';
-import { normPhone, okPhone, normWhats, okWhats } from '@/lib/phone';
+import { normPhone, okPhone, normWhats, okWhats, normMustId, okMustId } from '@/lib/phone';
+import { isMust } from '@/lib/tracks';
 
 // Choosing a track. A university student may only move to another university; Thanaweya Amma and
 // preparatory students stay where the academy approved them (the database refuses anything else too).
@@ -73,7 +74,15 @@ export async function updateProfile(_p, fd) {
     if (!okWhats(wa)) return { error: t('Please check the WhatsApp number: an Egyptian mobile (11 digits), or a number from another country starting with +.', 'برجاء مراجعة رقم واتساب: رقم مصري من 11 رقمًا، أو رقم من دولة أخرى يبدأ بـ +.') };
     patch.whatsapp = wa && wa !== (patch.phone || profile.phone) ? wa : null;
   }
-  const { data: uni } = profile.university_id ? await sb.from('universities').select('kind').eq('id', profile.university_id).maybeSingle() : { data: null };
+  const { data: uni } = profile.university_id ? await sb.from('universities').select('kind, name, short').eq('id', profile.university_id).maybeSingle() : { data: null };
+  // the MUST university ID: written once by the student, then only the academy changes it
+  if (fd.has('must_id') && !profile.must_id && uni?.kind === 'uni' && isMust(uni)) {
+    const mid = normMustId(fd.get('must_id'));
+    if (!okMustId(mid)) return { error: t('Please enter your university ID (numbers only).', 'برجاء إدخال الرقم الجامعي (أرقام فقط).') };
+    const { data: usedId } = await supabaseAdmin().from('profiles').select('id').eq('must_id', mid).eq('is_test', false).neq('id', user.id).limit(1);
+    if (usedId?.length) return { error: t('This university ID is already linked to another account. Please contact the academy if it is yours.', 'هذا الرقم الجامعي مسجل بحساب آخر. برجاء التواصل مع الأكاديمية إذا كان رقمك.') };
+    patch.must_id = mid;
+  }
   if (fd.has('guardian_phone')) {
     const gp = normPhone(fd.get('guardian_phone'));
     if (gp && !okPhone(gp)) return { error: t('Please enter a valid parent or guardian mobile number.', 'برجاء إدخال رقم هاتف صحيح لولي الأمر.') };

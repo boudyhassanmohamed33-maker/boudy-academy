@@ -28,8 +28,8 @@ export default async function Prints({ searchParams }) {
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
       <h2>{t('Print requests', 'طلبات الطباعة')}</h2>
       <RequestGuide kind="print" />
-      <p className="small mut">{t('Printing is closed by default. A student asks for one PDF file; one approval allows printing that file once. To print again, the student asks again and needs a new approval. Every printed page carries their student code. The admin and the course teacher can decide. Click the student to see the full profile.',
-        'الطباعة مغلقة افتراضيًا. الموافقة تتيح طباعة الملف المطلوب مرة واحدة فقط، وللطباعة مرة أخرى يرسل الطالب طلبًا جديدًا ويحتاج موافقة جديدة. تحمل كل صفحة كود الطالب. يحق للأدمن ومدرس الكورس الموافقة. اضغط على الطالب لعرض بياناته كاملة.')}</p>
+      <p className="small mut">{t('Requests are for university students only. A university student asks for one PDF file; one approval allows printing that file once, and printing again needs a new request. Every printed page carries the student code and the academy logo at the top-left. Prep and secondary students print freely with no request; their pages carry the academy logo only, with no student code. The admin and the course teacher can decide. Click the student to see the full profile.',
+        'الطلبات لطلاب الجامعات فقط. يطلب طالب الجامعة طباعة ملف PDF واحد، والموافقة تتيح طباعته مرة واحدة، وللطباعة مرة أخرى يرسل طلبًا جديدًا. تحمل كل صفحة مطبوعة كود الطالب ولوجو الأكاديمية أعلى اليسار. طلاب الإعدادي والثانوي يطبعون مباشرة دون طلب، وتحمل صفحاتهم لوجو الأكاديمية فقط دون كود الطالب. يحق للأدمن ومدرس الكورس الموافقة. اضغط على الطالب لعرض بياناته كاملة.')}</p>
       <div style={{ display: 'flex', gap: 8, margin: '10px 0 16px', flexWrap: 'wrap' }}>
         {tabs.map(([k, l]) => <Link key={k} className={`btn sm ${show === k ? '' : 'ghost'}`} href={k === 'pending' ? '/staff/prints' : `/staff/prints?show=${k}`}>{l}</Link>)}
       </div>

@@ -4,7 +4,7 @@ import { useActionState } from 'react';
 import { updateProfile } from '@/app/actions/student';
 import { pick } from '@/lib/i18n';
 
-export default function ProfileForm({ p, school, student, lang = 'en' }) {
+export default function ProfileForm({ p, school, student, mustUni = false, lang = 'en' }) {
   const t = pick(lang);
   const [s, act, pending] = useActionState(updateProfile, null);
   return (
@@ -20,6 +20,11 @@ export default function ProfileForm({ p, school, student, lang = 'en' }) {
         <label className="f">{t('WhatsApp number (optional)', 'رقم واتساب (اختياري)')}
           <input name="whatsapp" dir="ltr" type="tel" inputMode="tel" defaultValue={p.whatsapp || ''} placeholder={p.phone || '01xxxxxxxxx'} maxLength={20} />
         <Ar>اتركه فارغًا إذا كان نفس رقم الهاتف</Ar></label>
+      )}
+      {mustUni && (
+        <label className="f">{t('University ID', 'الرقم الجامعي')} {!p.must_id && <span className="req">*</span>}
+          {p.must_id ? <span className="ro" dir="ltr">{p.must_id}</span> : <input name="must_id" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={20} placeholder={t('Your MUST ID', 'الـ ID الخاص بك في جامعة مصر')} required />}
+        <Ar>{p.must_id ? 'يتغير عن طريق الأكاديمية فقط' : 'الرقم الجامعي في جامعة مصر (مطلوب)'}</Ar></label>
       )}
       {school && student && (
         <div className="row2">

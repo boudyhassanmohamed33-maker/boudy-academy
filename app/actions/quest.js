@@ -103,7 +103,7 @@ async function worldFor(fd, key = 'world') {
   if (w === ACADEMY) return isAdmin(profile) ? { sb, world: w, subject: null } : null;
   return (await canManage(sb, w)) ? { sb, world: w, subject: w } : null;
 }
-const back = () => revalidatePath('/staff/quest');
+const back = () => { revalidatePath('/staff/quest'); revalidatePath('/staff/game-settings'); };
 const PIC = /^(academy|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i;
 // a picture must sit in this world's own folder (academy/ or <course id>/)
 const picOf = (w, v) => { const p = String(v || '').trim(); return PIC.test(p) && p.startsWith(`${w.subject || 'academy'}/`) ? p : null; };
@@ -240,21 +240,6 @@ export async function moveQuestLevel(fd) {
   back();
 }
 
-// the admin: points per level and the prize text shown to students
-export async function saveQuestSettings(_p, fd) {
-  const { sb } = await requireAdmin();
-  const { t } = await getT();
-  const until = String(fd.get('prize_until') || '');
-  const { error } = await sb.from('fun_settings').update({
-    quest_points: int(fd.get('quest_points'), 0, 1000, 10),
-    quest_prize: str(fd, 'prize', 300) || null,
-    quest_prize_until: /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : null,
-    quest_prize_image: PRIZE_PIC.test(String(fd.get('prize_image') || '')) ? String(fd.get('prize_image')) : null,
-  }).eq('id', true);
-  if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
-  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard');
-  return { ok: t('Saved.', 'تم الحفظ.') };
-}
 
 // ---------------------------------------------------------------- more prizes (the admin): for the whole academy or one course
 export async function saveQuestPrize(_p, fd) {
@@ -280,7 +265,7 @@ export async function saveQuestPrize(_p, fd) {
     ? await sb.from('quest_prizes').update(row).eq('id', id)
     : await sb.from('quest_prizes').insert(row);
   if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
-  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard');
+  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard'); revalidatePath('/staff/game-settings');
   return { ok: t('Saved. Students see it on the game page.', 'تم الحفظ. يراها الطلاب في صفحة اللعبة.') };
 }
 // show / hide / delete
@@ -290,7 +275,7 @@ export async function questPrizeAction(fd) {
   if (!UUID.test(id)) return;
   if (act === 'del') await sb.from('quest_prizes').delete().eq('id', id);
   else if (act === 'on' || act === 'off') await sb.from('quest_prizes').update({ live: act === 'on' }).eq('id', id);
-  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard');
+  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/dashboard'); revalidatePath('/staff/game-settings');
 }
 
 // ---------------------------------------------------------------- paid game entry (students with no course)
@@ -336,21 +321,6 @@ export async function decideQuestPass(fd) {
   revalidatePath('/staff/quest-pass'); revalidatePath('/quest');
 }
 
-// the admin: price, where to pay, where to send the screenshot, times allowed
-export async function saveQuestPassSettings(_p, fd) {
-  const { sb } = await requireAdmin();
-  const { t } = await getT();
-  const { error } = await sb.from('fun_settings').update({
-    quest_pass_on: fd.get('on') === 'on',
-    quest_pass_price: int(fd.get('price'), 0, 100000, 30),
-    quest_pass_wallet: str(fd, 'wallet', 300) || null,
-    quest_pass_proof: str(fd, 'proof', 300) || null,
-    quest_pass_max: int(fd.get('max'), 1, 50, 1),
-  }).eq('id', true);
-  if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
-  revalidatePath('/staff/quest-pass'); revalidatePath('/quest');
-  return { ok: t('Saved.', 'تم الحفظ.') };
-}
 
 // ---------------------------------------------------------------- the academy's rival (admin only, at most 2)
 const RIVAL_PIC = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i;
@@ -377,7 +347,7 @@ export async function saveRival(_p, fd) {
     ? await sb.from('quest_rivals').update(row).eq('id', id)
     : await sb.from('quest_rivals').insert(row);
   if (error) return { error: /two rivals/.test(error.message) ? t('Two rivals at most.', 'منافسان اثنان كحد أقصى.') : t('Could not save: ', 'تعذر الحفظ: ') + error.message };
-  revalidatePath('/staff/quest'); revalidatePath('/quest');
+  revalidatePath('/staff/quest'); revalidatePath('/quest'); revalidatePath('/staff/game-settings');
   return { ok: t('Saved.', 'تم الحفظ.') };
 }
 // on / off / continue / delete
@@ -418,18 +388,3 @@ export async function questLeave(world) {
   return r;
 }
 
-// the admin: the transfer numbers shown to students (cash wallets, InstaPay), the lines at the doors of the free game, and its lives
-export async function saveJoinSettings(_p, fd) {
-  const { sb } = await requireAdmin();
-  const { t } = await getT();
-  const pitch = String(fd.get('pitch') || '').split('\n').map((x) => x.trim().slice(0, 200)).filter(Boolean).slice(0, 20).join('\n');
-  const { error } = await sb.from('fun_settings').update({
-    pay_cash: str(fd, 'pay_cash', 300) || null,
-    pay_instapay: str(fd, 'pay_instapay', 300) || null,
-    quest_pitch: pitch || null,
-    trial_lives: int(fd.get('trial_lives'), 1, 10, 3),
-  }).eq('id', true);
-  if (error) return { error: t('Could not save. Run the round 28 SQL file first.', 'تعذر الحفظ. شغّل ملف SQL الخاص بالتحديث 28 أولًا.') };
-  revalidatePath('/staff/quest-pass'); revalidatePath('/quest'); revalidatePath('/support');
-  return { ok: t('Saved.', 'تم الحفظ.') };
-}

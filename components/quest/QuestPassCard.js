@@ -2,10 +2,12 @@
 import { useActionState } from 'react';
 import { useT } from '@/components/LangCtx';
 import { requestQuestPass } from '@/app/actions/quest';
+import InstaPayBox from '@/components/InstaPayBox';
 
 // Paid game entry for a student with no course: how much, where to transfer, "I sent it", and where to send the screenshot.
 // proof: { href, text } set by the admin (a link or a number), or null.
-export default function QuestPassCard({ price, wallet, cash = '', instapay = '', proof, pending }) {
+// cash: the cash wallet numbers; insta: { target } the admin's InstaPay link or address (both from «أرقام الدعم»).
+export default function QuestPassCard({ price, wallet, cash = '', insta = null, proof, pending }) {
   const t = useT();
   const [st, act, busy] = useActionState(requestQuestPass, null);
   const waiting = pending || !!st?.ok;
@@ -35,13 +37,14 @@ export default function QuestPassCard({ price, wallet, cash = '', instapay = '',
       ) : (
         <form action={act} className="cform">
           <ol className="small qpass-steps">
-            <li>{t(`Transfer ${price} EGP by InstaPay or a mobile wallet`, `حوّل ${price} جنيه عن طريق إنستاباي أو المحفظة`)}{!cash && !instapay && wallet ? <>: <b dir="auto">{wallet}</b></> : (cash || instapay) ? ':' : '.'}
-              {(cash || instapay) && (
+            <li>{t(`Transfer ${price} EGP by InstaPay or a mobile wallet`, `حوّل ${price} جنيه عن طريق إنستاباي أو المحفظة`)}{!cash && !insta && wallet ? <>: <b dir="auto">{wallet}</b></> : (cash || insta) ? ':' : '.'}
+              {cash && (
                 <span className="qpaynums">
-                  {cash && <span>{t('Cash wallets', 'محافظ الكاش')}: <b dir="auto">{cash}</b></span>}
-                  {instapay && <span>{t('InstaPay', 'إنستاباي')}: <b dir="auto">{instapay}</b></span>}
+                  <span>{t('Cash wallets', 'محافظ الكاش')}: <b dir="ltr">{cash}</b></span>
                 </span>
-              )}</li>
+              )}
+              {insta && <InstaPayBox target={insta.target} amount={price > 0 ? price : null} compact />}
+              {(cash || insta) && wallet ? <span className="small" style={{ display: 'block' }} dir="auto">{wallet}</span> : null}</li>
             <li>{t('Press "I sent the transfer".', 'اضغط «أرسلت التحويل».')}</li>
             <li>{t('Send the transfer screenshot; the team opens the game for you after checking it.', 'أرسل صورة التحويل، وسيفتح لك الفريق اللعبة بعد المراجعة.')}</li>
           </ol>

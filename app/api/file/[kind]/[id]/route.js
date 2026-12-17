@@ -48,7 +48,9 @@ export async function GET(_req, { params }) {
   } else if (kind === 'chat') {
     // chat photo / voice note: read with the user's own rights, so the database decides who may see it
     const { data: m } = await sb.from('chat_messages').select('file_path').eq('id', id).maybeSingle();
-    bucket = 'chats'; path = m?.file_path; ok = !!m?.file_path;
+    // a team reply in the student's own "request to open" chat: read through the database's own check
+    const own = m?.file_path ? null : (await sb.rpc('my_chat_file', { p_msg: id })).data;
+    bucket = 'chats'; path = m?.file_path || (typeof own === 'string' ? own : null); ok = !!path;
   } else if (kind === 'submission') {
     // a homework hand-in file: read with the user's own rights (the student, the course's teacher or a grader)
     const { data: s } = await sb.from('lesson_submissions').select('files').eq('id', id).maybeSingle();

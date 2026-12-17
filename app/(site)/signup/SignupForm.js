@@ -6,11 +6,12 @@ import { signUp } from '@/app/actions/auth';
 import Icon from '@/components/Icon';
 import Ar from '@/components/Ar';
 import { pick } from '@/lib/i18n';
-import { normPhone, okPhone, okEmail, normWhats, okWhats } from '@/lib/phone';
+import { normPhone, okPhone, okEmail, normWhats, okWhats, normMustId, okMustId } from '@/lib/phone';
+import { isMust } from '@/lib/tracks';
 
 const GOV = ['Cairo', 'Giza', 'Alexandria', 'Qalyubia', 'Sharqia', 'Dakahlia', 'Gharbia', 'Monufia', 'Beheira', 'Kafr El Sheikh', 'Damietta', 'Port Said', 'Ismailia', 'Suez', 'Faiyum', 'Beni Suef', 'Minya', 'Asyut', 'Sohag', 'Qena', 'Luxor', 'Aswan', 'Red Sea', 'New Valley', 'Matrouh', 'North Sinai', 'South Sinai'];
 const GOV_AR = ['القاهرة', 'الجيزة', 'الإسكندرية', 'القليوبية', 'الشرقية', 'الدقهلية', 'الغربية', 'المنوفية', 'البحيرة', 'كفر الشيخ', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس', 'الفيوم', 'بني سويف', 'المنيا', 'أسيوط', 'سوهاج', 'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر', 'الوادي الجديد', 'مطروح', 'شمال سيناء', 'جنوب سيناء'];
-const EMPTY = { full_name: '', email: '', phone: '', whatsapp: '', city: '', school_name: '', guardian_name: '', guardian_phone: '', password: '', confirm: '', study_year: '', university_id: '', faculty: '' };
+const EMPTY = { full_name: '', email: '', phone: '', whatsapp: '', city: '', school_name: '', guardian_name: '', guardian_phone: '', password: '', confirm: '', study_year: '', university_id: '', faculty: '', must_id: '' };
 
 // shrink the chosen photo to a 512 px square JPEG before sending
 async function squareJpeg(file) {
@@ -64,6 +65,8 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
   const fileRef = useRef(null);
   const formRef = useRef(null);
   const young = track === 'school' || track === 'prep';
+  // MUST students write their university ID too
+  const mustUni = track === 'uni' && isMust(unis.find((u) => u.id === v.university_id));
   const set = (k) => (e) => { const val = e.target.value; setV((o) => ({ ...o, [k]: val })); if (srvErr?.field === k) setSrvErr(null); };
   const touch = (k) => () => setSeen((o) => ({ ...o, [k]: true }));
 
@@ -76,6 +79,7 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
     if (track === 'school' && !v.study_year) p.study_year = t('Choose your grade.', 'اختر الصف الدراسي.');
     if (track === 'uni' && !v.university_id) p.university_id = t('Choose your university.', 'اختر الجامعة.');
     if (track === 'uni' && !v.faculty) p.faculty = t('Choose your faculty.', 'اختر الكلية.');
+    if (mustUni && !okMustId(normMustId(v.must_id))) p.must_id = t('Write your university ID (numbers only).', 'اكتب الرقم الجامعي (أرقام فقط).');
     if (!okEmail(v.email)) p.email = t('Write a full email, like name@gmail.com.', 'اكتب البريد كاملًا، مثل name@gmail.com.');
     if (!okPhone(phone)) p.phone = t('11 digits starting with 010, 011, 012 or 015.', '11 رقمًا يبدأ بـ 010 أو 011 أو 012 أو 015.');
     if (!okWhats(wa)) p.whatsapp = t('An Egyptian number (11 digits), or a number from another country starting with +.', 'رقم مصري من 11 رقمًا، أو رقم من دولة أخرى يبدأ بـ +.');
@@ -85,11 +89,11 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
     if (!v.confirm || v.confirm !== v.password) p.confirm = t('Type the same password again.', 'اكتب نفس كلمة المرور مرة أخرى.');
     if (!consent) p.consent = t('Tick this box to continue.', 'ضع علامة هنا للمتابعة.');
     return p;
-  }, [track, v, phone, gphone, wa, young, consent, t]);
+  }, [track, v, phone, gphone, wa, young, consent, mustUni, t]);
 
   // the steps the progress bar counts
   const steps = [
-    ['track', !problems.track && (track !== 'school' || !problems.study_year) && (track !== 'uni' || (!problems.university_id && !problems.faculty))],
+    ['track', !problems.track && (track !== 'school' || !problems.study_year) && (track !== 'uni' || (!problems.university_id && !problems.faculty && !problems.must_id))],
     ['full_name', !problems.full_name],
     ['contact', !problems.email && !problems.phone && !problems.whatsapp],
     ...(young ? [['guardian', !problems.guardian_phone]] : []),
@@ -138,7 +142,7 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
     }
     const fd = new FormData();
     fd.set('track', track);
-    for (const [k, val] of Object.entries(v)) fd.set(k, k === 'phone' ? phone : k === 'guardian_phone' ? gphone : k === 'whatsapp' ? wa : val);
+    for (const [k, val] of Object.entries(v)) fd.set(k, k === 'phone' ? phone : k === 'guardian_phone' ? gphone : k === 'whatsapp' ? wa : k === 'must_id' ? (mustUni ? normMustId(val) : '') : val);
     if (consent) fd.set('consent', '1');
     if (photo) fd.set('photo', photo, 'photo.jpg');
     setSrvErr(null);
@@ -223,6 +227,11 @@ export default function SignupForm({ lang, unis, facs, startTrack }) {
             </select>
           </Fx>
         </div>
+      )}
+      {mustUni && (
+        <Fx id="su-mustid" k="must_id" label={t('University ID', 'الرقم الجامعي')} ar={lang !== 'ar' ? 'الرقم الجامعي (ID)' : ''} icon="cap" req state={stateOf('must_id')} hint={hintOf('must_id')}>
+          <input id="su-mustid" value={v.must_id} onChange={set('must_id')} onBlur={touch('must_id')} dir="ltr" inputMode="numeric" autoComplete="off" maxLength={20} placeholder={t('Your MUST ID', 'الـ ID الخاص بك في جامعة مصر')} />
+        </Fx>
       )}
       {track === 'uni' && (
         <Fx id="su-year" k="study_year" label={t('Year', 'الفرقة')} ar={lang !== 'ar' ? 'الفرقة (اختياري)' : ''} icon="layers" opt={t('(optional)', '(اختياري)')}>

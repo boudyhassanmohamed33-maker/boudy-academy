@@ -5,6 +5,7 @@ import { requireStudent } from '@/lib/auth';
 import { isStaff, isSales } from '@/lib/roles';
 import { initials, cairo } from '@/lib/util';
 import { missingDetails } from '@/lib/profile';
+import { isMust } from '@/lib/tracks';
 import Icon from '@/components/Icon';
 import Ar from '@/components/Ar';
 import { getT } from '@/lib/lang';
@@ -31,7 +32,7 @@ export default async function Dashboard() {
   await getFaculties(); // names of added faculties for the labels below
   const now = new Date().toISOString();
   const [{ data: uni }, { data: ovs }, { data: subsc }, { data: chats }, { data: un }, { data: promos0 }, { data: prizes0 }] = await Promise.all([
-    sb.from('universities').select('name, kind').eq('id', profile.university_id).single(),
+    sb.from('universities').select('name, short, kind').eq('id', profile.university_id).single(),
     sb.from('access_overrides').select('subject_id, state').eq('student_id', user.id).is('lesson_id', null),
     sb.from('subscriptions').select('subject_id').eq('student_id', user.id).lte('starts_at', now).gte('ends_at', now),
     sb.from('chats').select('id, title, status, waiting_since, last_message_at, subjects(name)').eq('student_id', user.id).order('last_message_at', { ascending: false }).limit(5),
@@ -48,7 +49,7 @@ export default async function Dashboard() {
   const ids = [...new Set([...(ovs || []).filter((o) => o.state === 'open' || o.state === 'all').map((o) => o.subject_id), ...(subsc || []).map((s) => s.subject_id)])].filter((id) => !locked.has(id));
   const { data: mine } = ids.length ? await sb.from('subjects').select('id, name, name_en, code, color, lessons(count)').in('id', ids).order('name') : { data: [] };
   const school = uni?.kind === 'school' || uni?.kind === 'prep';
-  const missing = missingDetails(profile, school, lang);
+  const missing = missingDetails(profile, school, lang, uni?.kind === 'uni' && isMust(uni));
   const openChats = (chats || []).filter((c) => c.status === 'open').length;
   const first = (profile.full_name || '').trim().split(/\s+/)[0];
   const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(new Date()));

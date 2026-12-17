@@ -169,18 +169,29 @@ export async function decideUpload(_p, fd) {
 // ---------- support numbers shown to students (admin) ----------
 export async function addSupport(_p, fd) {
   const { sb } = await requireAdmin();
-  const kind = fd.get('kind') === 'phone' ? 'phone' : 'whatsapp';
-  let number = str(fd, 'number', 24).replace(/[^\d+ ]/g, '');
-  if (!/^\+?[0-9 ]{6,20}$/.test(number)) return { error: 'Enter a phone number (digits only, e.g. 01012345678).' };
+  const k = fd.get('kind');
+  const kind = ['phone', 'instapay', 'wallet'].includes(k) ? k : 'whatsapp';
+  let number;
+  if (kind === 'instapay') {
+    // round 31: an InstaPay payment link (https://…), an InstaPay address (name@instapay) or a phone number
+    number = String(fd.get('number') ?? '').trim();
+    if (number.length > 300) return { error: 'The InstaPay link is too long (300 characters at most). · رابط إنستاباي أطول من 300 حرف.' };
+    let good = /^https:\/\/[^\s]+$/i.test(number);
+    if (good) { try { good = new URL(number).protocol === 'https:'; } catch { good = false; } }
+    if (!good && /^[A-Za-z0-9._-]{2,64}@instapay$/i.test(number)) good = true;
+    if (!good && /^\+?[0-9 ]{6,20}$/.test(number)) good = true;
+    if (!good) return { error: 'Paste the full InstaPay link (starting with https://) or an address like name@instapay. · الصق رابط إنستاباي كاملًا (يبدأ بـ https://) أو اكتب عنوانًا مثل name@instapay.' };
+  } else {
+    number = str(fd, 'number', 24).replace(/[^\d+ ]/g, '');
+    if (!/^\+?[0-9 ]{6,20}$/.test(number)) return { error: 'Enter a phone number (digits only, e.g. 01012345678). · اكتب رقم هاتف بالأرقام فقط، مثل 01012345678.' };
+  }
   const { error } = await sb.from('support_contacts').insert({ kind, number, label: str(fd, 'label', 60) || null, position: Math.round(Number(fd.get('position')) || 0) });
-  if (error) return { error: 'Could not save: ' + error.message };
-  revalidatePath('/staff/support');
-  revalidatePath('/support');
-  return { ok: 'Added.' };
+  if (error) return { error: /check/i.test(error.message) ? 'Could not save. Run the round 31 SQL file first. · تعذر الحفظ. شغّل ملف SQL الخاص بالتحديث 31 أولًا.' : 'Could not save: ' + error.message };
+  for (const p of ['/staff/support', '/support', '/quest']) revalidatePath(p);
+  return { ok: 'Added. · تمت الإضافة.' };
 }
 export async function deleteSupport(fd) {
   const { sb } = await requireAdmin();
   await sb.from('support_contacts').delete().eq('id', str(fd, 'id', 60));
-  revalidatePath('/staff/support');
-  revalidatePath('/support');
+  for (const p of ['/staff/support', '/support', '/quest']) revalidatePath(p);
 }

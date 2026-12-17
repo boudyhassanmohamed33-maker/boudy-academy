@@ -20,7 +20,7 @@ export default async function MyTasks({ searchParams }) {
     sb.rpc('my_tasks'),
     sb.rpc('staff_balance', { p_staff: user.id }),
     sb.from('pay_ledger').select('id, amount, note, created_at').eq('staff_id', user.id).eq('kind', 'payout').order('created_at', { ascending: false }).limit(12),
-    sb.from('pay_ledger').select('id, kind, amount, note, created_at').eq('staff_id', user.id).in('kind', ['bonus', 'deduction']).is('task_id', null).order('created_at', { ascending: false }).limit(30),
+    sb.from('pay_ledger').select('id, kind, amount, note, created_at').eq('staff_id', user.id).in('kind', ['wage', 'bonus', 'deduction', 'advance']).is('task_id', null).order('created_at', { ascending: false }).limit(30),
     // a scientific assistant's finished chat sessions (the amount shows only after the session is closed)
     profile.role === 'assistant' ? sb.from('pay_ledger').select('id, kind, amount, created_at').eq('staff_id', user.id).in('kind', ['session', 'late', 'noreply']).order('created_at', { ascending: false }).limit(30) : { data: [] },
   ]);
@@ -45,7 +45,7 @@ export default async function MyTasks({ searchParams }) {
       <div className="minicounts" style={{ marginTop: 12 }}>
         <span><b>{current.length}</b><span>{t('To do now', 'مطلوبة الآن')}</span></span>
         <span><b>{finished.length}</b><span>{t('Finished', 'منجزة')}</span></span>
-        <span><b>{fmtEGP(Math.max(0, balance), lang)}</b><span>{t('Amount due to you', 'المستحق لك')}</span></span>
+        <span><b dir="ltr">{balance < 0 ? '− ' : ''}{fmtEGP(Math.abs(balance), lang)}</b><span>{t('Amount due to you', 'المستحق لك')}</span></span>
       </div>
 
       <h3 style={{ marginTop: 22 }}>{t('To do', 'المطلوب')}</h3>
@@ -100,13 +100,13 @@ export default async function MyTasks({ searchParams }) {
 
       {adjust?.length > 0 && (
         <>
-          <h3 style={{ marginTop: 22 }}>{t('Bonuses and deductions', 'المكافآت والخصومات')}</h3>
+          <h3 style={{ marginTop: 22 }}>{t('Pay, bonuses, deductions and advances', 'القبض والمكافآت والخصومات والسلف')}</h3>
           <div className="tablewrap"><table className="acct">
             <thead><tr><th>{t('Date', 'التاريخ')}</th><th>{t('Amount', 'المبلغ')}</th><th>{t('Reason', 'السبب')}</th></tr></thead>
             <tbody>
               {adjust.map((a) => (
                 <tr key={a.id}><td>{cairoDate(a.created_at, lang)}</td>
-                  <td><b dir="ltr">{a.kind === 'bonus' ? '+' : '−'} {fmtEGP(a.amount, lang)}</b> <span className={`tag ${a.kind === 'bonus' ? 'ok' : 'bad'}`}>{a.kind === 'bonus' ? t('Bonus', 'مكافأة') : t('Deduction', 'خصم')}</span></td>
+                  <td><b dir="ltr">{['bonus', 'wage'].includes(a.kind) ? '+' : '−'} {fmtEGP(a.amount, lang)}</b> <span className={`tag ${['bonus', 'wage'].includes(a.kind) ? 'ok' : a.kind === 'advance' ? 'or' : 'bad'}`}>{{ wage: t('Pay', 'قبض'), bonus: t('Bonus', 'مكافأة'), deduction: t('Deduction', 'خصم'), advance: t('Advance', 'سلفة') }[a.kind]}</span></td>
                   <td>{a.note || '—'}</td></tr>
               ))}
             </tbody>

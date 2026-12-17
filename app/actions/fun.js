@@ -188,19 +188,6 @@ export async function decideRedeem(_p, fd) {
   return { ok: ok ? t('Marked as given.', 'تم تسجيل التسليم.') : t('Declined; the streaks went back to the student.', 'تم الرفض، وعادت الاستريكات إلى الطالب.') };
 }
 
-// ---------- the admin: per-track switch and the points rules ----------
-export async function saveFunSettings(_p, fd) {
-  const { sb } = await requireAdmin();
-  const { t } = await getT();
-  const { error } = await sb.from('fun_settings').update({
-    show_names: fd.get('show_names') === 'on',
-    watch_points: int(fd.get('watch_points'), 0, 1000, 5),
-    homework_points: int(fd.get('homework_points'), 0, 1000, 10),
-  }).eq('id', true);
-  if (error) return { error: t('Could not save.', 'تعذر الحفظ.') };
-  revalidatePath('/staff/fun');
-  return { ok: t('Saved.', 'تم الحفظ.') };
-}
 
 export async function setTrackFun(fd) {
   const { sb } = await requireAdmin();

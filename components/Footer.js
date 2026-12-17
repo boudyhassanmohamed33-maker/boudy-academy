@@ -11,7 +11,7 @@ const wa = (n) => { let d = digits(n).replace(/^\+/, ''); if (d.startsWith('0'))
 export default async function Footer({ lang = 'en' }) {
   const t = pick(lang);
   const sb = await supabaseServer();
-  const { data } = await sb.from('support_contacts').select('id, kind, label, number').order('position').order('created_at').limit(4);
+  const { data } = await sb.from('support_contacts').select('id, kind, label, number').in('kind', ['whatsapp', 'phone']).order('position').order('created_at').limit(4);
   const list = data || [];
   return (
     <footer className="band pubfoot">
@@ -32,7 +32,7 @@ export default async function Footer({ lang = 'en' }) {
         <div>
           <h4>{t('Contact us', 'تواصل معنا')}</h4>
           <ul className="flinks">
-            {list.map((c) => (
+            {list.filter((c) => c.kind === 'whatsapp' || c.kind === 'phone').map((c) => (
               <li key={c.id}>
                 <a href={c.kind === 'whatsapp' ? wa(c.number) : `tel:${digits(c.number)}`} target={c.kind === 'whatsapp' ? '_blank' : undefined} rel="noopener noreferrer">
                   <Icon n={c.kind === 'whatsapp' ? 'whatsapp' : 'phone'} /> <span dir="ltr">{c.number}</span>

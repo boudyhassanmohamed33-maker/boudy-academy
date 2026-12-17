@@ -9,8 +9,8 @@ import { signMany } from '@/lib/media';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Invite a friend' };
 
-// «ادعُ صاحبك»: every student has a link with his code. A friend who signs up with it and joins a course
-// earns him streaks (once per friend). Settled here, when he opens the page: nothing runs in the background.
+// «ادعُ صاحبك»: every student has a link with their code. A friend who signs up with it earns the inviter streaks
+// (once per friend) the moment the friend's first course is opened (round 31: a database trigger; the call here only catches up).
 export default async function Invite() {
   const { sb, profile } = await requireStudent();
   const { t } = await getT();
@@ -29,7 +29,7 @@ export default async function Invite() {
     <div className="band"><div className="wrap" style={{ maxWidth: 760 }}>
       {back}
       <h2>{t('Invite a friend', 'ادعُ صاحبك')} 🤝</h2>
-      <p className="small mut" style={{ marginTop: 0 }}>{t(`Send your link to a friend. When your friend signs up with it and joins a course, you get ${per} 🔥 streaks, once for each friend.`, `ابعت رابطك لصاحبك. لما يسجّل بيه ويشترك في كورس، تاخد ${per} 🔥 استريك، مرة واحدة عن كل صاحب.`)}</p>
+      <p className="small mut" style={{ marginTop: 0 }}>{t(`Send your link to a friend. When your friend signs up with it and their first course is opened, you get ${per} 🔥 streaks automatically, once for each friend. Signing up alone does not count.`, `ابعت رابطك لصاحبك. لما يسجّل بيه ويتفتح له أول كورس، تاخد ${per} 🔥 استريك تلقائيًا، مرة واحدة عن كل صاحب. التسجيل لوحده مش بيتحسب.`)}</p>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>{t('Your link', 'رابطك')}</h3>
         <ShareLink url={url} text={t('Join me at BoUdy Academy:', 'تعالى ذاكر معايا في أكاديمية BoUdy:')} />

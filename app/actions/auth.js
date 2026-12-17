@@ -7,7 +7,10 @@ import { cookies } from 'next/headers';
 import { siteUrl as site } from '@/lib/site';
 import { LANG_COOKIE, normLang, pick } from '@/lib/i18n';
 import { homeFor } from '@/lib/roles';
-import { normPhone, okPhone, okEmail, normWhats, okWhats } from '@/lib/phone';
+import { normPhone, okPhone, okEmail, normWhats, okWhats, normMustId, okMustId } from '@/lib/phone';
+import { isMust } from '@/lib/tracks';
+import { after } from 'next/server';
+import { pushTo } from '@/lib/push';
 import { isFaculty } from '@/lib/faculties';
 
 const langNow = async () => normLang((await cookies()).get(LANG_COOKIE)?.value);
@@ -45,7 +48,7 @@ export async function signUp(_prev, fd) {
   if (password.length < 8) return bad('password', 'The password must be at least 8 characters.', 'يجب ألا تقل كلمة المرور عن 8 أحرف.');
   if (confirm !== password) return bad('confirm', 'The two passwords do not match.', 'كلمتا المرور غير متطابقتين.');
   const ad = supabaseAdmin();
-  let university_id = null, school_name = '', grade = '', study_year = '', faculty = '';
+  let university_id = null, school_name = '', grade = '', study_year = '', faculty = '', must_id = '';
   if (track === 'school' || track === 'prep') {
     if (track === 'school') {
       study_year = SEC[fd.get('study_year')] ? String(fd.get('study_year')) : '';
@@ -60,9 +63,16 @@ export async function signUp(_prev, fd) {
     university_id = sc.id;
   } else {
     const uni = String(fd.get('university_id') || '');
-    const { data: u } = uni ? await ad.from('universities').select('id').eq('id', uni).eq('kind', 'uni').maybeSingle() : { data: null };
+    const { data: u } = uni ? await ad.from('universities').select('id, name, short').eq('id', uni).eq('kind', 'uni').maybeSingle() : { data: null };
     if (!u) return bad('university_id', 'Please choose your university.', 'برجاء اختيار الجامعة.');
     university_id = u.id;
+    // MUST students must give their university ID (digits only)
+    if (isMust(u)) {
+      must_id = normMustId(fd.get('must_id'));
+      if (!okMustId(must_id)) return bad('must_id', 'Please enter your university ID (numbers only).', 'برجاء إدخال الرقم الجامعي (أرقام فقط).');
+      const { data: usedId } = await ad.from('profiles').select('id').eq('must_id', must_id).eq('is_test', false).limit(1);
+      if (usedId?.length) return bad('must_id', 'This university ID is already linked to another account. Please contact the academy if it is yours.', 'هذا الرقم الجامعي مسجل بحساب آخر. برجاء التواصل مع الأكاديمية إذا كان رقمك.');
+    }
     faculty = String(fd.get('faculty') || '').slice(0, 20);
     if (!(await isFaculty(faculty))) return bad('faculty', 'Please choose your faculty.', 'برجاء اختيار الكلية.');
     // the year is optional; the preparatory year exists only in engineering
@@ -105,9 +115,22 @@ export async function signUp(_prev, fd) {
     if (m.includes('email')) return bad('email', 'Please check your email address.', 'برجاء مراجعة البريد الإلكتروني.');
     return bad('', 'The account could not be created just now. Please press the button again; everything you typed is still here.', 'تعذر إنشاء الحساب الآن. اضغط الزر مرة أخرى، وكل ما كتبته ما زال موجودًا.');
   }
-  // the WhatsApp number, only when it differs from the mobile number
-  if (whatsapp && whatsapp !== phone && data?.user?.id) {
-    try { await ad.from('profiles').update({ whatsapp }).eq('id', data.user.id); } catch { /* never stops a sign-up */ }
+  // the WhatsApp number (only when it differs from the mobile number) and the MUST university ID
+  const extra = {};
+  if (whatsapp && whatsapp !== phone) extra.whatsapp = whatsapp;
+  if (must_id) extra.must_id = must_id;
+  if (Object.keys(extra).length && data?.user?.id) {
+    try { await ad.from('profiles').update(extra).eq('id', data.user.id); } catch { /* never stops a sign-up; the profile page asks again */ }
+  }
+  // the admin gets a notification with the new student's email
+  if (data?.user?.id) {
+    const sid = data.user.id;
+    after(async () => {
+      try {
+        const { data: boss } = await ad.from('profiles').select('id').eq('role', 'admin').eq('blocked', false).limit(5);
+        await pushTo((boss || []).map((b) => b.id), { title: 'طالب جديد · New student', body: `${full_name} · ${email}`, url: `/staff/students/${sid}`, tag: `new-student-${sid}` });
+      } catch { /* a notification never stops a sign-up */ }
+    });
   }
   if (photo && data?.user?.id) {
     const path = `${data.user.id}/${crypto.randomUUID()}.${photo.kind}`;

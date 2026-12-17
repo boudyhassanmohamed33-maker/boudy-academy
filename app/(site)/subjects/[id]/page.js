@@ -8,11 +8,12 @@ import { paymobEnabled } from '@/lib/paymob';
 import { paymentsEnabled } from '@/lib/site';
 import ManualPay from '@/components/ManualPay';
 import { Wm, Seal } from '@/components/Marks';
-import PriceTag, { FeeStatus, afterPromo, promoFor, PriceReceipt } from '@/components/PriceTag';
+import PriceTag, { FeeStatus, afterPromo, promoFor, PriceReceipt, priceNow } from '@/components/PriceTag';
+import InstaPayBox from '@/components/InstaPayBox';
 import { fmtEGP, fmtDur, initials, termPrice, kindName, cairoDate, cairo } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { staffName } from '@/lib/roles';
-import { firstWhatsApp, waLink, openCourseText } from '@/lib/support';
+import { firstWhatsApp, waLink, openCourseText, firstInstaPay } from '@/lib/support';
 import { ITEM_KIND, ITEM_ICON, itemHref } from '@/lib/contentKinds';
 import RequestButton from '@/components/RequestButton';
 import { requestCourseChat } from '@/app/actions/access';
@@ -43,11 +44,13 @@ export default async function SubjectPage({ params, searchParams }) {
     sb.from('materials').select('id, kind, title, file_path').eq('subject_id', id).order('created_at'),
   ]);
   const student = profile?.role === 'student';
-  const [whats, { data: myReqs }, { data: myPromos }, { data: qw }] = await Promise.all([
+  const [whats, { data: myReqs }, { data: myPromos }, { data: qw }, insta] = await Promise.all([
     !paid && !student ? firstWhatsApp(sb) : null,
     student ? sb.from('access_requests').select('lesson_id, review_id').eq('student_id', user.id).eq('subject_id', id).in('status', ['new', 'contacted']).limit(500) : { data: [] },
     student ? sb.rpc('my_promos') : { data: [] },
     student && acc.subjectOpen ? sb.rpc('quest_worlds') : { data: [] },
+    // round 31: the academy's InstaPay link, shown with this course's price on a locked course
+    !paid && student && closed && Number(s.month_price) > 0 ? firstInstaPay(sb).catch(() => null) : null,
   ]);
   // this course's own BoUdy Quest world (its own questions), when it has questions and the course is open
   const game = Array.isArray(qw) ? qw.find((w) => w.world === id) : null;
@@ -169,6 +172,7 @@ export default async function SubjectPage({ params, searchParams }) {
                   ? <a className="btn sm walock" href={waLink(whats, openCourseText(lang, s.name, profile?.student_code))} target="_blank" rel="noopener noreferrer">{t('Ask support on WhatsApp to open it', 'اطلب فتحه من الدعم على واتساب')}</a>
                   : <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href="/support">{t('Contact us to open it', 'تواصل معنا لفتحه')}</Link>}
               </p>
+              {insta && <InstaPayBox target={insta.target} amount={showPromo ? promoPrice : priceNow(s)} />}
             </div>
           )}
           {acc.subjectOpen && profile?.role === 'student' && (

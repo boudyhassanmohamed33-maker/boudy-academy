@@ -29,7 +29,6 @@ export default async function Home() {
             <div className="acts">
               <Link className="btn big" href="/signup">{t('Create an account', 'أنشئ حسابك')}</Link>
               <Link className="btn big ghost" href="/offer">{t('What we offer', 'ماذا نقدم')}</Link>
-              <Link className="btn big ghost" href="/quest">🎮 {t('Play BoUdy Quest for free', 'العب تحدّي BoUdy مجانًا')}</Link>
             </div>
           </div>
           <div className="art">

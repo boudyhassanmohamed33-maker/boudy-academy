@@ -6,6 +6,7 @@ import { paymentsEnabled } from '@/lib/site';
 import { missingDetails } from '@/lib/profile';
 import PhotoPicker from '@/components/PhotoPicker';
 import ProfileForm from './ProfileForm';
+import { isMust } from '@/lib/tracks';
 import PushSetup from '@/components/PushSetup';
 import { getT } from '@/lib/lang';
 import { getFaculties } from '@/lib/faculties';
@@ -19,13 +20,14 @@ export default async function Account() {
   const { lang, t } = await getT();
   await getFaculties(); // names of added faculties for the labels below
   const [{ data: uni }, { data: subs }, { data: pays }] = await Promise.all([
-    profile.university_id ? sb.from('universities').select('name, kind').eq('id', profile.university_id).single() : { data: null },
+    profile.university_id ? sb.from('universities').select('name, short, kind').eq('id', profile.university_id).single() : { data: null },
     paid ? sb.from('subscriptions').select('id, plan, starts_at, ends_at, subjects(id, name)').eq('student_id', user.id).order('ends_at', { ascending: false }) : { data: [] },
     paid ? sb.from('payments').select('id, amount, plan, status, created_at, subjects(name)').eq('student_id', user.id).order('created_at', { ascending: false }).limit(20) : { data: [] },
   ]);
   const school = uni?.kind === 'school' || uni?.kind === 'prep';
   const student = profile.role === 'student';
-  const missing = missingDetails(profile, school, lang);
+  const mustUni = student && uni?.kind === 'uni' && isMust(uni);
+  const missing = missingDetails(profile, school, lang, mustUni);
   const now = new Date();
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 900 }}>
@@ -35,7 +37,7 @@ export default async function Account() {
       {missing.length > 0 && <p className="panel todo small" style={{ marginBottom: 18 }}>{t('Please complete: ', 'برجاء استكمال: ')}{missing.join(t(', ', '، '))}.</p>}
       <div className="card" style={{ marginBottom: 20 }}>
         <PhotoPicker lang={lang} userId={user.id} path={profile.avatar_path} name={profile.full_name} />
-        <ProfileForm lang={lang} p={profile} school={school} student={student} />
+        <ProfileForm lang={lang} p={profile} school={school} student={student} mustUni={mustUni} />
       </div>
       <div className="card">
         <div className="lrow"><span>{t('Track', 'المسار')}</span><span><b>{uni ? packageText(profile, uni, t) : t('Not selected', 'لم يتم الاختيار')}</b>{student && (!uni || uni.kind === 'uni') && <> · <Link href="/universities">{t('Change', 'تغيير')}</Link></>}</span></div>

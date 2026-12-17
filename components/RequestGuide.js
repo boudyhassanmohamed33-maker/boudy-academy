@@ -41,9 +41,9 @@ const GUIDES = {
   access: {
     title: ['Course access request', 'طلب فتح كورس'],
     steps: [
-      ['Check the payment or the reason the student gives.', 'راجع الدفع أو السبب الذي ذكره الطالب.'],
-      ['Open the course (or the lessons) that were paid for only.', 'افتح الكورس (أو الحصص) المدفوعة فقط.'],
-      ['If payment is missing, decline and tell the student how to pay.', 'إذا لم يتم الدفع اضغط «رفض» ووضّح للطالب طريقة الدفع.'],
+      ['Check the payment against the price on the card, in the request chat or on WhatsApp.', 'راجع الدفع مقابل السعر الظاهر على الطلب، من المحادثة أو واتساب.'],
+      ['Paid: press «Open for the student». To open several paid requests at once, tick them and press «Open the ticked ones».', 'تم الدفع: اضغط «فتح للطالب». ولفتح أكثر من طلب مدفوع مرة واحدة حدّدها واضغط «فتح المحدد».'],
+      ['Not paid yet: press «Contacted» after you reach the student, or «Decline» with a short reason.', 'لم يدفع بعد: اضغط «تم التواصل» بعد التواصل مع الطالب، أو «رفض» مع سبب مختصر.'],
     ],
   },
   print: {
@@ -51,7 +51,8 @@ const GUIDES = {
     steps: [
       ['Check the file belongs to a course the student has.', 'تأكد أن الملف من كورس مشترك فيه الطالب.'],
       ['One approval allows printing that file once.', 'الموافقة الواحدة تسمح بطباعة الملف مرة واحدة فقط.'],
-      ['School and 3rd prep students print freely and do not send requests.', 'طلاب المدارس والصف الثالث الإعدادي يطبعون مباشرة دون طلب.'],
+      ['Requests come from university students only; their pages carry the student code and the academy logo.', 'الطلبات من طلاب الجامعات فقط، وتحمل صفحاتهم كود الطالب ولوجو الأكاديمية.'],
+      ['Prep and secondary students print freely, with the academy logo only and no student code.', 'طلاب الإعدادي والثانوي يطبعون مباشرة دون طلب، بلوجو الأكاديمية فقط ودون كود الطالب.'],
     ],
   },
   views: {
