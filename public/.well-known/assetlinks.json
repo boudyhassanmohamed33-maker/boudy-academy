@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.boudyacademy.app",
+      "sha256_cert_fingerprints": ["DA:FB:D4:0B:42:E6:A3:5D:8F:A4:B0:02:8B:E1:1D:AC:D6:BE:36:C2:6D:5C:95:30:56:08:9A:91:B9:03:20:0F"]
+    }
+  }
+]
