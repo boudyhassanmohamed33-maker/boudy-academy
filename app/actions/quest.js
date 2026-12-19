@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { getMe, requireTeacher, requireAdmin, requireAdminOrManager } from '@/lib/auth';
-import { pushTo } from '@/lib/push';
+import { pushTo, keepRecipients } from '@/lib/push';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getT } from '@/lib/lang';
 import { canManage } from '@/lib/staff';
@@ -299,7 +299,7 @@ export async function requestQuestPass(_p, fd) {
     after(async () => {
       const ad = supabaseAdmin();
       const { data: who } = await ad.from('profiles').select('id').in('role', ['admin', 'manager']).eq('blocked', false).limit(30);
-      await pushTo((who || []).map((x) => x.id), { title: 'طلب دخول اللعبة · Game entry', body: `${name}${code ? ` · ${code}` : ''}`, url: '/staff/quest-pass', tag: 'quest-pass' });
+      await pushTo(await keepRecipients((who || []).map((x) => x.id), me.user?.id || me.profile?.id), { title: 'طلب دخول اللعبة · Game entry', body: `${name}${code ? ` · ${code}` : ''}`, url: '/staff/quest-pass', tag: 'quest-pass' });
     });
   }
   revalidatePath('/quest'); revalidatePath('/staff/quest-pass');

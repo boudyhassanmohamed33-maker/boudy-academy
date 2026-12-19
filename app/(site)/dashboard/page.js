@@ -16,6 +16,7 @@ import { firstWhatsApp } from '@/lib/support';
 import { lateCheck } from '@/lib/late';
 import { cookies } from 'next/headers';
 import WelcomeFx from '@/components/WelcomeFx';
+import { signMany } from '@/lib/media';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Dashboard' };
@@ -41,6 +42,8 @@ export default async function Dashboard() {
     sb.rpc('quest_prize_list'),
   ]);
   const prizes = Array.isArray(prizes0) ? prizes0 : [];
+  // round 32: the prize picture shows with its name (a prize without a picture shows the trophy)
+  const prizePic = prizes[0]?.image ? (await signMany('quest-media', [prizes[0].image], 900))[prizes[0].image] || '' : '';
   const promos = (Array.isArray(promos0) ? promos0 : []).filter((p) => p?.usable && !p.done).slice(0, 3);
   const wa = promos.length ? await firstWhatsApp(sb).catch(() => null) : null;
   const u = (Array.isArray(un) ? un[0] : un) || {};
@@ -68,7 +71,7 @@ export default async function Dashboard() {
       <PushSetup compact />
       <Link className="funlink" href="/fun">🔥 {t('Streaks & prizes: answer the games in your lessons and win prizes', 'الاستريكات والجوائز: أجب على الألعاب في دروسك واكسب الجوائز')} <Icon n="arrow" className="i flipx" /></Link>
       {prizes.length > 0 && (
-        <Link className="funlink qfunlink" href="/quest">🏆 {t('BoUdy Quest prizes', 'جوائز تحدّي BoUdy')}: <span dir="auto">{prizes[0].title}</span>
+        <Link className="funlink qfunlink" href="/quest">{prizePic ? <img src={prizePic} alt="" className="qfunpic" /> : '🏆'} {t('BoUdy Quest prizes', 'جوائز تحدّي BoUdy')}: <span dir="auto">{prizes[0].title}</span>
           {prizes.length > 1 ? t(` and ${prizes.length - 1} more`, prizes.length === 2 ? ' وجائزة أخرى' : ` وجوائز أخرى (${prizes.length - 1})`) : ''} <Icon n="arrow" className="i flipx" /></Link>
       )}
       {promos.length > 0 && <div className="promolist">{promos.map((p) => <PromoCard key={p.promo_id} p={p} wa={wa} code={profile.student_code} />)}</div>}

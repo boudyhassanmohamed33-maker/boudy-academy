@@ -13,7 +13,7 @@ import InstaPayBox from '@/components/InstaPayBox';
 import { fmtEGP, fmtDur, initials, termPrice, kindName, cairoDate, cairo } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { staffName } from '@/lib/roles';
-import { firstWhatsApp, waLink, openCourseText, firstInstaPay } from '@/lib/support';
+import { firstWhatsApp, waLink, openCourseText, firstInstaPay, instaIsLink } from '@/lib/support';
 import { ITEM_KIND, ITEM_ICON, itemHref } from '@/lib/contentKinds';
 import RequestButton from '@/components/RequestButton';
 import { requestCourseChat } from '@/app/actions/access';
@@ -162,11 +162,22 @@ export default async function SubjectPage({ params, searchParams }) {
               <span className="small">{t('Access is granted to your account email:', 'يتم فتح الكورس على البريد الإلكتروني لحسابك:')} <b dir="ltr">{profile?.email}</b></span>
               <p style={{ margin: '10px 0 0' }}>
                 {student ? (
+                  insta && instaIsLink(insta.target) && !asked.has(':') ? (
+                    // round 32: pay straight away by InstaPay; the request still reaches the academy, which opens the
+                    // course after it sees the money arrive (the site cannot check an InstaPay transfer itself)
+                    <form action={requestCourseChat} className="reqchat">
+                      <input type="hidden" name="subject_id" value={s.id} />
+                      <input type="hidden" name="pay" value="1" />
+                      <button className="btn req" type="submit">⚡ {t('Pay by InstaPay and request the course', 'ادفع بإنستاباي واطلب الكورس')}</button>
+                      <span className="small mut" style={{ display: 'block', marginTop: 6 }}>{t('Copy the amount below first. InstaPay opens; after the academy sees your transfer, the course opens on your account and the amount shows in your profile.', 'انسخ المبلغ اللي تحت الأول. هيتفتح إنستاباي، وبعد ما الأكاديمية تتأكد من التحويل يتفتح الكورس على حسابك ويظهر المبلغ في ملفك.')}</span>
+                    </form>
+                  ) : (
                   <form action={requestCourseChat} className="reqchat">
                     <input type="hidden" name="subject_id" value={s.id} />
                     <button className="btn req" type="submit">💬 {asked.has(':') ? t('Follow your request in Messages', 'تابع طلبك في رسائل الدعم') : t('Request to open this course', 'اطلب فتح الكورس')}</button>
-                    <span className="small mut" style={{ display: 'block', marginTop: 6 }}>{t('This opens a support chat with the academy about this course.', 'هتتحول لرسائل الدعم مع الأكاديمية بخصوص الكورس ده.')}</span>
+                    <span className="small mut" style={{ display: 'block', marginTop: 6 }}>{asked.has(':') && insta ? t('Paid already? The academy opens the course once it sees your transfer. You can send a message here.', 'دفعت؟ الأكاديمية هتفتح الكورس أول ما تتأكد من التحويل، وتقدر تبعت رسالة من هنا.') : t('This opens a support chat with the academy about this course.', 'هتتحول لرسائل الدعم مع الأكاديمية بخصوص الكورس ده.')}</span>
                   </form>
+                  )
                 )
                   : whats
                   ? <a className="btn sm walock" href={waLink(whats, openCourseText(lang, s.name, profile?.student_code))} target="_blank" rel="noopener noreferrer">{t('Ask support on WhatsApp to open it', 'اطلب فتحه من الدعم على واتساب')}</a>

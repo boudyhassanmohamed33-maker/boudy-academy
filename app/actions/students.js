@@ -43,3 +43,23 @@ export async function setMustId(_p, fd) {
   revalidatePath('/staff/students');
   return { ok: mid ? t('Saved.', 'تم الحفظ.') : t('Removed.', 'تم الحذف.') };
 }
+
+// Round 32: the admin hides a student from teachers, the scientific and admin teams and other students (rankings).
+// A hidden student is opened for free, so any course openings already written in the sales log for them are
+// removed (they add nothing to a teacher's money). Showing the student again does not bring those back.
+export async function setHidden(_p, fd) {
+  await requireAdmin();
+  const { t } = await getT();
+  const id = String(fd.get('id') || '');
+  if (!UUID.test(id)) return { error: t('Unknown student.', 'طالب غير معروف.') };
+  const hide = fd.get('hidden') === '1';
+  const ad = supabaseAdmin();
+  const { error } = await ad.from('profiles').update({ hidden: hide }).eq('id', id).eq('role', 'student');
+  if (error) return { error: t('Could not save.', 'تعذر الحفظ.') };
+  if (hide) await ad.from('access_sales').delete().eq('student_id', id);
+  revalidatePath(`/staff/students/${id}`);
+  revalidatePath('/staff/students');
+  return { ok: hide
+    ? t('Hidden. Open the courses you want for this student from «Manage access»; nobody but you sees them.', 'تم الإخفاء. افتح للطالب الكورسات اللي تحبها من «إدارة الوصول»، ومحدش غيرك هيشوفه.')
+    : t('The student is visible to the team again.', 'الطالب ظاهر للفريق مرة أخرى.') };
+}

@@ -19,11 +19,15 @@ export default async function Account() {
   const paid = paymentsEnabled();
   const { lang, t } = await getT();
   await getFaculties(); // names of added faculties for the labels below
-  const [{ data: uni }, { data: subs }, { data: pays }] = await Promise.all([
+  const [{ data: uni }, { data: subs }, { data: pays }, { data: fees }, { data: mine0 }] = await Promise.all([
     profile.university_id ? sb.from('universities').select('name, short, kind').eq('id', profile.university_id).single() : { data: null },
     paid ? sb.from('subscriptions').select('id, plan, starts_at, ends_at, subjects(id, name)').eq('student_id', user.id).order('ends_at', { ascending: false }) : { data: [] },
     paid ? sb.from('payments').select('id, amount, plan, status, created_at, subjects(name)').eq('student_id', user.id).order('created_at', { ascending: false }).limit(20) : { data: [] },
+    // round 32: what the academy marked as received from this student, and what is still owed per course
+    profile.role === 'student' ? sb.from('student_course_payments').select('subject_id, total, paid, subjects(name)').eq('student_id', user.id) : { data: [] },
+    profile.role === 'student' ? sb.rpc('my_payments') : { data: [] },
   ]);
+  const myPays = Array.isArray(mine0) ? mine0 : [];
   const school = uni?.kind === 'school' || uni?.kind === 'prep';
   const student = profile.role === 'student';
   const mustUni = student && uni?.kind === 'uni' && isMust(uni);
@@ -43,6 +47,28 @@ export default async function Account() {
         <div className="lrow"><span>{t('Track', 'المسار')}</span><span><b>{uni ? packageText(profile, uni, t) : t('Not selected', 'لم يتم الاختيار')}</b>{student && (!uni || uni.kind === 'uni') && <> · <Link href="/universities">{t('Change', 'تغيير')}</Link></>}</span></div>
         <div className="lrow" style={{ borderBottom: 0 }}><span>{t('Password', 'كلمة المرور')}</span><Link href="/account/password">{t('Change password', 'تغيير كلمة المرور')}</Link></div>
       </div>
+      {student && ((fees || []).length > 0 || myPays.length > 0) && (
+        <div className="card" id="payments" style={{ marginTop: 20 }}>
+          <h3 style={{ marginTop: 0 }}>{t('My payments', 'مدفوعاتي')}</h3>
+          {(fees || []).map((f) => {
+            const left = Math.max(0, Number(f.total) - Number(f.paid));
+            return (
+              <div className="lrow" key={f.subject_id}>
+                <span><b>{f.subjects?.name}</b></span>
+                <span>{t('Paid', 'دفعت')} <b>{fmtEGP(f.paid, lang)}</b>{Number(f.total) > 0 && <> {t('of', 'من')} {fmtEGP(f.total, lang)}</>}
+                  {' · '}{left > 0 ? <span className="tag or">{t('Still owed', 'المتبقي')} {fmtEGP(left, lang)}</span> : <span className="tag ok">{t('Paid in full', 'تم السداد بالكامل')}</span>}</span>
+              </div>
+            );
+          })}
+          {myPays.length > 0 && (
+            <details style={{ marginTop: 8 }}><summary className="small">{t('Payments received', 'المبالغ المستلمة')}</summary>
+              {myPays.map((x, i) => (
+                <div className="lrow small" key={i}><span>{x.title || x.course}</span><span><b>{fmtEGP(x.amount, lang)}</b> · {cairoDate(x.paid_at, lang)}</span></div>
+              ))}
+            </details>
+          )}
+        </div>
+      )}
       {paid && (
         <div className="card" style={{ marginTop: 20 }}>
           <h3>Subscriptions</h3>

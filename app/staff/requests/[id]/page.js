@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireViewer } from '@/lib/auth';
+import { teacherCollects } from '@/lib/staff';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getT } from '@/lib/lang';
 import { cairo, cairoDate } from '@/lib/util';
@@ -21,6 +22,8 @@ export default async function RequestPage({ params }) {
   if (!UUID.test(String(id))) notFound();
   const { sb, profile } = await requireViewer();
   const { lang, t } = await getT();
+  // round 32: a teacher who does not collect the money does not see request details (the admin opens courses)
+  if (profile.role === 'teacher' && !(await teacherCollects(sb, profile))) notFound();
   const { data: r } = await sb.from('access_requests')
     .select('id, status, note, created_at, contacted_at, contacted_by, decided_at, decided_by, student_id, subject_id, subjects(name), lessons(title), reviews(title)')
     .eq('id', id).maybeSingle();

@@ -6,7 +6,8 @@ import Avatar from '@/components/Avatar';
 import { cairo, cairoDate, fmtEGP } from '@/lib/util';
 import { getT } from '@/lib/lang';
 import { packageText, sortTracks, isMust } from '@/lib/tracks';
-import { setMustId } from '@/app/actions/students';
+import { setMustId, setHidden } from '@/app/actions/students';
+import { resetDevices } from '@/app/actions/manage';
 import { activeFaculties, getFaculties } from '@/lib/faculties';
 import PackageForm from './PackageForm';
 import ActForm from '@/components/ActForm';
@@ -31,8 +32,10 @@ export default async function StudentDetail({ params }) {
   const boss = profile.role === 'admin' || profile.role === 'manager';
   // fees and promo codes are money: the admin only, never the admin team
   const money = profile.role === 'admin';
+  // round 32: the course's teacher also sees what their student paid and still owes (read only)
+  const showFees = money || profile.role === 'teacher';
   const { data: st } = await sb.from('profiles')
-    .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, must_id, max_devices, lang, created_at, late_hold, universities(name, short, kind)')
+    .select('id, full_name, phone, whatsapp, email, blocked, removed_at, university_id, faculty, study_year, approval, avatar_path, guardian_name, guardian_phone, parent_email, parent_optout, school_name, grade, city, student_code, must_id, hidden, max_devices, lang, created_at, late_hold, universities(name, short, kind)')
     .eq('id', id).eq('role', 'student').maybeSingle();
   if (!st || (st.removed_at && profile.role !== 'admin')) notFound();
   // the admin has opened this student: the «جديد» mark in the students list goes
@@ -43,7 +46,7 @@ export default async function StudentDetail({ params }) {
     sb.from('access_overrides').select('subject_id, lesson_id, state').eq('student_id', id),
     sb.from('subjects').select('id, name').order('name'),
     boss ? sb.from('student_devices').select('id, label, first_seen, last_seen, revoked').eq('student_id', id).order('last_seen', { ascending: false }) : { data: [] },
-    money ? sb.from('student_course_payments').select('subject_id, total, paid, status, note, updated_at').eq('student_id', id) : { data: [] },
+    showFees ? sb.from('student_course_payments').select('subject_id, total, paid, status, note, updated_at').eq('student_id', id) : { data: [] },
     sb.from('lesson_views').select('lesson_id, opens, plays, last_at, lessons(title, subject_id)').eq('student_id', id).order('last_at', { ascending: false }).limit(60),
     sb.from('exam_attempts').select('id, status, total, auto_score, max_score, submitted_at, late, exams(title, subjects(name))').eq('student_id', id).order('submitted_at', { ascending: false, nullsFirst: true }).limit(60),
     sb.from('chats').select('id, title, status, last_message_at, subject_id').eq('student_id', id).order('last_message_at', { ascending: false }).limit(60),
@@ -78,12 +81,27 @@ export default async function StudentDetail({ params }) {
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
             <span className="tag">{t('Code', 'الكود')}{' '}<code>{st.student_code}</code></span>
             {st.blocked && <span className="tag bad">{t('Banned', 'محظور')}</span>}
+            {st.hidden && <span className="tag hidtag">{t('Hidden', 'مخفي')}</span>}
             {st.removed_at && <span className="tag bad">{t('Removed', 'محذوف')} {cairoDate(st.removed_at, lang)}</span>}
             <span className="tag">{st.lang === 'ar' ? t('Uses Arabic', 'يستخدم العربية') : t('Uses English', 'يستخدم الإنجليزية')}</span>
           </div>
         </div>
         {!st.removed_at && <Link className="btn sm" href={`/staff/students?s=${st.id}`}>{t('Manage access', 'إدارة الوصول')}</Link>}
       </div>
+
+      {profile.role === 'admin' && !st.removed_at && (
+        <div className="panel" style={{ marginBottom: 14 }}>
+          <h3 style={{ marginTop: 0 }}>{st.hidden ? t('Hidden student', 'طالب مخفي') : t('Hide this student', 'إخفاء الطالب')}</h3>
+          <p className="small" style={{ marginTop: 0 }}>{st.hidden
+            ? t('Only you see this student. Teachers, the scientific and admin teams and other students do not see them anywhere (lists, counts, chats, rankings, sales). Their homework, exams and messages come to you only, and they add nothing to a teacher’s money.', 'هذا الطالب يظهر لك فقط. المدرسون والتيم العلمي والإداري والطلاب الآخرون لا يرونه في أي مكان (القوائم والأعداد والمحادثات والترتيب والمبيعات). واجباته وامتحاناته ورسائله تصلك أنت فقط، ولا يُحسب له شيء في مستحقات المدرس.')
+            : t('For a student you open courses for free: after hiding, only you see them. Then open their courses from «Manage access».', 'للطالب اللي بتفتحله كورسات مجانًا: بعد الإخفاء يظهر لك أنت فقط، وبعدين افتح له الكورسات من «إدارة الوصول».')}</p>
+          <ActForm action={setHidden} submit={st.hidden ? t('Show to the team again', 'إظهاره للفريق مرة أخرى') : t('Hide from teachers and the team', 'إخفاء عن المدرسين والفريق')}
+            confirm={st.hidden ? t('Show this student to the teachers and the team again?', 'إظهار الطالب للمدرسين والفريق مرة أخرى؟') : t('Hide this student? Any course openings in the sales log for them are removed, since they are free.', 'إخفاء الطالب؟ أي فتح مسجّل له في سجل المبيعات هيتمسح لأنه مجاني.')}>
+            <input type="hidden" name="id" value={st.id} />
+            <input type="hidden" name="hidden" value={st.hidden ? '0' : '1'} />
+          </ActForm>
+        </div>
+      )}
 
       {(st.late_hold || (late || []).length > 0) && (
         <div className="panel" style={{ borderColor: st.late_hold ? 'var(--bad, #b3261e)' : undefined, marginBottom: 14 }}>
@@ -144,6 +162,12 @@ export default async function StudentDetail({ params }) {
                 {devices.map((d) => <tr key={d.id}><td>{d.label || t('Device', 'جهاز')}</td><td>{cairoDate(d.first_seen, lang)}</td><td>{cairo(d.last_seen, lang)}</td><td>{d.revoked ? <span className="tag bad">{t('Removed', 'محذوف')}</span> : <span className="tag ok">{t('Active', 'نشط')}</span>}</td></tr>)}
               </tbody></table>
             )}
+            {!st.removed_at && (
+              <ActForm action={resetDevices} submit={profile.role === 'manager' ? t('Ask the admin to reset all devices', 'طلب إعادة ضبط كل الأجهزة من المدير') : t('Reset all devices', 'إعادة ضبط كل الأجهزة')} btn="btn sm ghost" style={{ marginTop: 10 }}
+                confirm={t('Reset all devices of this student? Every device is cleared and they are signed out, then they sign in again and the new devices are counted from zero.', 'إعادة ضبط كل أجهزة هذا الطالب؟ ستُمسح كل الأجهزة المسجلة ويخرج من الموقع، ثم يسجل الدخول من جديد وتُحسب الأجهزة من الصفر.')}>
+                <input type="hidden" name="student_id" value={st.id} />
+              </ActForm>
+            )}
           </div>
         )}
       </div>
@@ -162,14 +186,14 @@ export default async function StudentDetail({ params }) {
       )}
 
       <div className="panel" style={{ marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>{money ? t('Courses, access and fees', 'الكورسات والوصول والرسوم') : t('Courses and access', 'الكورسات والوصول')}</h3>
+        <h3 style={{ marginTop: 0 }}>{showFees ? t('Courses, access and fees', 'الكورسات والوصول والرسوم') : t('Courses and access', 'الكورسات والوصول')}</h3>
         {!courseRows.length ? <p className="mut small">{t('No course has been opened for this student yet.', 'لم يُفتح أي كورس لهذا الطالب بعد.')}</p> : (
-          <table className="acct"><thead><tr><th>{t('Course', 'الكورس')}</th><th>{t('Access', 'الوصول')}</th>{money && <th>{t('Fees', 'الرسوم')}</th>}</tr></thead><tbody>
+          <table className="acct"><thead><tr><th>{t('Course', 'الكورس')}</th><th>{t('Access', 'الوصول')}</th>{showFees && <th>{t('Fees', 'الرسوم')}</th>}</tr></thead><tbody>
             {courseRows.map(({ s, sOv, opened, fee }) => (
               <tr key={s.id}>
                 <td>{s.name}</td>
                 <td>{sOv === 'all' ? <span className="tag ok">{t('All lessons', 'كل الدروس')}</span> : sOv === 'open' ? <span className="tag ok">{t('Open', 'مفتوح')} · {opened} {t('lessons', 'درس')}</span> : sOv === 'locked' ? <span className="tag bad">{t('Locked', 'مغلق')}</span> : <span className="tag">{t('Locked', 'مغلق')}</span>}</td>
-                {money && <td>{fee ? <>{t('Paid', 'مدفوع')}{' '}<b>{fmtEGP(fee.paid, lang)}</b> {t('of', 'من')} {fmtEGP(fee.total, lang)}{Number(fee.total) - Number(fee.paid) > 0 ? <> · <span className="tag or">{t('Remaining', 'المتبقي')} {fmtEGP(Number(fee.total) - Number(fee.paid), lang)}</span></> : <> · <span className="tag ok">{t('Paid in full', 'تم السداد بالكامل')}</span></>}{fee.note ? <div className="small mut">{fee.note}</div> : null}</> : <span className="mut">—</span>}</td>}
+                {showFees && <td>{fee ? <>{t('Paid', 'مدفوع')}{' '}<b>{fmtEGP(fee.paid, lang)}</b> {t('of', 'من')} {fmtEGP(fee.total, lang)}{Number(fee.total) - Number(fee.paid) > 0 ? <> · <span className="tag or">{t('Remaining', 'المتبقي')} {fmtEGP(Number(fee.total) - Number(fee.paid), lang)}</span></> : <> · <span className="tag ok">{t('Paid in full', 'تم السداد بالكامل')}</span></>}{fee.note ? <div className="small mut">{fee.note}</div> : null}</> : <span className="mut">—</span>}</td>}
               </tr>
             ))}
           </tbody></table>

@@ -53,7 +53,9 @@ export async function GET(_req, { params }) {
     bucket = 'chats'; path = m?.file_path || (typeof own === 'string' ? own : null); ok = !!path;
   } else if (kind === 'submission') {
     // a homework hand-in file: read with the user's own rights (the student, the course's teacher or a grader)
-    const { data: s } = await sb.from('lesson_submissions').select('files').eq('id', id).maybeSingle();
+    const { data: s0 } = await sb.from('lesson_submissions').select('files, files_removed_at').eq('id', id).maybeSingle();
+    // round 32: the files of a graded hand-in are deleted from the server
+    const s = s0?.files_removed_at ? null : s0;
     const i = Number(new URL(_req.url).searchParams.get('i') || 0);
     bucket = 'submissions'; path = Number.isInteger(i) && i >= 0 ? s?.files?.[i] : null; ok = !!path;
   } else if (kind === 'task') {

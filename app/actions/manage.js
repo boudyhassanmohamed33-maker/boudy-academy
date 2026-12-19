@@ -7,6 +7,7 @@ import { after } from 'next/server';
 import { pushTo } from '@/lib/push';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { MGR_PERMS } from '@/lib/mgr';
+import { getT } from '@/lib/lang';
 
 const str = (fd, k, max = 300) => String(fd.get(k) ?? '').trim().slice(0, max);
 const money = (fd, k) => { const n = Number(String(fd.get(k) ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0; };
@@ -67,6 +68,24 @@ export async function removeDevice(fd) {
   if (fd.get('mode') === 'forget') await sb.from('student_devices').delete().eq('id', id).eq('student_id', student_id);
   else await sb.from('student_devices').update({ revoked: true }).eq('id', id).eq('student_id', student_id);
   revalidatePath('/staff/students');
+}
+
+// reset = clear every device of this student and end their sign-ins, so they sign in again fresh (admin; the admin team sends a request)
+export async function resetDevices(_p, fd) {
+  const asked = await managerRequest('resetDevices', fd);
+  if (asked) return asked;
+  const { t } = await getT();
+  const { sb } = await requireAdmin();
+  const student_id = str(fd, 'student_id', 60);
+  if (!UUID.test(student_id)) return { error: t('Student not found.', 'الطالب غير موجود.') };
+  const { data, error } = await sb.rpc('reset_devices', { p_student: student_id });
+  if (error) return { error: t('Could not reset the devices. Please try again.', 'تعذرت إعادة ضبط الأجهزة. حاول مرة أخرى.') };
+  revalidatePath('/staff/students');
+  revalidatePath('/staff/accounts');
+  const n = Number(data?.devices) || 0;
+  return { ok: data?.signed_out
+    ? t(`Done: ${n} device(s) cleared and the student was signed out everywhere. They can sign in again now.`, `تم: مُسح ${n} جهاز وخرج الطالب من كل الأجهزة. يمكنه تسجيل الدخول من جديد الآن.`)
+    : t(`Done: ${n} device(s) cleared. They can sign in again now.`, `تم: مُسح ${n} جهاز. يمكنه تسجيل الدخول من جديد الآن.`) };
 }
 
 export async function markAlertsSeen() {

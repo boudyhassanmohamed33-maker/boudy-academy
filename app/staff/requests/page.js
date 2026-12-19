@@ -12,7 +12,10 @@ import { waLink } from '@/lib/support';
 import { trackName } from '@/lib/tracks';
 import { priceNow } from '@/components/PriceTag';
 import { REQ_STATUS, reqItem, reqWaText } from '@/lib/accessReq';
-import { quickRequest, bulkApprove } from '@/app/actions/access';
+import { quickRequest, bulkApprove, confirmPayment } from '@/app/actions/access';
+import { mgrOn } from '@/lib/mgr';
+import { firstInstaPay, instaIsLink } from '@/lib/support';
+import { teacherCollects } from '@/lib/staff';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Access requests' };
@@ -28,6 +31,15 @@ const NONE = '00000000-0000-0000-0000-000000000000';
 export default async function Requests({ searchParams }) {
   const { sb, user, profile } = await requireViewer();
   const { lang, t } = await getT();
+  // round 32: a teacher whose students pay the academy (not the teacher) does not handle requests; the admin opens
+  if (profile.role === 'teacher' && !(await teacherCollects(sb, profile))) {
+    return (
+      <div className="band"><div className="wrap" style={{ maxWidth: 760 }}>
+        <h2>{t('Access requests', 'طلبات فتح الكورسات')}</h2>
+        <p className="panel">{t('The academy receives the payment and opens your courses for students. Your students appear in your list once their course is open.', 'الأكاديمية تستلم الدفع وتفتح كورساتك للطلاب، ويظهر الطالب في قائمتك بعد فتح الكورس له.')}</p>
+      </div></div>
+    );
+  }
   const sp = (await searchParams) || {};
   const show = ['contacted', 'approved', 'declined', 'all'].includes(sp.show) ? sp.show : 'new';
   const mine = sp.mine === '1' && profile.role === 'admin';
@@ -53,7 +65,7 @@ export default async function Requests({ searchParams }) {
   const ad = supabaseAdmin();
   // student details and the request chats for the team (read on the server after the role check above)
   const [{ data: studs }, { data: staffP }, { data: chats }] = await Promise.all([
-    sids.length ? ad.from('profiles').select('id, full_name, student_code, phone, whatsapp, email, avatar_path, universities(name, kind)').in('id', sids) : { data: [] },
+    sids.length ? ad.from('profiles').select('id, full_name, student_code, phone, whatsapp, email, avatar_path, hidden, universities(name, kind)').in('id', sids) : { data: [] },
     staffIds.length ? ad.from('profiles').select('id, full_name').in('id', staffIds) : { data: [] },
     list.length ? ad.from('chats').select('id, request_id').in('request_id', list.map((r) => r.id)) : { data: [] },
   ]);
@@ -74,6 +86,15 @@ export default async function Requests({ searchParams }) {
     return r.subjects ? priceNow(r.subjects) : 0;
   };
   const waiting = (r) => r.status === 'new' || r.status === 'contacted';
+  const insta = profile.role === 'admin' ? await firstInstaPay(sb).catch(() => null) : null;
+  const noInsta = profile.role === 'admin' && !(insta && instaIsLink(insta.target));
+  // round 32: «تم الاستلام» (the admin, or the admin team when "Access requests" is on for them): opens what was asked
+  // for and writes the amount received; a later part of the price is added the same way on an opened request
+  let canPay = profile.role === 'admin';
+  if (profile.role === 'manager') {
+    const { data: mp } = await sb.from('manager_perms').select('perms').eq('staff_id', user.id).maybeSingle();
+    canPay = mgrOn(mp?.perms, 'requests');
+  }
   const bulkOn = list.some((r) => waiting(r) && canOpen[r.subject_id]);
 
   const base = mine ? '/staff/requests?mine=1' : '/staff/requests';
@@ -84,6 +105,7 @@ export default async function Requests({ searchParams }) {
   return (
     <div className="band"><div className="wrap" style={{ maxWidth: 1000 }}>
       <h2>{t('Access requests', 'طلبات فتح الكورسات')}</h2>
+      {noInsta && <p className="panel small">{t('No InstaPay link is set in «Support numbers», so students go to the request chat instead of InstaPay. Add a link of type InstaPay there.', 'لا يوجد رابط إنستاباي في «أرقام الدعم»، لذلك يتحول الطلاب لمحادثة الطلب بدل إنستاباي. أضف رابطًا من نوع «إنستاباي» هناك.')} <Link href="/staff/support">{t('Support numbers', 'أرقام الدعم')}</Link></p>}
       <RequestGuide kind="access" />
       <div className="rqtabs">
         {tabs.map(([k, l, c]) => <Link key={k} className={`rqtab ${show === k ? 'on' : ''}`} href={href(k)}>{l}{c ? <span className="rqn">{c}</span> : null}</Link>)}
@@ -144,6 +166,16 @@ export default async function Requests({ searchParams }) {
                           <input type="hidden" name="id" value={r.id} />
                           <input name="reason" maxLength={300} placeholder={t('Reason (optional)', 'السبب (اختياري)')} dir="auto" />
                           <button className="btn sm del" type="submit" name="status" value="declined">{t('Decline', 'رفض')}</button>
+                        </form>
+                      </details>
+                    )}
+                    {canPay && !s.hidden && (waiting(r) || r.status === 'approved') && (
+                      <details className="rqpay" open={waiting(r) && profile.role === 'manager'}>
+                        <summary className="btn sm">{waiting(r) ? t('Payment received', 'تم الاستلام') : t('Add a payment', 'تسجيل دفعة')}</summary>
+                        <form action={confirmPayment} className="rqreason">
+                          <input type="hidden" name="id" value={r.id} />
+                          <input name="amount" type="number" min="1" step="any" inputMode="decimal" required defaultValue={waiting(r) && price > 0 ? price : ''} aria-label={t('Amount received (EGP)', 'المبلغ المستلم (جنيه)')} placeholder={t('Amount', 'المبلغ')} />
+                          <ConfirmButton className="btn sm" msg={t('Confirm you received this amount? The course opens for the student and the amount shows on their account and the teacher’s.', 'تأكيد استلام المبلغ؟ يتفتح الكورس للطالب ويظهر المبلغ عنده وعند المدرس.')}>{t('Confirm', 'تأكيد')}</ConfirmButton>
                         </form>
                       </details>
                     )}

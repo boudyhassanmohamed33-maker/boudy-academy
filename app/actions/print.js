@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { getMe } from '@/lib/auth';
 import { isAdmin, isTeacher } from '@/lib/roles';
-import { pushTo } from '@/lib/push';
+import { pushTo, keepRecipients } from '@/lib/push';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { courseFile, READER_KINDS } from '@/lib/files';
 
@@ -28,7 +28,7 @@ export async function requestPrint(kind, fileId) {
         ad.from('staff_subjects').select('staff_id, profiles!inner(role, blocked)').eq('subject_id', f.subjectId).eq('profiles.role', 'teacher').eq('profiles.blocked', false).limit(10),
       ]);
       const who = [...new Set([...(boss || []).map((b) => b.id), subj?.teacher_id, ...(linked || []).map((x) => x.staff_id)].filter(Boolean))];
-      await pushTo(who, { title: 'طلب طباعة · Print request', body: `${profile.full_name || ''} · ${f.title || ''}`, url: '/staff/prints', tag: 'prints' });
+      await pushTo(await keepRecipients(who, user.id), { title: 'طلب طباعة · Print request', body: `${profile.full_name || ''} · ${f.title || ''}`, url: '/staff/prints', tag: 'prints' });
     });
   }
   return { status: data };

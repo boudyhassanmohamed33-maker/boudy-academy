@@ -269,8 +269,17 @@ function YouTubePlayer({ id, start, title, mark, lessonId, stops, renderStop }) 
       {stop && (
         <div className="funstop" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <div className="funstopin">
-            {renderStop(stop)}
-            <button type="button" className="btn" onClick={() => { setStop(null); yp.current?.playVideo(); }}>{t('Continue the video ▶', 'تابع الفيديو ▶')}</button>
+            {renderStop(stop, {
+              done: () => { setStop(null); yp.current?.playVideo(); },
+              // round 32: back to the start of this part (the previous stop, or the beginning) to watch it again
+              rewind: () => {
+                const back = Math.max(0, ...(stops || []).filter((x) => x.at_sec < stop.at_sec).map((x) => x.at_sec));
+                shownStops.current.delete(stop.id);
+                lastTime.current = back;
+                setStop(null);
+                try { yp.current?.seekTo(back, true); yp.current?.playVideo(); } catch {}
+              },
+            })}
           </div>
         </div>
       )}

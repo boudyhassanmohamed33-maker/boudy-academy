@@ -8,7 +8,7 @@ import { ITEM_KIND, ITEM_ICON, KINDS_FOR, VIDEO_ITEM } from '@/lib/contentKinds'
 
 // The list of videos and PDFs under a lecture, a review or a book, with add / remove / reorder.
 // items: [{ id, kind, title, has_link, file_path }]
-export default function ItemsManager({ parentType, parentId, folder, items = [], readOnly }) {
+export default function ItemsManager({ parentType, parentId, folder, items = [], readOnly, upload = false }) {
   const t = useT();
   const kinds = KINDS_FOR[parentType] || [];
   const [kind, setKind] = useState(kinds[0] || 'video');
@@ -51,7 +51,7 @@ export default function ItemsManager({ parentType, parentId, folder, items = [],
             <input name="title" maxLength={120} placeholder={isVideo ? t('e.g. Part 2', 'مثال: الجزء 2') : t('e.g. Sheet 3', 'مثال: شيت 3')} /></label>
           {isVideo
             ? <VideoLink key="v" name="video_url" label={t('Video link', 'رابط الفيديو')} hint="YouTube (unlisted) or Google Drive." />
-            : <FileField key="f" urlName="file_url" pathName="file_path" label={t('Google Drive file link', 'رابط ملف على Google Drive')} folder={folder} />}
+            : <FileField key="f" urlName="file_url" pathName="file_path" label={t('Google Drive file link', 'رابط ملف على Google Drive')} folder={folder} upload={upload} />}
           {st?.error && <p className="err">{st.error}</p>}
           {st?.ok && <p className="okmsg">{t('Added ✓', 'تمت الإضافة ✓')}</p>}
           <button className="btn" disabled={pending}>{pending ? t('Saving…', 'جارٍ الحفظ…') : t('Add', 'إضافة')}</button>

@@ -4,10 +4,10 @@ import { bunnyCreateUpload, bunnyVideoInfo, bunnyEnabled } from '@/lib/bunny';
 
 const staffOnly = async () => {
   const { profile } = await getMe();
-  return bunnyEnabled() && profile && !profile.blocked && ['teacher', 'admin'].includes(profile.role);
+  return bunnyEnabled() && profile && !profile.blocked && profile.role === 'admin';
 };
 
-// Teacher asks for an upload slot; gets a signed, resumable upload good for 24 hours
+// The admin asks for an upload slot (round 32: teachers add YouTube / Google Drive links only); gets a signed, resumable upload good for 24 hours
 export async function POST(request) {
   if (!(await staffOnly())) return new NextResponse('Not found', { status: 404 });
   const { title } = await request.json().catch(() => ({}));

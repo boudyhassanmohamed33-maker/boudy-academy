@@ -30,7 +30,7 @@ export function ReviewForm({ subjectId, lesson }) {
   );
 }
 
-export function MaterialForm({ subjectId }) {
+export function MaterialForm({ subjectId, upload = false }) {
   const t = useT();
   const [st, act, pending] = useActionState(saveMaterial, null);
   return (
@@ -43,7 +43,7 @@ export function MaterialForm({ subjectId }) {
         </div>
       </div>
       <label className="f">{t('Title', 'العنوان')}<input name="title" required /><Ar>عنوان الملف</Ar></label>
-      <FileField urlName="file_url" pathName="file_path" label={t('Google Drive file link (optional, you can add more files later)', 'رابط ملف على Google Drive (اختياري، يمكنك إضافة ملفات أخرى لاحقًا)')} folder={subjectId} />
+      <FileField urlName="file_url" pathName="file_path" label={t('Google Drive file link (optional, you can add more files later)', 'رابط ملف على Google Drive (اختياري، يمكنك إضافة ملفات أخرى لاحقًا)')} folder={subjectId} upload={upload} />
       {st?.error && <p className="err">{st.error}</p>}
       <button className="btn big" disabled={pending} style={{ width: '100%' }}>{pending ? t('Saving…', 'جارٍ الحفظ…') : t('Save and continue', 'حفظ والمتابعة')}</button>
     </form>

@@ -5,6 +5,7 @@ import { getT } from '@/lib/lang';
 import { after } from 'next/server';
 import { pushTo } from '@/lib/push';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { removeGradedFiles, removeFilesNow } from '@/lib/homework';
 
 // Homework hand-ins: students send photos / a PDF / a note for one lecture; the teacher marks them.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,18 +41,38 @@ export async function withdrawHomework(fd) {
   if (!UUID.test(id)) return;
   const { data: row } = await sb.from('lesson_submissions').select('lesson_id, files').eq('id', id).eq('student_id', user.id).eq('status', 'sent').maybeSingle();
   if (!row) return;
-  await sb.from('lesson_submissions').delete().eq('id', id);
+  const { error } = await sb.from('lesson_submissions').delete().eq('id', id);
+  // the files of a hand-in taken back leave the server too
+  if (!error && row.files?.length) after(() => removeFilesNow(row.files.filter((f) => String(f).startsWith(`${user.id}/`))));
   revalidatePath(`/lesson/${row.lesson_id}/submit`);
 }
 
-// the teacher (or an assistant allowed to grade) marks a hand-in
+// the admin, the course's teacher or a scientific-team member allowed to grade marks a hand-in («تم التصحيح» or
+// «إعادة بملاحظات»). The database checks who may grade this course. The student sees the grade and the notes at once,
+// gets a notification, and the hand-in's files are deleted from the server right after (the daily clean-up
+// retries any that failed, so they are gone within 24 hours).
 export async function markHomework(fd) {
   const { sb, profile } = await getMe();
   if (!profile || !['admin', 'teacher', 'assistant'].includes(profile.role)) return;
   const id = String(fd.get('id') || '');
   if (!UUID.test(id)) return;
   const status = fd.get('status') === 'returned' ? 'returned' : 'seen';
-  await sb.rpc('review_submission', { p_id: id, p_status: status, p_mark: str(fd, 'mark', 40), p_feedback: str(fd, 'feedback', 2000) });
+  const { error } = await sb.rpc('review_submission', { p_id: id, p_status: status, p_mark: str(fd, 'mark', 40), p_feedback: str(fd, 'feedback', 2000) });
+  if (!error) {
+    after(async () => {
+      try { await removeGradedFiles([id]); } catch { /* the daily clean-up tries again */ }
+      try {
+        const { data: s } = await supabaseAdmin().from('lesson_submissions').select('student_id, lesson_id, mark, lessons(title)').eq('id', id).maybeSingle();
+        if (s?.student_id) {
+          await pushTo([s.student_id], {
+            title: status === 'returned' ? 'واجبك رجع بملاحظات · Homework returned' : 'تم تصحيح واجبك · Homework graded',
+            body: `${s.lessons?.title || ''}${s.mark ? ` · ${s.mark}` : ''}`.slice(0, 160),
+            url: `/lesson/${s.lesson_id}/submit`, tag: `hw-graded-${id}`,
+          });
+        }
+      } catch { /* a notification never stops grading */ }
+    });
+  }
   revalidatePath('/staff/submissions');
 }
 

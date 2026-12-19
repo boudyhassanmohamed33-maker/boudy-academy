@@ -24,8 +24,15 @@ const sign = (v) => crypto.createHmac('sha256', String(process.env.SUPABASE_SERV
 // The admin's own test account of this kind; else any test account of this kind (one made by another admin
 // login, or before test_owner was kept), so it can still be used and deleted from here.
 async function findTest(ad, adminId, kind) {
-  const { data } = await ad.from('profiles').select('id, email, role, full_name, test_owner').eq('is_test', true).eq('role', TEST_KINDS[kind].role).is('removed_at', null).order('created_at').limit(10);
-  const list = data || [];
+  const { data } = await ad.from('profiles').select('id, email, role, full_name, test_owner').eq('is_test', true).eq('role', TEST_KINDS[kind].role).is('removed_at', null).order('created_at').limit(30);
+  let list = data || [];
+  // round 32: a teacher's own «منظور الطالب» account is theirs, never the admin's test student
+  const owners = [...new Set(list.map((p) => p.test_owner).filter(Boolean))];
+  if (owners.length) {
+    const { data: who } = await ad.from('profiles').select('id, role').in('id', owners);
+    const teacherOwned = new Set((who || []).filter((x) => x.role === 'teacher').map((x) => x.id));
+    list = list.filter((p) => !teacherOwned.has(p.test_owner));
+  }
   return list.find((p) => p.test_owner === adminId) || list[0] || null;
 }
 
@@ -160,9 +167,46 @@ export async function backToAdmin() {
   if (!row || row.used_at || new Date(row.expires_at) < new Date() || row.test_id !== user.id) return fail();
   await ad.from('test_switches').update({ used_at: new Date().toISOString() }).eq('nonce', nonce);
   const { data: adm } = await ad.from('profiles').select('email, role, blocked').eq('id', row.admin_id).maybeSingle();
-  if (!adm || adm.role !== 'admin' || adm.blocked) return fail();
+  if (!adm || !['admin', 'teacher'].includes(adm.role) || adm.blocked) return fail();
   store.delete(RET);
   const ok = await signInAs(adm.email);
   if (!ok) return fail();
-  redirect('/staff/test');
+  redirect(adm.role === 'teacher' ? '/staff/preview' : '/staff/test');
+}
+
+// Round 32: «منظور الطالب» for a teacher. The teacher gets one test student account of their own (is_test, so it
+// never counts in lists, rankings, streak boards, pay or sales) that sees ONLY the teacher's own courses, fully
+// open, exactly as a student would. The teacher switches into it and comes back with the bar at the top.
+export async function teacherPreview() {
+  const { user, profile } = await getMe();
+  if (!user || profile?.role !== 'teacher' || profile.blocked || profile.is_test) redirect('/staff');
+  const ad = supabaseAdmin();
+  const [{ data: own }, { data: links }] = await Promise.all([
+    ad.from('subjects').select('id, university_id').eq('teacher_id', user.id).limit(300),
+    ad.from('staff_subjects').select('subject_id, subjects(university_id)').eq('staff_id', user.id).limit(300),
+  ]);
+  const subs = [...(own || []).map((s) => ({ id: s.id, uni: s.university_id })), ...(links || []).map((l) => ({ id: l.subject_id, uni: l.subjects?.university_id }))];
+  const ids = [...new Set(subs.map((s) => s.id))];
+  if (!ids.length) redirect('/staff/preview?e=none');
+  const uni = profile.university_id || subs.find((s) => s.uni)?.uni || null;
+  let { data: t } = await ad.from('profiles').select('id, email').eq('is_test', true).eq('role', 'student').eq('test_owner', user.id).is('removed_at', null).limit(1).maybeSingle();
+  if (!t) {
+    const email = `boudy-preview-${crypto.randomBytes(5).toString('hex')}@example.com`;
+    const password = crypto.randomBytes(24).toString('base64url'); // never shown or stored anywhere
+    const { data, error } = await ad.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: 'منظور الطالب', lang: profile.lang || 'ar' } });
+    if (error || !data?.user) redirect('/staff/preview?e=1');
+    t = { id: data.user.id, email };
+    await ad.from('profiles').update({ role: 'student', is_test: true, test_owner: user.id, full_name: 'منظور الطالب', max_devices: 10, approval: 'approved', code_seen: true }).eq('id', t.id);
+  }
+  // only this teacher's courses, every lesson open (refreshed each time, so new courses come in)
+  await ad.from('profiles').update({ university_id: uni }).eq('id', t.id).eq('is_test', true);
+  await ad.from('access_overrides').delete().eq('student_id', t.id);
+  await ad.from('access_overrides').insert(ids.map((sid) => ({ student_id: t.id, subject_id: sid, lesson_id: null, state: 'all' })));
+  const nonce = crypto.randomBytes(32).toString('hex');
+  const { error: e2 } = await ad.from('test_switches').insert({ nonce, admin_id: user.id, test_id: t.id, expires_at: new Date(Date.now() + HOURS * 3600e3).toISOString() });
+  if (e2) redirect('/staff/preview?e=1');
+  (await cookies()).set(RET, `${nonce}.${sign(nonce)}`, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: HOURS * 3600 });
+  const ok = await signInAs(t.email);
+  if (!ok) { (await cookies()).delete(RET); redirect('/staff/preview?e=1'); }
+  redirect('/dashboard');
 }

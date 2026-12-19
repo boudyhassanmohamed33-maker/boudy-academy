@@ -19,7 +19,7 @@ export default async function AddExtra({ params, searchParams }) {
     <div className="band"><div className="wrap">
       <Link className="back" href={`/staff/subjects/${s.id}`} style={{ color: 'var(--mut)' }}>‹ {s.name}</Link>
       <h2>{review ? t('New review', 'مراجعة جديدة') : t('Book or question bank', 'كتاب أو بنك أسئلة')}</h2>
-      {review ? <ReviewForm subjectId={s.id} lesson={lesson || null} /> : <MaterialForm subjectId={s.id} />}
+      {review ? <ReviewForm subjectId={s.id} lesson={lesson || null} /> : <MaterialForm subjectId={s.id} upload={profile.role === 'admin'} />}
     </div></div>
   );
 }

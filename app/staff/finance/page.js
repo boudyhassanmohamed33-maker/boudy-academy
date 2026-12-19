@@ -39,8 +39,9 @@ export default async function Finance() {
     scope(ad.from('lessons').select('id, subject_id, position, title, price, discount_on, discount_price').order('position'), 'subject_id'),
     scope(ad.from('access_overrides').select('student_id, subject_id, lesson_id, state').limit(50000), 'subject_id'),
     scope(ad.from('subscriptions').select('student_id, subject_id').lte('starts_at', now).gte('ends_at', now).limit(50000), 'subject_id'),
-    scope(ad.from('student_course_payments').select('student_id, subject_id, paid').limit(50000), 'subject_id'),
-    ad.from('profiles').select('id').eq('role', 'student').or('is_test.eq.true,blocked.eq.true,removed_at.not.is.null').limit(5000),
+    scope(ad.from('student_course_payments').select('student_id, subject_id, paid, total, updated_at').limit(50000), 'subject_id'),
+    // round 32: hidden students are opened for free, so they never count toward a teacher's money
+    ad.from('profiles').select('id').eq('role', 'student').or('is_test.eq.true,blocked.eq.true,removed_at.not.is.null,hidden.eq.true').limit(5000),
     ad.from('revenue_shares').select('staff_id, subject_id, teacher_percent'),
     ad.from('staff_subjects').select('staff_id, subject_id, profiles(role)'),
     ad.from('profiles').select('id, full_name, email, phone, student_code').eq('role', 'teacher').order('full_name'),
@@ -55,6 +56,12 @@ export default async function Finance() {
   const { data: stus } = stuIds.length ? await ad.from('profiles').select('id, full_name, student_code').in('id', stuIds) : { data: [] };
   const stuName = Object.fromEntries((stus || []).map((x) => [x.id, [x.student_code, x.full_name].filter(Boolean).join(' · ')]));
   const skip = new Set((hidden || []).map((p) => p.id));
+  // round 32: what each student paid so far and still owes per course (the admin: everyone; a teacher: their courses)
+  const feeRows = (pays || []).filter((f) => !skip.has(f.student_id) && (Number(f.paid) > 0 || Number(f.total) > 0))
+    .sort((x, y) => String(y.updated_at || '').localeCompare(String(x.updated_at || ''))).slice(0, 300);
+  const feeIds = [...new Set(feeRows.map((f) => f.student_id))].filter((id) => !stuIds.includes(id));
+  const { data: feeStus } = feeIds.length ? await ad.from('profiles').select('id, full_name, student_code').in('id', feeIds) : { data: [] };
+  for (const x of feeStus || []) stuName[x.id] = [x.student_code, x.full_name].filter(Boolean).join(' · ');
   const tName = Object.fromEntries((teachers || []).map((x) => [x.id, x.full_name || t('Teacher', 'مدرس')]));
   const tRow = Object.fromEntries((teachers || []).map((x) => [x.id, x]));
   // the teacher(s) of a course: teachers linked to it, else its owner if that person is a teacher
@@ -277,7 +284,7 @@ export default async function Finance() {
               <tbody>{myMoves.map((m) => (
                 <tr key={m.id}>
                   <td className="small">{cairoDate(m.created_at, lang)}</td>
-                  <td>{m.direction === 'to_academy' ? t('Teacher → academy', 'من المدرس إلى الأكاديمية') : t('Academy → teacher', 'من الأكاديمية إلى المدرس')}</td>
+                  <td>{m.direction === 'to_academy' ? t('Teacher → academy', 'من المدرس إلى الأكاديمية') : admin ? t('Paid to the teacher', 'تم الصرف للمدرس') : <span className="tag ok">{t('Received by you', 'تم القبض')}</span>}</td>
                   <td><b>{money(m.amount)}</b></td><td className="small">{m.note || ''}</td>
                   {admin && <td><form action={deleteSettlement}><input type="hidden" name="id" value={m.id} /><ConfirmButton msg={t('Delete this transfer?', 'حذف هذا التحويل؟')}>{t('Delete', 'حذف')}</ConfirmButton></form></td>}
                 </tr>
@@ -312,6 +319,7 @@ export default async function Finance() {
         <nav className="finjump">
           <a href="#fin-teachers">{t('Teachers', 'المدرسون')}</a>
           {!!byTeacher.academy?.length && <a href="#fin-own">{t('Your courses', 'كورساتك')}</a>}
+          <a href="#fin-fees">{t('Student payments', 'مدفوعات الطلاب')}</a>
           <a href="#fin-team">{t('Team', 'التيم')}</a>
           <a href="#fin-pct">{t('Academy percentage', 'نسبة الأكاديمية')}</a>
         </nav>
@@ -395,6 +403,25 @@ export default async function Finance() {
             </table></div>
           )}
         </>
+      )}
+
+      <h3 id="fin-fees" style={{ marginTop: 22 }}>{t('Student payments', 'مدفوعات الطلاب')}</h3>
+      <p className="small mut" style={{ marginTop: 0 }}>{t('Filled in when the academy presses «Payment received» on a request (or the admin sets the fees on the student’s page).', 'تتحدث لما الأكاديمية تدوس «تم الاستلام» على الطلب (أو يحدد المدير الرسوم من صفحة الطالب).')}</p>
+      {!feeRows.length ? <p className="mut small">{t('No payments recorded yet.', 'لا توجد مدفوعات مسجلة بعد.')}</p> : (
+        <div className="tablewrap"><table className="acct">
+          <thead><tr><th>{t('Student', 'الطالب')}</th><th>{t('Course', 'الكورس')}</th><th>{t('Paid', 'المدفوع')}</th><th>{t('Price', 'السعر')}</th><th>{t('Still owed', 'المتبقي')}</th></tr></thead>
+          <tbody>{feeRows.map((f) => {
+            const left = Math.max(0, Number(f.total) - Number(f.paid));
+            return (
+              <tr key={`${f.student_id}-${f.subject_id}`}>
+                <td className="small"><Link href={`/staff/students/${f.student_id}`}>{stuName[f.student_id] || '—'}</Link></td>
+                <td className="small">{(subjects || []).find((x) => x.id === f.subject_id)?.name || '—'}</td>
+                <td><b>{money(f.paid)}</b></td><td>{Number(f.total) > 0 ? money(f.total) : '—'}</td>
+                <td>{left > 0 ? <span className="tag or">{money(left)}</span> : <span className="tag ok">{t('Paid in full', 'تم السداد')}</span>}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table></div>
       )}
 
       {admin && (

@@ -18,7 +18,9 @@ export default async function EditLesson({ params, searchParams }) {
   const sp = await searchParams;
   const { lang, t } = await getT();
   const { id } = await params;
-  const { sb } = await requireTeacher();
+  const { sb, profile } = await requireTeacher();
+  // round 32: only the admin uploads files or videos to the site; teachers add YouTube / Google Drive links
+  const upload = profile.role === 'admin';
   const { data: lesson } = await sb.from('lessons').select('*, subjects(id, name, color, teacher_id, universities(name, kind))').eq('id', id).single();
   if (!lesson || !(await canManage(sb, lesson.subject_id))) notFound();
   const [{ data: links }, { data: items }, { data: revs }, { data: exams }, { count: newSubs }, { count: allSubs }, { count: funN }] = await Promise.all([
@@ -102,9 +104,9 @@ export default async function EditLesson({ params, searchParams }) {
             </span>
           </div>
         </div>
-        <div id="add"><ItemsManager parentType="lesson" parentId={lesson.id} folder={lesson.subject_id} items={list} /></div>
+        <div id="add"><ItemsManager parentType="lesson" parentId={lesson.id} folder={lesson.subject_id} items={list} upload={upload} /></div>
         <details className="box" open={sp?.ok !== 'lesson'}><summary>{t('Title, main video, files, price and chapters', 'العنوان والفيديو الأساسي والملفات والسعر والفصول')}</summary>
-          <LessonWizard subjects={[lesson.subjects]} lesson={lesson} links={links} bunny={bunnyEnabled()} />
+          <LessonWizard subjects={[lesson.subjects]} lesson={lesson} links={links} bunny={upload && bunnyEnabled()} upload={upload} />
         </details>
       </div>
     </div></div>

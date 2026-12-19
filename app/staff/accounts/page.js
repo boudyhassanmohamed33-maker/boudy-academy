@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Fragment } from 'react';
 import { requireAdmin } from '@/lib/auth';
 import { removeAccount, restoreAccount, deleteForever } from '@/app/actions/accounts';
+import { resetDevices } from '@/app/actions/manage';
 import Avatar from '@/components/Avatar';
 import Ar from '@/components/Ar';
 import ActForm from '@/components/ActForm';
@@ -103,6 +104,12 @@ export default async function Accounts({ searchParams }) {
                   <td className="small">{tab === 'owing' ? <b>{fmtEGP(owes[r.id] || 0, lang)}</b> : cairoDate(tab === 'removed' ? r.removed_at : r.created_at, lang)}</td>
                   {tab !== 'removed' && <td><PwForm id={r.id} /></td>}
                   <td>
+                    {r.role === 'student' && !r.removed_at && (
+                      <ActForm action={resetDevices} submit={t('Reset devices', 'إعادة ضبط الأجهزة')} btn="btn sm ghost" className="pw" style={{ marginBottom: 6 }}
+                        confirm={t(`Reset all devices of ${r.full_name || r.email}? Every device is cleared and they are signed out, then they sign in again and the new devices are counted from zero.`, `إعادة ضبط كل أجهزة ${r.full_name || r.email}؟ ستُمسح كل الأجهزة المسجلة ويخرج من الموقع، ثم يسجل الدخول من جديد وتُحسب الأجهزة من الصفر.`)}>
+                        <input type="hidden" name="student_id" value={r.id} />
+                      </ActForm>
+                    )}
                     {r.role === 'admin' || r.id === user.id ? null : tab !== 'removed' ? (
                       <ActForm action={removeAccount} submit={t('Remove', 'إزالة')} btn="btn sm del" className="pw"
                         confirm={t(`Remove ${r.full_name || r.email}? They are signed out and hidden. Their data is kept and you can restore them later.`, `إزالة ${r.full_name || r.email}؟ سيخرج من الموقع ويُخفى، وتبقى بياناته محفوظة ويمكن استعادته لاحقًا.`)}>

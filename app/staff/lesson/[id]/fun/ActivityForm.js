@@ -44,17 +44,11 @@ export default function ActivityForm({ lessonId, a = null, school = false, defPl
         <label className="f">{t('Streaks for a right first answer', 'الاستريكات للإجابة الصحيحة من أول مرة')}<input name="points" type="number" min="0" max="1000" defaultValue={a?.points ?? 10} dir="ltr" /></label>
       </div>
 
-      {kind === 'quiz' && (
+      {kind === 'quiz' && place !== 'during' && <QBlock k={0} item={d} t={t} />}
+      {kind === 'quiz' && place === 'during' && (
         <>
-          <label className="f">{t('Question', 'السؤال')}<textarea name="q" rows={2} maxLength={400} defaultValue={d.q || ''} dir="auto" required /></label>
-          <div className="f">{t('Choices (tick the right one)', 'الاختيارات (حدد الصحيحة)')}
-            {[0, 1, 2, 3].map((i) => (
-              <span key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
-                <input type="radio" name="answer" value={i} defaultChecked={(d.answer ?? 0) === i} aria-label={t('Right answer', 'الإجابة الصحيحة')} />
-                <input name={`opt${i}`} maxLength={160} defaultValue={d.options?.[i] || ''} dir="auto" placeholder={`${t('Choice', 'اختيار')} ${i + 1}`} />
-              </span>
-            ))}
-          </div>
+          <p className="small mut" style={{ margin: '0 0 6px' }}>{t('The student gets 3 tries at this stop, each with a different question. A right answer carries on the video; 3 wrong answers send the video back to the start of this part to watch it again. Questions 2 and 3 are optional, but with them each try is a new question.', 'الطالب له 3 محاولات عند هذه النقطة، وكل محاولة بسؤال مختلف. الإجابة الصحيحة تكمل الفيديو، و3 إجابات خاطئة ترجع الفيديو لبداية الجزء ده يشوفه تاني. السؤالان 2 و3 اختياريان، لكن معهم تكون كل محاولة بسؤال جديد.')}</p>
+          {[0, 1, 2].map((k) => <QBlock key={k} k={k} item={k === 0 ? d : (d.more || [])[k - 1] || {}} t={t} during />)}
         </>
       )}
       {kind === 'truefalse' && (
@@ -113,5 +107,27 @@ export function AiDraft({ lessonId }) {
       {st && (st.error || st.ok) && <p className={st.error ? 'err' : 'okmsg'} style={{ margin: '6px 0' }}>{st.error || st.ok}</p>}
       <button className="btn sm dark" disabled={pending}>{pending ? t('Writing…', 'جارٍ الكتابة…') : t('Draft questions with AI', 'اكتب أسئلة بالذكاء الاصطناعي')}</button>
     </form>
+  );
+}
+
+// one multiple-choice question (k = 0 the first question; 1 and 2 the questions for the 2nd and 3rd tries)
+function QBlock({ k, item = {}, t, during = false }) {
+  const n = (base) => (k === 0 ? base : `${base}_${k}`);
+  const opt = (i) => (k === 0 ? `opt${i}` : `opt_${k}_${i}`);
+  const title = !during ? t('Question', 'السؤال') : k === 0 ? t('Question 1 (first try)', 'السؤال 1 (المحاولة الأولى)') : k === 1 ? t('Question 2 (second try, optional)', 'السؤال 2 (المحاولة الثانية، اختياري)') : t('Question 3 (third try, optional)', 'السؤال 3 (المحاولة الثالثة، اختياري)');
+  return (
+    <fieldset className="qblock">
+      <legend>{title}</legend>
+      <textarea name={n('q')} rows={2} maxLength={400} defaultValue={item.q || ''} dir="auto" required={k === 0} placeholder={t('Write the question', 'اكتب السؤال')} aria-label={title} />
+      <div className="qblock-opts">
+        {[0, 1, 2, 3].map((i) => (
+          <label key={i} className="qopt">
+            <input type="radio" name={n('answer')} value={i} defaultChecked={(item.answer ?? 0) === i} aria-label={t('Right answer', 'الإجابة الصحيحة')} />
+            <input name={opt(i)} maxLength={160} defaultValue={item.options?.[i] || ''} dir="auto" placeholder={`${t('Choice', 'اختيار')} ${i + 1}`} />
+          </label>
+        ))}
+      </div>
+      <span className="small mut">{t('Tick the circle next to the right choice.', 'حدد الدائرة بجانب الإجابة الصحيحة.')}</span>
+    </fieldset>
   );
 }

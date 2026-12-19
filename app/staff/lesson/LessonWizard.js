@@ -11,7 +11,7 @@ import { PriceInputs } from '@/app/staff/content/ReviewEditForm';
 const STEPS = [['Course', 'الكورس'], ['Title', 'العنوان'], ['Video', 'الفيديو'], ['Files', 'الملفات'], ['Save', 'الحفظ']];
 
 // Add / edit a lesson in 5 short steps. Every field stays in the form, only one step shows at a time.
-export default function LessonWizard({ subjects, presetSubject, lesson, links, bunny }) {
+export default function LessonWizard({ subjects, presetSubject, lesson, links, bunny, upload = false }) {
   const t = useT();
   const [st, act, pending] = useActionState(saveLesson, null);
   const editing = !!lesson;
@@ -68,8 +68,8 @@ export default function LessonWizard({ subjects, presetSubject, lesson, links, b
 
       <div className="panel" hidden={step !== 3}>
         <h3>{t('Files', 'الملفات')}{' '}<span className="small mut">{t('(optional)', '(اختياري)')}</span></h3>
-        <FileField urlName="pdf_url" pathName="pdf_path" label={t('Lesson PDF link', 'رابط PDF الدرس')} folder={subject || 'misc'} defaultUrl={links?.pdf_url || ''} hasFile={!!lesson?.pdf_path} />
-        <FileField urlName="solution_pdf_url" pathName="solution_path" label={t('Solution PDF link', 'رابط PDF الحل')} folder={subject || 'misc'} defaultUrl={links?.solution_pdf_url || ''} hasFile={!!lesson?.solution_path} />
+        <FileField urlName="pdf_url" pathName="pdf_path" label={t('Lesson PDF link', 'رابط PDF الدرس')} folder={subject || 'misc'} defaultUrl={links?.pdf_url || ''} hasFile={!!lesson?.pdf_path} upload={upload} />
+        <FileField urlName="solution_pdf_url" pathName="solution_path" label={t('Solution PDF link', 'رابط PDF الحل')} folder={subject || 'misc'} defaultUrl={links?.solution_pdf_url || ''} hasFile={!!lesson?.solution_path} upload={upload} />
         <VideoLink name="solution_url" label={t('Solution video link', 'رابط فيديو الحل')} defaultValue={links?.solution_url || ''} />
       </div>
 

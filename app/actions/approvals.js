@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin, getMe } from '@/lib/auth';
 import { payloadForm } from '@/lib/requests';
 import { setAccessByEmail, setOverride, setBlocked } from './staff';
-import { saveFees, saveDiscount, setDeviceLimit, removeDevice } from './manage';
+import { saveFees, saveDiscount, setDeviceLimit, removeDevice, resetDevices } from './manage';
 
 // kind -> [action, takes (previousState, formData)?]
 const RUN = {
@@ -14,6 +14,7 @@ const RUN = {
   saveDiscount: [saveDiscount, true],
   setDeviceLimit: [setDeviceLimit, false],
   removeDevice: [removeDevice, false],
+  resetDevices: [resetDevices, true],
 };
 
 // The admin approves (the change runs now, with the admin's rights) or rejects an admin-team request

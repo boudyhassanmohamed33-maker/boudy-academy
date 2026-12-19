@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import BankField from '@/components/BankField';
 import Avatar from '@/components/Avatar';
 import { notFound } from 'next/navigation';
 import { getMe } from '@/lib/auth';
@@ -196,9 +197,9 @@ export default async function QuestAdmin({ searchParams }) {
             <pre dir="auto">{t('What is the unit of force?\n- Joule\n* Newton\n- Watt\n= Force is measured in newtons.\ntime: 30\n\npicture: circuit1.jpg\n* 5 ohm\n- 10 ohm', 'ما وحدة قياس القوة؟\n- جول\n* نيوتن\n- وات\n= القوة تقاس بالنيوتن.\nالوقت: 30\n\nصورة: circuit1.jpg\n* 5 أوم\n- 10 أوم')}</pre>
             <p style={{ margin: '6px 0 4px' }}><b>{t('CSV / Excel: ', 'ملف CSV / إكسل: ')}</b>{t('save the sheet as CSV with these columns in order: question, right answer, wrong 1, wrong 2, wrong 3, wrong 4, explanation, seconds, picture file name. Empty cells are fine; a header row is skipped.', 'احفظ الشيت بصيغة CSV بهذه الأعمدة بالترتيب: السؤال، الإجابة الصحيحة، خطأ 1، خطأ 2، خطأ 3، خطأ 4، الشرح، الثواني، اسم ملف الصورة. الخانات الفارغة مقبولة، وصف العناوين يتم تخطيه.')}</p>
           </div>
-          <label className="f">{t('Paste here', 'الصق هنا')}<textarea name="text" rows={6} dir="auto" /></label>
+          <p className="small" style={{ margin: '0 0 6px' }}><a href="/samples/game-questions-sample.csv" download>{t('Download the sample CSV file', 'تحميل ملف CSV النموذجي')}</a> · {t('Fill it in Excel, save as CSV UTF-8, then choose it. The preview below shows what was read before you add.', 'املأه في إكسل، واحفظه CSV UTF-8، واختاره. المعاينة تحت بتوضح اللي اتقرأ قبل الإضافة.')}</p>
+          <BankField mode="game" />
           <div className="row2">
-            <label className="f">{t('Or choose a file (.txt or .csv, up to 2 MB)', 'أو اختر ملفًا (‎.txt أو ‎.csv، حتى 2 ميجابايت)')}<input name="file" type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
             <label className="f">{t('Time for questions without a time (seconds)', 'الوقت للأسئلة التي ليس لها وقت (بالثواني)')}<input name="seconds" type="number" min="5" max="300" defaultValue={30} required dir="ltr" /></label>
           </div>
           <QuestPics folder={folder} />

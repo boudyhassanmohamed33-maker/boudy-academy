@@ -26,7 +26,7 @@ export default async function EditMaterial({ params, searchParams }) {
       {sp?.ok === 'new' && <p className="okmsg">{t('Saved. You can add more files and videos below at any time.', 'تم الحفظ. يمكنك إضافة ملفات وفيديوهات أخرى بالأسفل في أي وقت.')}</p>}
       <div className="two">
         {!looker ? <MaterialEditForm m={m} /> : <div className="panel"><p className="mut">{t('View only.', 'للاطلاع فقط.')}</p></div>}
-        <ItemsManager parentType="material" parentId={m.id} folder={m.subject_id} items={list} readOnly={looker} />
+        <ItemsManager parentType="material" parentId={m.id} folder={m.subject_id} items={list} readOnly={looker} upload={profile.role === 'admin'} />
       </div>
     </div></div>
   );

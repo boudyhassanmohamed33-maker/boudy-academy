@@ -44,14 +44,16 @@ export default async function AccountDetails({ sb, id, lang, t }) {
   );
 
   if (student) {
-    const [{ data: acc }, { data: fees }, { count: waiting }, { data: devs }, { count: exams }, { data: qs }] = await Promise.all([
+    const [{ data: acc }, { data: fees }, { count: waiting }, { data: devs }, { count: exams }, { data: qs }, { data: resets }] = await Promise.all([
       safe(ad.from('access_overrides').select('subject_id, lesson_id, state, subjects(name)').eq('student_id', id).limit(500)),
       safe(ad.from('student_course_payments').select('subject_id, total, paid, subjects(name)').eq('student_id', id).limit(200)),
       safe(ad.from('access_requests').select('id', { count: 'exact', head: true }).eq('student_id', id).in('status', ['new', 'contacted'])),
       safe(ad.from('student_devices').select('id, revoked, last_seen').eq('student_id', id).limit(50)),
       safe(ad.from('exam_attempts').select('id', { count: 'exact', head: true }).eq('student_id', id).neq('status', 'in_progress')),
       safe(ad.from('quest_state').select('best_score').eq('student_id', id).limit(100)),
+      safe(ad.from('device_resets').select('created_at, devices_removed, by:profiles!device_resets_reset_by_fkey(full_name)').eq('student_id', id).order('created_at', { ascending: false }).limit(1)),
     ]);
+    const lastReset = (resets || [])[0];
     const courses = {};
     (acc || []).forEach((a) => {
       const c = (courses[a.subject_id] ||= { name: a.subjects?.name || '—', state: null, lessons: 0 });
@@ -81,6 +83,7 @@ export default async function AccountDetails({ sb, id, lang, t }) {
           <Row k={t('Requests waiting', 'طلبات في الانتظار')}>{waiting ?? 0}</Row>
           <Row k={t('Devices in use', 'الأجهزة المستخدمة')}>{`${activeDevs.length}${p.max_devices ? ` / ${p.max_devices}` : ''}`}</Row>
           <Row k={t('Last seen on a device', 'آخر ظهور على جهاز')}>{lastSeen ? cairo(lastSeen, lang) : null}</Row>
+          <Row k={t('Last device reset', 'آخر إعادة ضبط للأجهزة')}>{lastReset ? `${cairo(lastReset.created_at, lang)} · ${lastReset.by?.full_name || t('Admin', 'المدير')}` : null}</Row>
           <Row k={t('Exams taken', 'اختبارات أنهاها')}>{exams ?? 0}</Row>
           <Row k={t('Best game score', 'أعلى نتيجة في اللعبة')}>{best}</Row>
           {!p.removed_at && <p className="accd-links"><Link href={`/staff/students/${p.id}`}>{t('Open the student page', 'فتح صفحة الطالب')}</Link></p>}
@@ -94,7 +97,7 @@ export default async function AccountDetails({ sb, id, lang, t }) {
   const now = Date.now();
   const d30 = new Date(now - 30 * 864e5);
   const day = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-  const [{ data: subs }, { data: perm }, { data: mp }, { data: shifts }, { data: act }, earn, { data: tasks }, { data: shares }, { data: terms }, tacc] = await Promise.all([
+  const [{ data: subs }, { data: perm }, { data: mp }, { data: shifts }, { data: act }, earn, { data: tasks }, { data: shares }, { data: terms }, tacc, { data: pres }] = await Promise.all([
     safe(ad.from('staff_subjects').select('subject_id, subjects(name)').eq('staff_id', id).limit(200)),
     safe(ad.from('staff_permissions').select('can_upload_pdf, can_grade, can_upload_video, session_price').eq('staff_id', id).maybeSingle()),
     safe(ad.from('manager_perms').select('perms').eq('staff_id', id).maybeSingle()),
@@ -105,6 +108,7 @@ export default async function AccountDetails({ sb, id, lang, t }) {
     p.role === 'teacher' ? safe(ad.from('revenue_shares').select('staff_id, subject_id, teacher_percent').is('subject_id', null)) : { data: null },
     p.role === 'teacher' ? safe(ad.from('teacher_terms').select('collects_self, settle_on').eq('staff_id', id).maybeSingle()) : { data: null },
     p.role === 'teacher' ? safe(sb.rpc('teacher_account', { p_teacher: id })) : { data: null },
+    safe(ad.from('staff_presence').select('last_seen, session_minutes').eq('staff_id', id).maybeSingle()),
   ]);
   const e = earn?.data?.[0] || {};
   const today = day(new Date(now));
@@ -159,6 +163,8 @@ export default async function AccountDetails({ sb, id, lang, t }) {
         <p className="accd-links"><Link href={`/staff/pay?who=${p.id}`}>{t('Team pay', 'مستحقات الفريق')}</Link>{p.role === 'teacher' && <> · <Link href="/staff/finance">{t('Finances', 'المعاملات المالية')}</Link></>}</p>
       </Box>
       <Box title={t('Hours', 'الساعات')}>
+        <Row k={t('Last seen', 'آخر ظهور')}>{pres?.last_seen ? cairo(pres.last_seen, lang) : t('Not seen yet', 'لم يظهر بعد')}</Row>
+        {pres?.last_seen && <Row k={t('Last visit lasted', 'مدة آخر دخول')}>{pres.session_minutes ? t(`${pres.session_minutes} min`, `${pres.session_minutes} دقيقة`) : t('Not recorded yet', 'لم تُسجل بعد')}</Row>}
         <Row k={t('Active today', 'نشط اليوم')}>{hoursText(mins(today), t)}</Row>
         <Row k={t('Active in 7 days', 'نشط في 7 أيام')}>{hoursText(mins(d7), t)}</Row>
         <Row k={t('Active in 30 days', 'نشط في 30 يومًا')}>{hoursText(mins(day(d30)), t)}</Row>

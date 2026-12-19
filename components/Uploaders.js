@@ -111,8 +111,9 @@ export function VideoLink({ name, label, defaultValue = '', required, hint, onCh
   );
 }
 
-// A PDF / book: paste a Google Drive link (free, the default) or, if you want, upload the file
-export function FileField({ urlName, pathName, label, folder, defaultUrl = '', hasFile }) {
+// A PDF / book: paste a Google Drive link. Only the admin may also upload the file to the site's own storage
+// (round 32: teachers add files as Google Drive links only, so the free storage is kept for homework).
+export function FileField({ urlName, pathName, label, folder, defaultUrl = '', hasFile, upload = false }) {
   const t = useT();
   const [val, setVal] = useState(defaultUrl);
   const ok = parseDriveFile(val);
@@ -124,9 +125,11 @@ export function FileField({ urlName, pathName, label, folder, defaultUrl = '', h
       </label>
       {val && !ok && <p className="err" style={{ marginTop: -6 }}>{t('This is not a Google Drive file link.', 'هذا ليس رابط ملف على Google Drive.')}</p>}
       {ok && <p className="okmsg small" style={{ marginTop: -6 }}>{t('✓ Google Drive link. Only students with access will see it.', '✓ رابط Google Drive. لن يراه إلا الطلاب المتاح لهم.')}</p>}
-      <details className="box"><summary>Or upload the file {hasFile ? '(file uploaded ✓)' : ''}</summary>
-        <FileUpload name={pathName} label={t('File (PDF, max 50 MB)', 'ملف (PDF، 50 ميجابايت كحد أقصى)')} folder={folder} hasFile={hasFile} />
-      </details>
+      {upload ? (
+        <details className="box"><summary>{t('Or upload the file', 'أو ارفع الملف')} {hasFile ? t('(file uploaded ✓)', '(تم رفع ملف ✓)') : ''}</summary>
+          <FileUpload name={pathName} label={t('File (PDF, max 50 MB)', 'ملف (PDF، 50 ميجابايت كحد أقصى)')} folder={folder} hasFile={hasFile} />
+        </details>
+      ) : hasFile ? <p className="small mut" style={{ marginTop: -6 }}>{t('A file was uploaded earlier and stays. New files are added as Google Drive links.', 'يوجد ملف مرفوع سابقًا ويبقى كما هو. الملفات الجديدة تُضاف كروابط Google Drive.')}</p> : null}
     </div>
   );
 }

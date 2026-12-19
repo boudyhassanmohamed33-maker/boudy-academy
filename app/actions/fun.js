@@ -5,6 +5,7 @@ import { getT } from '@/lib/lang';
 import { canManage } from '@/lib/staff';
 import { isTeacher, isAdmin } from '@/lib/roles';
 import { LABS } from '@/lib/fun';
+import { parseLessonBank } from '@/lib/fun/importLesson';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const KINDS = ['quiz', 'truefalse', 'match', 'order', 'spell', 'lab'];
@@ -21,7 +22,19 @@ function readData(kind, fd, t) {
     if (!q || options.length < 2) return { error: t('Write the question and at least two choices.', 'اكتب السؤال واختيارين على الأقل.') };
     if (!all[picked]) return { error: t('The choice marked as right is empty.', 'الاختيار المحدد كإجابة صحيحة فارغ.') };
     const answer = all.slice(0, picked).filter(Boolean).length;
-    return { data: { q, options, answer } };
+    // round 32: a stop inside the video may hold more questions, one for each further try (q_1, opt_1_0, answer_1 …)
+    const more = [];
+    for (let k = 1; k <= 9; k++) {
+      const mq = str(fd, `q_${k}`, 400);
+      const mall = [0, 1, 2, 3, 4, 5].map((i) => str(fd, `opt_${k}_${i}`, 160));
+      if (!mq && !mall.some(Boolean)) continue;
+      const mopts = mall.filter(Boolean);
+      const mp = int(fd.get(`answer_${k}`), 0, 5, 0);
+      if (!mq || mopts.length < 2) return { error: t(`Question ${k + 1}: write the question and at least two choices, or leave it all empty.`, `السؤال ${k + 1}: اكتب السؤال واختيارين على الأقل، أو اتركه فارغًا بالكامل.`) };
+      if (!mall[mp]) return { error: t(`Question ${k + 1}: the choice marked as right is empty.`, `السؤال ${k + 1}: الاختيار المحدد كإجابة صحيحة فارغ.`) };
+      more.push({ q: mq, options: mopts, answer: mall.slice(0, mp).filter(Boolean).length });
+    }
+    return { data: more.length ? { q, options, answer, more } : { q, options, answer } };
   }
   if (kind === 'truefalse') {
     const q = str(fd, 'q', 400);
@@ -68,6 +81,9 @@ export async function saveActivity(_p, fd) {
   if (r.error) return { error: r.error };
   const place = ['before', 'during', 'after'].includes(String(fd.get('place'))) ? String(fd.get('place')) : 'after';
   const at_sec = place === 'during' ? int(fd.get('at_min'), 0, 600, 0) * 60 + int(fd.get('at_s'), 0, 59, 0) : null;
+  // round 32: a stop at 0:00 would stop the video before it starts
+  if (place === 'during' && at_sec < 1) return { error: t('Write the minute and second where the video stops (after 0:00).', 'اكتب الدقيقة والثانية التي يتوقف عندها الفيديو (بعد 0:00).') };
+  if (place !== 'during' && r.data.more) delete r.data.more;
   const row = { lesson_id: lesson.id, kind, place, at_sec, title: str(fd, 'title', 160) || null, data: r.data,
     points: int(fd.get('points'), 0, 1000, 10), live: fd.get('live') === 'on' };
   const id = String(fd.get('id') || '');
@@ -217,4 +233,44 @@ export async function redeemPrize(_p, fd) {
   }
   revalidatePath('/fun');
   return { ok: t('Request sent! Your teacher will hand you the prize.', 'تم إرسال الطلب! سيسلمك المدرس الجائزة.') };
+}
+
+// Round 32: many questions at once for a lesson (paste or a .txt / .csv file). Questions with the same stop time
+// become one stop inside the video (up to 10: the first try, then a different question for each further try);
+// questions with no time go after the video. Format: lib/fun/importLesson.js (shown on the page with an example).
+export async function importLessonQuestions(_p, fd) {
+  const { sb } = await requireTeacher();
+  const { t } = await getT();
+  const lesson = await lessonOf(sb, String(fd.get('lesson_id') || ''));
+  if (!lesson) return { error: t('Not allowed.', 'غير مسموح.') };
+  let text = String(fd.get('text') || '');
+  let name = '';
+  const file = fd.get('file');
+  if (file && typeof file === 'object' && file.size > 0) {
+    if (file.size > 2 * 1024 * 1024) return { error: t('The file is larger than 2 MB.', 'الملف أكبر من 2 ميجابايت.') };
+    name = String(file.name || '');
+    if (!/\.(csv|txt)$/i.test(name)) return { error: t('Upload a .csv or .txt file.', 'ارفع ملف ‎.csv أو ‎.txt.') };
+    text = await file.text();
+  }
+  if (!text.trim()) return { error: t('Paste the questions or choose a file.', 'الصق الأسئلة أو اختر ملفًا.') };
+  const { stops, after, errors } = parseLessonBank(text, name);
+  const points = int(fd.get('points'), 0, 1000, 10);
+  const live = fd.get('live') !== 'off';
+  const fix = (x) => ({ q: String(x.q).slice(0, 400), options: x.options.slice(0, 6).map((o) => String(o).slice(0, 160)), answer: x.answer });
+  const rows = [];
+  for (const s of stops) {
+    for (let i = 0; i < s.items.length; i += 10) {
+      const [first, ...more] = s.items.slice(i, i + 10).map(fix);
+      rows.push({ lesson_id: lesson.id, kind: 'quiz', place: 'during', at_sec: s.at_sec, data: more.length ? { ...first, more } : first, points, live, position: i });
+    }
+  }
+  after.forEach((x, i) => rows.push({ lesson_id: lesson.id, kind: 'quiz', place: 'after', at_sec: null, data: fix(x), points, live, position: 100 + i }));
+  if (rows.length > 300) return { error: t('Up to 300 stops and questions at a time.', 'حتى 300 نقطة وسؤال في المرة الواحدة.') };
+  if (!rows.length) return { error: t('No question could be read. ', 'لم يُقرأ أي سؤال. ') + errors.slice(0, 5).join(' · ') };
+  const { error } = await sb.from('fun_activities').insert(rows);
+  if (error) return { error: t('Could not save: ', 'تعذر الحفظ: ') + error.message };
+  revalidatePath(`/staff/lesson/${lesson.id}/fun`);
+  const n = stops.reduce((a, s) => a + s.items.length, 0) + after.length;
+  const skipped = errors.length ? t(` Skipped ${errors.length}: `, ` تم تخطي ${errors.length}: `) + errors.slice(0, 5).join(' · ') + (errors.length > 5 ? ' …' : '') : '';
+  return { ok: t(`Added ${n} questions: ${stops.length} stop(s) inside the video and ${after.length} after it.`, `تمت إضافة ${n} سؤال: ${stops.length} نقطة توقف داخل الفيديو و${after.length} بعد الفيديو.`) + skipped, reset: true };
 }

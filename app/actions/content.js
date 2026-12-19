@@ -37,7 +37,7 @@ async function parentRow(sb, type, id) {
 }
 
 export async function addContentItem(_p, fd) {
-  const { sb } = await requireTeacher();
+  const { sb, profile } = await requireTeacher();
   const { t } = await getT();
   const type = str(fd, 'parent_type', 20), parentId = str(fd, 'parent_id', 60);
   const parent = await parentRow(sb, type, parentId);
@@ -57,8 +57,8 @@ export async function addContentItem(_p, fd) {
       const id = parseDriveFile(raw);
       if (!id) return { error: t('This is not a Google Drive file link.', 'هذا ليس رابط ملف على Google Drive.') };
       url = driveFileUrl(id);
-    } else if (okPath(fp)) file_path = fp;
-    else return { error: t('Paste a Google Drive link or upload the PDF.', 'الصق رابط Google Drive أو ارفع ملف PDF.') };
+    } else if (okPath(fp) && profile?.role === 'admin') file_path = fp; // round 32: uploads are for the admin only
+    else return { error: t('Paste a Google Drive file link.', 'الصق رابط ملف على Google Drive.') };
   }
   const col = PARENT[type][1];
   const { data: last } = await sb.from('content_items').select('position').eq(col, parentId).order('position', { ascending: false }).limit(1);

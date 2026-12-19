@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { getMe } from '@/lib/auth';
 import { getT } from '@/lib/lang';
-import { pushTo } from '@/lib/push';
+import { pushTo, keepRecipients } from '@/lib/push';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +25,7 @@ export async function requestViews(_p, fd) {
       const { data: boss } = await ad.from('profiles').select('id').eq('role', 'admin').eq('blocked', false).limit(5);
       const to = new Set((boss || []).map((b) => b.id));
       if (l?.subjects?.teacher_id) to.add(l.subjects.teacher_id);
-      await pushTo([...to], { title: 'طلب مشاهدات إضافية · Extra views', body: `${profile.full_name || profile.student_code || ''} · ${l?.title || ''}`.slice(0, 160), url: '/staff/views', tag: `views-${user.id}-${lesson}` });
+      await pushTo(await keepRecipients([...to], user.id), { title: 'طلب مشاهدات إضافية · Extra views', body: `${profile.full_name || profile.student_code || ''} · ${l?.title || ''}`.slice(0, 160), url: '/staff/views', tag: `views-${user.id}-${lesson}` });
     } catch {}
   });
   revalidatePath(`/watch/lesson/${lesson}`);

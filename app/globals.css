@@ -1845,3 +1845,25 @@ b.neg,.neg{color:var(--bad)}
 .sf-note{margin:6px 8px}
 .newtag{background:var(--ok,#1a7f37);color:#fff;border-color:transparent}
 .picked{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+/* the admin's course links page (round 32) */
+.lnkcourse summary{cursor:pointer}
+.lnkitem{border-top:1px solid var(--line);padding:8px 0}
+.lnkitem h4{margin:0 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.lnklist{display:flex;flex-direction:column;gap:4px}
+.lnkrow{display:grid;grid-template-columns:minmax(90px,auto) 1fr auto;gap:8px;align-items:center}
+.lnkurl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media (max-width:600px){.lnkrow{grid-template-columns:1fr auto}.lnkrow>span{grid-column:1/-1}}
+.hidtag{background:var(--ink);color:var(--bg);border-color:transparent}
+.cpack{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.qfunpic{width:44px;height:44px;object-fit:cover;border-radius:10px;vertical-align:middle;flex:0 0 auto}
+/* lesson questions (round 32) */
+.qblock{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 10px;display:grid;gap:8px}
+.qblock legend{font-weight:700;padding:0 6px}
+.qblock textarea{width:100%}
+.qblock-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.qopt{display:flex;gap:6px;align-items:center}
+.qopt input[type=text],.qopt input:not([type]){flex:1;min-width:0}
+@media (max-width:600px){.qblock-opts{grid-template-columns:1fr}}
+.funstopq .funres .btn{margin-inline-start:8px}
+.bankprev{margin:8px 0;padding:10px;border-radius:12px;background:var(--soft)}
+.bankprev ul{margin:4px 0 0;padding-inline-start:18px}

@@ -73,7 +73,9 @@ function videoField(fd, k) {
 }
 
 export async function saveLesson(_p, fd) {
-  const { sb } = await requireTeacher();
+  const { sb, profile } = await requireTeacher();
+  // round 32: only the admin may attach a file or video uploaded to the site; teachers use YouTube / Drive links
+  const admin = profile?.role === 'admin';
   const id = str(fd, 'id');
   const subject_id = str(fd, 'subject_id');
   const title = str(fd, 'title', 200);
@@ -84,7 +86,7 @@ export async function saveLesson(_p, fd) {
   if (sol.error) return { error: 'The solution video must be a YouTube or Google Drive link.' };
   const pdf = driveField(fd, 'pdf_url'), solPdf = driveField(fd, 'solution_pdf_url');
   if (pdf.error || solPdf.error) return { error: 'The PDF must be a Google Drive file link.' };
-  const bunny = str(fd, 'bunny_video_id', 80) || null;
+  const bunny = admin ? str(fd, 'bunny_video_id', 80) || null : null;
   const row = {
     subject_id, title, description: str(fd, 'description', 500) || null,
     duration_min: Math.round(num(fd, 'duration_min')) || null,
@@ -92,7 +94,7 @@ export async function saveLesson(_p, fd) {
   };
   // a lecture may have its own price (opened alone after payment); 0 = part of the course price
   if (fd.has('price')) Object.assign(row, priceFields(fd));
-  for (const [k, col] of [['pdf_path', 'pdf_path'], ['solution_path', 'solution_path']]) { const v = path(fd, k); if (v) row[col] = v; }
+  if (admin) for (const [k, col] of [['pdf_path', 'pdf_path'], ['solution_path', 'solution_path']]) { const v = path(fd, k); if (v) row[col] = v; }
   if (bunny) row.bunny_video_id = bunny;
   let lessonId = id;
   if (id) {
@@ -134,14 +136,14 @@ export async function saveReview(_p, fd) {
 }
 
 export async function saveMaterial(_p, fd) {
-  const { sb } = await requireTeacher();
+  const { sb, profile } = await requireTeacher();
   const kind = fd.get('kind') === 'bank' ? 'bank' : 'book';
   const title = str(fd, 'title', 200);
   const link = driveField(fd, 'file_url');
   if (link.error) return { error: 'The link must be a Google Drive file.' };
   if (!title) return { error: 'Enter a title.' };
   const subject_id = str(fd, 'subject_id');
-  const { data, error } = await sb.from('materials').insert({ subject_id, kind, title, file_path: path(fd, 'file_path') }).select('id').single();
+  const { data, error } = await sb.from('materials').insert({ subject_id, kind, title, file_path: profile?.role === 'admin' ? path(fd, 'file_path') : null }).select('id').single();
   if (error) return { error: 'Could not save: ' + error.message };
   if (link.url) await sb.from('material_links').insert({ material_id: data.id, file_url: link.url });
   revalidatePath('/staff', 'layout');

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireViewer } from '@/lib/auth';
-import { saveFees, setDeviceLimit, removeDevice } from '@/app/actions/manage';
+import { saveFees, setDeviceLimit, removeDevice, resetDevices } from '@/app/actions/manage';
 import ActForm from '@/components/ActForm';
 import { cairo, fmtEGP } from '@/lib/util';
 import { scopeSubjects, teacherCollects } from '@/lib/staff';
@@ -61,7 +61,7 @@ export default async function Students({ searchParams }) {
   const tracks = sortTracks(trackList);
   const facs = await getFaculties();
   const pickTrack = tracks.find((u) => u.id === sp?.track) || null;
-  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, student_code, must_id, is_test, created_at, universities(name, kind)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(60);
+  let q = sb.from('profiles').select('id, full_name, phone, email, blocked, university_id, faculty, study_year, approval, avatar_path, student_code, must_id, is_test, hidden, created_at, universities(name, kind)').eq('role', 'student').is('removed_at', null).order('created_at', { ascending: false }).limit(60);
   if (pickTrack) q = q.eq('university_id', pickTrack.id);
   if (facs.some((f) => f.key === sp?.fac)) q = q.eq('faculty', sp.fac);
   if (/^(p|[1-4]|sec[1-3]|prep3)$/.test(sp?.year || '')) q = q.eq('study_year', sp.year);
@@ -135,6 +135,7 @@ export default async function Students({ searchParams }) {
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar id={s.id} path={s.avatar_path} name={s.full_name} size={40} /><span><b>{s.full_name}</b> <Link className="small" href={`/staff/students/${s.id}`} dir="ltr">{s.email}</Link><br /><span className="small mut">{s.phone}</span> · <span className="small mut">{packageText(s, s.universities, t)}</span>{s.approval && s.approval !== 'approved' && <> · <span className="tag or">{s.approval === 'pending' ? t('Waiting approval', 'بانتظار الموافقة') : t('Declined', 'مرفوض')}</span></>}{s.student_code && <> · <code className="small">{s.student_code}</code></>}{s.must_id && <> · <span className="small" dir="ltr">ID {s.must_id}</span></>}</span></span>
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {isNew.has(s.id) && !s.is_test && <span className="tag newtag">{t('New', 'جديد')}</span>}
+                  {s.hidden && <span className="tag hidtag">{t('Hidden', 'مخفي')}</span>}
                   {s.is_test && <span className="tag test">TEST</span>}
                   {s.blocked && <span className="tag bad">{t('Banned', 'محظور')}</span>}
                   <Link className="btn sm ghost" style={{ color: 'var(--ink)' }} href={`/staff/students?s=${s.id}${term ? `&q=${encodeURIComponent(term)}` : ''}`}>{t('Manage', 'إدارة')}</Link>
@@ -266,6 +267,10 @@ export default async function Students({ searchParams }) {
                     <label className="f" style={{ margin: 0 }}>{t('Devices allowed', 'عدد الأجهزة المسموح')}<input name="max_devices" type="number" min={1} max={10} defaultValue={detail.st.max_devices} style={{ width: 90 }} /></label>
                     <button className="btn sm">{mgr ? t('Ask the admin', 'إرسال إلى المدير') : t('Save', 'حفظ')}</button>
                   </form>
+                  <ActForm action={resetDevices} submit={mgr ? t('Ask the admin to reset all devices', 'طلب إعادة ضبط كل الأجهزة من المدير') : t('Reset all devices', 'إعادة ضبط كل الأجهزة')} btn="btn sm ghost" style={{ marginTop: 10 }}
+                    confirm={t('Reset all devices of this student? Every device is cleared and they are signed out, then they sign in again and the new devices are counted from zero.', 'إعادة ضبط كل أجهزة هذا الطالب؟ ستُمسح كل الأجهزة المسجلة ويخرج من الموقع، ثم يسجل الدخول من جديد وتُحسب الأجهزة من الصفر.')}>
+                    <input type="hidden" name="student_id" value={detail.st.id} />
+                  </ActForm>
                 </div>
               </details>
             )}

@@ -44,7 +44,7 @@ export default async function EditReview({ params, searchParams }) {
       {looker && <p className="small mut">{t('View only.', 'للاطلاع فقط.')}</p>}
       <div className="two">
         {!looker ? <ReviewEditForm r={r} /> : <div className="panel"><p className="mut">{t('Only the teacher or the admin can edit this review.', 'المدرس أو المدير فقط يمكنه تعديل هذه المراجعة.')}</p></div>}
-        <ItemsManager parentType="review" parentId={r.id} folder={r.subject_id} items={list} readOnly={looker} />
+        <ItemsManager parentType="review" parentId={r.id} folder={r.subject_id} items={list} readOnly={looker} upload={profile.role === 'admin'} />
       </div>
       {hasOld && <p className="small mut" style={{ marginTop: 10 }}>{t('This review also has the video or PDF it was first created with. Students still see it.', 'هذه المراجعة بها أيضًا الفيديو أو ملف PDF الذي أُنشئت به أول مرة، ولا يزال الطلاب يرونه.')}</p>}
 
